@@ -214,6 +214,23 @@ html:has(.portal) body { min-height: 0; height: 100vh; height: 100dvh; overflow:
 .portal__boton:focus-visible, .portal__google:focus-visible { outline: 2px solid var(--prompt); outline-offset: 3px; }
 .portal__boton:disabled, .portal__google:disabled, .portal__boton[aria-busy="true"] { opacity: .55; cursor: progress; box-shadow: none; scale: 1; }
 
+/* SOLO GOOGLE (Tarjeta.astro → SOLO_GOOGLE): sin el formulario debajo, Google es la unica puerta y
+   toma la cara del boton principal (tiza sobre la noche), sin el ↵ de enviar. La G sigue en sus colores. */
+.portal__google--solo { background: var(--tiza); color: var(--noche); border-color: transparent; font-weight: 700; }
+.portal__google--solo:hover { background: var(--tiza); border-color: transparent; box-shadow: 0 0 0 4px rgb(var(--luz) / .12), 0 12px 30px -12px rgb(var(--prompt-rgb) / .55); }
+.portal__google--solo[aria-busy="true"] { opacity: .55; cursor: progress; box-shadow: none; }
+
+/* «Al entrar aceptas la Política de privacidad y los Términos.» Pequeña, en tiza apagada;
+   los enlaces en tiza con su raya, como los de abajo. */
+.portal__legal { margin: -.35rem 0 0; font-size: .78rem; line-height: 1.55; color: var(--tiza-2); text-wrap: pretty; }
+.portal__legal a {
+  color: var(--tiza);
+  text-decoration: underline; text-decoration-color: var(--raya-fuerte); text-underline-offset: .3em;
+  transition: text-decoration-color .2s var(--ease);
+}
+.portal__legal a:hover { text-decoration-color: var(--prompt); }
+.portal__legal a:focus-visible { outline: 2px solid var(--prompt); outline-offset: 2px; border-radius: 4px; }
+
 /* «o con tu correo»: una raya con la palabra en medio */
 .portal__o {
   display: flex; align-items: center; gap: .8rem; margin: 0;

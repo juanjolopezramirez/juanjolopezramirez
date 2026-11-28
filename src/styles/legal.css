@@ -1,0 +1,197 @@
+/* =============================================================
+   LAS PAGINAS LEGALES — /privacidad/ y /terminos/ (components/Legal.astro)
+
+   Una hoja de lectura, nada mas: papel, tinta y la letra de la casa. El
+   titulo en Young Serif con el trazo a mano de las cabeceras de seccion
+   (--tr-sub, sketch.css); el cuerpo en la medida de lectura (--measure).
+   Desde 1100px el indice se pone a la izquierda y se queda quieto mientras
+   se lee; en el telefono no hace falta: las secciones son cortas.
+
+   Sin oro: el oro es solo de la correccion escrita a mano. Lo que falta por
+   llenar ([NOMBRE COMPLETO]…) va marcado con un velo de iris, y el aviso de
+   «Borrador» con un marco dibujado (--tr-marco-hoja), como las hojas.
+   ============================================================= */
+.legal {
+  display: grid;
+  grid-template-columns: minmax(0, var(--measure));
+  justify-content: center;
+  padding: calc(var(--header-h) + clamp(2.75rem, 9vw, 5.5rem)) var(--gutter) clamp(4rem, 11vw, 7.5rem);
+  background-color: var(--papel);
+  color: var(--slate);
+}
+.legal ::selection { background: color-mix(in srgb, var(--iris) 32%, transparent); }
+
+/* Los trazos a mano estiran su dibujo a la caja, sin repetirse (como en sketch.css) */
+.legal__sub::after,
+.legal__borrador::after {
+  -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+          mask-size: 100% 100%;
+}
+
+/* ---- La cabecera ---- */
+.legal__titulo {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(2.3rem, 9vw, 3.5rem);
+  line-height: 1.06;
+  letter-spacing: -.02em;
+  text-wrap: balance;
+}
+.legal__sub { position: relative; display: inline-block; }
+.legal__sub::after {
+  content: "";
+  position: absolute;
+  left: -.04em; right: -.06em; bottom: -.2em;
+  height: .3em;
+  background: var(--ink);
+  pointer-events: none;
+  -webkit-mask-image: var(--tr-sub);
+          mask-image: var(--tr-sub);
+}
+.legal__lead {
+  max-width: 46ch;
+  margin: 1.4rem 0 0;
+  font-size: 1.08rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.legal__version {
+  margin: .9rem 0 0;
+  font-size: .85rem;
+  color: var(--slate-400);
+}
+
+/* «Borrador»: una nota en su propia hoja, con el canto dibujado */
+.legal__borrador {
+  position: relative;
+  margin: 1.8rem 0 0;
+  padding: .85rem 1.1rem;
+  font-size: .92rem;
+  line-height: 1.5;
+}
+.legal__borrador::after {
+  content: "";
+  /* --tr-marco-hoja dibuja con aire (~1.4% por lado): se abre otro tanto para que el canto caiga en la columna */
+  position: absolute; inset: -1px -1.4%;
+  background: var(--trazo-suave);
+  pointer-events: none;
+  -webkit-mask-image: var(--tr-marco-hoja);
+          mask-image: var(--tr-marco-hoja);
+}
+.legal__borrador strong { font-weight: 700; color: var(--pino-tinta); }
+
+/* «Esto aplica cuando abra la tienda de libros»: una caja lisa en el papel de debajo, sin marco dibujado
+   (el marco es del borrador). Va arriba de lo que avisa: bajo el titulo de la seccion, o en la cabecera. */
+.legal__tienda,
+.legal__seccion p.legal__tienda {
+  margin: .9rem 0 0;
+  padding: .6rem .9rem;
+  border: 1px solid var(--paper-border);
+  background: var(--papel-2);
+  font-size: .9rem;
+  line-height: 1.5;
+}
+.legal__cabeza .legal__tienda { margin-top: 1rem; }
+
+/* Lo que falta por llenar */
+.legal__falta {
+  padding: 0 .2em;
+  background: color-mix(in srgb, var(--iris) 22%, transparent);
+  color: inherit;
+  font-weight: 600;
+  -webkit-box-decoration-break: clone;
+          box-decoration-break: clone;
+}
+
+/* ---- El indice: solo con sitio a la izquierda ---- */
+.legal__indice { display: none; }
+
+/* ---- El cuerpo ---- */
+.legal__seccion { scroll-margin-top: calc(var(--header-h) + 2rem); }
+.legal__h2 {
+  margin: 3rem 0 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(1.35rem, 4.6vw, 1.6rem);
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  text-wrap: balance;
+}
+.legal__seccion p,
+.legal__lista { margin: .85rem 0 0; }
+.legal__seccion p,
+.legal__lista li {
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+.legal__lista li {
+  position: relative;
+  padding-left: 1.35rem;
+}
+.legal__lista li + li { margin-top: .45rem; }
+/* El guion de cada punto: una raya corta, a la altura de la x */
+.legal__lista li::before {
+  content: "";
+  position: absolute;
+  left: .1rem; top: .85em;
+  width: .6rem; height: 1.5px;
+  background: var(--slate-400);
+}
+
+.legal__cuerpo a,
+.legal__indice a {
+  color: var(--pino-tinta);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .22em;
+  transition: text-decoration-thickness .2s var(--ease);
+}
+.legal__cuerpo a:hover { text-decoration-thickness: 2px; }
+
+/* ---- Escritorio: indice a la izquierda, quieto ---- */
+@media (min-width: 1100px) {
+  .legal {
+    grid-template-columns: 13.5rem minmax(0, var(--measure));
+    column-gap: clamp(3rem, 6vw, 6.5rem);
+  }
+  .legal__cabeza { grid-column: 2; }
+  .legal__cuerpo { grid-column: 2; grid-row: 2; }
+  .legal__indice {
+    display: block;
+    grid-column: 1; grid-row: 2;
+    align-self: start;
+    position: sticky;
+    top: calc(var(--header-h) + 2.5rem);
+    margin-top: 3.1rem;
+  }
+  .legal__indice-titulo {
+    margin: 0 0 .7rem;
+    font-family: var(--sans);
+    font-size: .85rem;
+    font-weight: 600;
+    color: var(--slate-400);
+  }
+  .legal__indice ol { margin: 0; padding: 0; list-style: none; display: grid; gap: .1rem; }
+  .legal__indice a {
+    display: block;
+    padding: .28rem 0;
+    font-size: .9rem;
+    line-height: 1.35;
+    color: var(--slate);
+    text-decoration-color: transparent;
+  }
+  .legal__indice a:hover { text-decoration-color: currentColor; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .legal__cuerpo a, .legal__indice a { transition: none; }
+}
+
+@media print {
+  .legal { padding-top: 0; grid-template-columns: minmax(0, 1fr); }
+  .legal__indice { display: none; }
+  .legal__cuerpo a { color: inherit; }
+}

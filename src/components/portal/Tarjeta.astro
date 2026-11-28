@@ -38,6 +38,19 @@ import '../../styles/portal.css';
    <script type="application/json"> de abajo: nunca llevan nada secreto. */
 const { lang, t } = Astro.props;
 const x = tp(lang);
+
+/* SOLO GOOGLE (paso B0 del plan freemium, 2026-11-28). Sin servicio de correo propio, entrar con correo y
+   contraseña no tiene como confirmar el correo ni recuperar la clave, y deja registrar el correo de otra persona.
+   Asi que la tarjeta ya no lo ofrece: Google es el unico boton y pasa a ser el principal. El camino del correo
+   sigue en el codigo (entrar.js, backend.js, las pantallas «recuperar» y «nuevaClave», que sirven a las cuentas
+   viejas), solo que ninguna pantalla lo enseña. Poner `false` lo devuelve tal cual estaba.
+   OJO: esconder el formulario NO cierra la puerta. El fundador apaga el proveedor «Email» en Supabase. */
+const SOLO_GOOGLE = true;
+
+/* «Al entrar aceptas la Política de privacidad y los Términos»: bajo cada boton de Google
+   (pages/[lang]/privacidad.astro y terminos.astro). Las dos se abren en el mismo idioma del portal. */
+const aPrivacidad = `/${lang}/privacidad/`;
+const aTerminos = `/${lang}/terminos/`;
 ---
 <section class="portal" id="portal" data-portal data-idioma={lang} aria-labelledby="portal-nombre"
          lang={lang !== 'es' ? 'es' : undefined}>
@@ -83,19 +96,23 @@ const x = tp(lang);
       <section class="portal__panel" data-pantalla="entrar" data-ruta="entrar" aria-labelledby="p-entrar" hidden>
         <h2 class="portal__titulo" id="p-entrar" tabindex="-1">{x.entrar.titulo}</h2>
         <p class="portal__linea">{x.entrar.linea}</p>
-        <button class="portal__google" type="button" data-google>
+        <button class:list={['portal__google', { 'portal__google--solo': SOLO_GOOGLE }]} type="button" data-google>
           <Icon id="google" /><span>{x.entrar.google}</span>
         </button>
-        <p class="portal__o" aria-hidden="true"><span>{x.entrar.o}</span></p>
-        <form class="portal__form" data-form="entrar" novalidate>
-          <Campo id="e-correo" name="email" label={x.entrar.correo} type="email" autocomplete="username" maxlength="254" inputmode="email" />
-          <Campo id="e-clave" name="password" label={x.entrar.clave} type="password" autocomplete="current-password" maxlength="72"
-                 ojo verClave={x.entrar.verClave} />
-          <p class="portal__error" data-error role="alert" hidden></p>
-          <button class="portal__boton" type="submit">{x.entrar.boton}</button>
-        </form>
+        {SOLO_GOOGLE && <p class="portal__error" data-error role="alert" hidden></p>}
+        <p class="portal__legal" data-legal>{x.legal.antes}<a href={aPrivacidad}>{x.legal.privacidad}</a>{x.legal.y}<a href={aTerminos}>{x.legal.terminos}</a>{x.legal.despues}</p>
+        {!SOLO_GOOGLE && (<>
+          <p class="portal__o" aria-hidden="true"><span>{x.entrar.o}</span></p>
+          <form class="portal__form" data-form="entrar" novalidate>
+            <Campo id="e-correo" name="email" label={x.entrar.correo} type="email" autocomplete="username" maxlength="254" inputmode="email" />
+            <Campo id="e-clave" name="password" label={x.entrar.clave} type="password" autocomplete="current-password" maxlength="72"
+                   ojo verClave={x.entrar.verClave} />
+            <p class="portal__error" data-error role="alert" hidden></p>
+            <button class="portal__boton" type="submit">{x.entrar.boton}</button>
+          </form>
+        </>)}
         <p class="portal__enlaces">
-          <button class="portal__enlace" type="button" data-ir="recuperar">{x.entrar.olvide}</button>
+          {!SOLO_GOOGLE && <button class="portal__enlace" type="button" data-ir="recuperar">{x.entrar.olvide}</button>}
           <button class="portal__enlace" type="button" data-ir="pedir">{x.entrar.pedir}</button>
         </p>
       </section>
@@ -104,20 +121,24 @@ const x = tp(lang);
       <section class="portal__panel" data-pantalla="pedir" data-ruta="pedir-acceso" aria-labelledby="p-pedir" hidden>
         <h2 class="portal__titulo" id="p-pedir" tabindex="-1">{x.pedir.titulo}</h2>
         <p class="portal__linea">{x.pedir.linea}</p>
-        <button class="portal__google" type="button" data-google>
+        <button class:list={['portal__google', { 'portal__google--solo': SOLO_GOOGLE }]} type="button" data-google>
           <Icon id="google" /><span>{x.pedir.google}</span>
         </button>
-        <p class="portal__o" aria-hidden="true"><span>{x.pedir.o}</span></p>
-        <form class="portal__form" data-form="pedir" novalidate>
-          <Campo id="p-nombre" name="nombre" label={x.pedir.nombre} autocomplete="name" maxlength="80" />
-          <Campo id="p-correo" name="email" label={x.pedir.correo} type="email" autocomplete="username" maxlength="254" inputmode="email" />
-          <Campo id="p-clave" name="password" label={x.pedir.clave} type="password" autocomplete="new-password" minlength="10" maxlength="72"
-                 ayuda={x.pedir.ayudaClave} ojo verClave={x.entrar.verClave} />
-          <Campo id="p-motivo" name="motivo" label={x.pedir.motivo} textarea maxlength="300" autocomplete="off" required={false} />
-          <p class="portal__error" data-error role="alert" hidden></p>
-          <button class="portal__boton" type="submit">{x.pedir.boton}</button>
-        </form>
+        {SOLO_GOOGLE && <p class="portal__error" data-error role="alert" hidden></p>}
+        {!SOLO_GOOGLE && (<>
+          <p class="portal__o" aria-hidden="true"><span>{x.pedir.o}</span></p>
+          <form class="portal__form" data-form="pedir" novalidate>
+            <Campo id="p-nombre" name="nombre" label={x.pedir.nombre} autocomplete="name" maxlength="80" />
+            <Campo id="p-correo" name="email" label={x.pedir.correo} type="email" autocomplete="username" maxlength="254" inputmode="email" />
+            <Campo id="p-clave" name="password" label={x.pedir.clave} type="password" autocomplete="new-password" minlength="10" maxlength="72"
+                   ayuda={x.pedir.ayudaClave} ojo verClave={x.entrar.verClave} />
+            <Campo id="p-motivo" name="motivo" label={x.pedir.motivo} textarea maxlength="300" autocomplete="off" required={false} />
+            <p class="portal__error" data-error role="alert" hidden></p>
+            <button class="portal__boton" type="submit">{x.pedir.boton}</button>
+          </form>
+        </>)}
         <p class="portal__nota portal__nota--chica">{x.pedir.privacidad}</p>
+        <p class="portal__legal" data-legal>{x.legal.antes}<a href={aPrivacidad}>{x.legal.privacidad}</a>{x.legal.y}<a href={aTerminos}>{x.legal.terminos}</a>{x.legal.despues}</p>
         <p class="portal__enlaces">
           <button class="portal__enlace" type="button" data-ir="entrar">{x.pedir.yaTengo}</button>
         </p>

@@ -1,0 +1,64 @@
+---
+import { legalDe, pendientesDe, partir } from '../data/legal.js';
+import '../styles/legal.css';
+
+/* UNA PAGINA LEGAL (pages/[lang]/privacidad.astro y terminos.astro). El texto vive en data/legal.js.
+
+   Papel y tinta, como el resto del sitio: una sola columna de lectura y, desde 1100px, el indice a la izquierda,
+   quieto mientras se lee. El titulo lleva el trazo a mano de las cabeceras de seccion (sketch.css, --tr-sub).
+
+   «BORRADOR»: mientras el texto tenga un dato entre corchetes, arriba sale el aviso y cada dato que falta va
+   marcado (<mark>), para que el fundador los encuentre de un vistazo. Cuando no quede ninguno, el aviso se va solo.
+
+   «LA TIENDA»: lo que habla de comprar libros (que aun no se puede) lleva su nota en una caja: arriba si es todo el
+   documento (`tienda: 'toda'`), bajo el titulo si es una seccion (`tienda: 'parte'`). */
+const { lang, doc } = Astro.props;
+const { texto: d, rotulos: r, idioma } = legalDe(lang, doc);
+const faltan = pendientesDe(d);
+const href = (a) => `/${lang}/${a}/`;
+
+const corte = d.titulo.lastIndexOf(' ') + 1;
+const cabeza = d.titulo.slice(0, corte);
+const cola = d.titulo.slice(corte);
+const trozos = (p) => (typeof p === 'string' ? [p] : p);
+---
+<article class="legal" lang={idioma !== lang ? idioma : undefined} aria-labelledby="legal-titulo">
+  <header class="legal__cabeza">
+    <h1 class="legal__titulo" id="legal-titulo">{cabeza}<span class="legal__sub">{cola}</span></h1>
+    <p class="legal__lead">{d.lead}</p>
+    <p class="legal__version">{r.version} {d.version} · {d.fecha}</p>
+    {faltan.length > 0 && (
+      <p class="legal__borrador" data-borrador><strong>{r.borrador}</strong> {r.borradorTexto}</p>
+    )}
+    {d.tienda === 'toda' && <p class="legal__tienda" data-tienda>{r.tiendaToda}</p>}
+  </header>
+
+  <nav class="legal__indice" aria-labelledby="legal-indice">
+    <h2 class="legal__indice-titulo" id="legal-indice">{r.indice}</h2>
+    <ol>
+      {d.secciones.map((s) => <li><a href={`#${s.id}`}>{s.titulo}</a></li>)}
+    </ol>
+  </nav>
+
+  <div class="legal__cuerpo">
+    {d.secciones.map((s) => (
+      <section class="legal__seccion" id={s.id} aria-labelledby={`${s.id}-t`}>
+        <h2 class="legal__h2" id={`${s.id}-t`}>{s.titulo}</h2>
+        {s.tienda === 'parte' && <p class="legal__tienda" data-tienda>{r.tiendaParte}</p>}
+        {s.bloques.map((b) => b && b.lista ? (
+          <ul class="legal__lista">
+            {b.lista.map((p) => (
+              <li>{trozos(p).map((x) => typeof x === 'string'
+                ? partir(x).map((c) => c.falta ? <mark class="legal__falta">{c.t}</mark> : c.t)
+                : <a href={href(x.a)}>{x.t}</a>)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p>{trozos(b).map((x) => typeof x === 'string'
+            ? partir(x).map((c) => c.falta ? <mark class="legal__falta">{c.t}</mark> : c.t)
+            : <a href={href(x.a)}>{x.t}</a>)}</p>
+        ))}
+      </section>
+    ))}
+  </div>
+</article>

@@ -227,5 +227,63 @@ await ok('CORS: el preflight solo se contesta al sitio y a localhost, y no se pu
   }
 });
 
+/* ---- F8 (plan freemium): del lado del lector, «sin conexion» no es «sin acceso» ----
+   preguntar() (src/scripts/lector/preguntar.js) separa el 404 de la funcion —«Este enlace ya no abre»— de todo lo que
+   NO es una respuesta de la funcion: sin red, CORS, tiempo agotado, 5xx, Supabase en pausa (540, 503). */
+console.log('\nel lector: «sin conexion» no es «sin acceso» (F8)');
+const { preguntar } = await import('../src/scripts/lector/preguntar.js');
+const CFG = { url: 'https://x.supabase.co', clave: 'sb_publishable_de_mentira' };
+const respuesta = (status, cuerpo = '', cabeceras = {}) => async () => new Response(status === 204 ? null : cuerpo, { status, headers: cabeceras });
+
+await ok('lo que contesta la funcion de verdad: un enlace bueno abre y cualquier 404 suyo es «ya no abre»', async () => {
+  const porLaFuncion = (url, o) => manejador(new Request(url, { method: o.method, headers: { ...o.headers, origin: SITIO, 'x-forwarded-for': '198.51.100.7' }, body: o.body }));
+  const bueno = await preguntar(CFG, TOKEN, true, porLaFuncion);
+  assert.equal(bueno.ok, true);
+  assert.equal(bueno.datos.titulo, 'Mi libro');
+  for (const k of ['A'.repeat(43), 'abc', '']) assert.equal(await preguntar(CFG, k, false, porLaFuncion), null, k || 'vacio');
+});
+await ok('un 404 siempre es «ya no abre», diga lo que diga su cuerpo', async () => {
+  for (const cuerpo of ['{"error":"Este enlace ya no abre"}', '', '{"code":"NOT_FOUND"}']) assert.equal(await preguntar(CFG, TOKEN, false, respuesta(404, cuerpo)), null, cuerpo);
+});
+await ok('Supabase en pausa o caido (540, 503, 5xx, 429) es «sin conexion», nunca «ya no abre»', async () => {
+  for (const status of [540, 503, 500, 502, 504, 520, 522, 429]) {
+    assert.deepEqual(await preguntar(CFG, TOKEN, false, respuesta(status, '{"message":"Project paused"}')), { red: true }, String(status));
+  }
+});
+await ok('sin red o sin CORS (fetch rechaza) es «sin conexion»', async () => {
+  assert.deepEqual(await preguntar(CFG, TOKEN, false, async () => { throw new TypeError('Failed to fetch'); }), { red: true });
+  assert.deepEqual(await preguntar(CFG, TOKEN, false, async () => { throw new DOMException('aborted', 'AbortError'); }), { red: true });
+});
+await ok('si la funcion no contesta a tiempo, se corta y es «sin conexion»', async () => {
+  let cortada = false;
+  const colgada = (url, o) => new Promise((_, no) => o.signal.addEventListener('abort', () => { cortada = true; no(new DOMException('aborted', 'AbortError')); }));
+  const t0 = Date.now();
+  assert.deepEqual(await preguntar(CFG, TOKEN, false, colgada, 40), { red: true });
+  assert.ok(cortada, 'la pregunta se aborta');
+  assert.ok(Date.now() - t0 < 2000);
+});
+await ok('una respuesta 200 rota es «sin conexion» (no culpa al enlace)', async () => {
+  assert.deepEqual(await preguntar(CFG, TOKEN, false, respuesta(200, '<html>pausa</html>')), { red: true });
+});
+await ok('la pagina: los dos mensajes son distintos, el de conexion trae «Intentar otra vez» y el 404 olvida el secreto', async () => {
+  const fs = await import('node:fs');
+  const leer = (r) => fs.readFileSync(path.join(raiz, r), 'utf8');
+  const { UI, LANGS } = await import('../src/i18n/ui.js');
+  assert.equal(UI.es['vista.red'], 'No pudimos conectar. Intenta de nuevo en un rato.');
+  assert.equal(UI.es['vista.malo'], 'Este enlace ya no abre');
+  for (const l of LANGS) {
+    for (const k of ['vista.red', 'vista.malo', 'vista.reintentar']) assert.ok(typeof UI[l][k] === 'string' && UI[l][k], `${l} ${k}`);
+    assert.notEqual(UI[l]['vista.red'], UI[l]['vista.malo'], l);
+  }
+  const pag = leer('src/pages/[lang]/vista.astro');
+  assert.match(pag, /data-red=\{t\('vista\.red'\)\}/);
+  assert.match(pag, /data-vista-reintentar hidden>\{t\('vista\.reintentar'\)\}/);
+  const js = leer('src/scripts/lector/vista.js');
+  assert.match(js, /if \(primera && primera\.red\) \{\s*noAbre\(true\);\s*await otraVez\(\);/, 'sin conexion: espera el boton (o la red) y vuelve a preguntar');
+  assert.match(js, /if \(!libro\) \{ token = ''; noAbre\(\); return; \}/, 'el 404 olvida el secreto y dice «ya no abre»');
+  assert.match(js, /window\.addEventListener\('online', fin\)/, 'al volver la red se intenta solo');
+  assert.match(js, /otra\.hidden = !red/, 'el boton solo sale sin conexion');
+});
+
 console.log(`\n${bien} bien, ${mal} mal`);
 process.exit(mal ? 1 : 0);

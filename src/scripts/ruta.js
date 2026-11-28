@@ -26,6 +26,9 @@ import { CONTACT } from '../data/social.js';
    Mientras este vacio —o mientras falle— el recorrido se queda en una cola
    en el dispositivo y se reintenta la proxima visita. */
 
+/* OJO: la Politica de privacidad (data/legal.js → «Lo que se guarda en tu navegador») PROMETE que las respuestas del
+   primer paso «no se envían a ningún lado». Poner aqui una direccion las manda fuera: antes hay que cambiar esa politica
+   (y subir su version), y añadir el origen a tools/politica-contenido.mjs. */
 const RECOLECTOR = '';
 const COLA = 'jlr:ruta:cola';
 const SESION = 'jlr:ruta:estado';

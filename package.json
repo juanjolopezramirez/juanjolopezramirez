@@ -6,7 +6,7 @@
   "scripts": {
     "predev": "node tools/copiar-pdfjs.mjs",
     "dev": "astro dev",
-    "prebuild": "node tools/copiar-pdfjs.mjs",
+    "prebuild": "node tools/copiar-pdfjs.mjs && node tools/test-legal.mjs",
     "build": "astro build",
     "preview": "astro preview"
   },

@@ -108,6 +108,15 @@ export const PORTAL_TEXTOS = {
     escribeme: {
       titulo: '¿Prefieres escribirme?'
     },
+    /* La linea bajo el boton de Google (Tarjeta.astro), con sus dos enlaces: «Al entrar aceptas la
+       Política de privacidad y los Términos.» Partida en trozos para que los enlaces sean de verdad. */
+    legal: {
+      antes: 'Al entrar aceptas la ',
+      privacidad: 'Política de privacidad',
+      y: ' y los ',
+      terminos: 'Términos',
+      despues: '.'
+    },
     sinJavascript: 'Para entrar hace falta JavaScript. Mientras, escríbeme.',
 
     /* ---- El panel (/portal/panel/) ---- */
@@ -851,7 +860,10 @@ export const PORTAL_TEXTOS = {
       claveIgual: 'Esa ya es tu contraseña. Elige otra.',
       sinConfirmar: 'Si tu correo ya está aquí, revisa si te llegó el enlace para confirmarlo.',
       google: 'No pude entrar con Google. Intenta otra vez.',
-      enlaceCaducado: 'Ese enlace no sirve aquí. Pide uno nuevo y ábrelo en este mismo navegador.',
+      /* Solo Google (Tarjeta.astro → SOLO_GOOGLE): ya no hay enlaces de correo que pedir, asi que quien llega con uno
+         viejo entra con Google, con el mismo correo. Con el correo de vuelta, era: «Ese enlace no sirve aquí. Pide uno
+         nuevo y ábrelo en este mismo navegador.» */
+      enlaceCaducado: 'Ese enlace ya no sirve. Entra con Google usando el mismo correo.',
       codigoMalo: 'Ese código no es. Escribe el que muestra ahora tu app.',
       codigoCaducado: 'Ese código ya cambió. Escribe el nuevo.',
       invalido: 'Hay algo que no pasa las reglas. Revisa lo marcado.',

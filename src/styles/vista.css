@@ -41,4 +41,6 @@
   cursor: pointer;
 }
 .vista__abrir:focus-visible { outline: 3px solid var(--ring, #C08A2E); outline-offset: 3px; }
+/* «Intentar otra vez»: el mismo boton; mientras vuelve a preguntar, se apaga un poco */
+.vista__reintentar[aria-busy="true"] { opacity: .6; cursor: progress; }
 .vista[data-malo-visto] .vista__estado { font-size: 1.3rem; font-weight: 600; opacity: 1; }

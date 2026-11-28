@@ -1,0 +1,24 @@
+---
+import { LANGS } from '../../i18n/utils.js';
+import Base from '../../layouts/Base.astro';
+import Legal from '../../components/Legal.astro';
+import { legalDe, indexable, TRADUCIDAS } from '../../data/legal.js';
+
+/* LA POLITICA DE PRIVACIDAD: /es/privacidad/ (Ley 1581 de 2012, Decreto 1377 de 2013). El texto, en data/legal.js.
+
+   Sale en los cinco idiomas, como el portal: asi el selector de idioma y el pie nunca llevan a un 404. Mientras un
+   idioma no tenga su traduccion aprobada, muestra el español. Fuera de buscadores (`noindex`, sin grupo de `hreflang`
+   y fuera del mapa) mientras no este traducida O le quede un dato entre corchetes (indexable(), data/legal.js).
+   La direccion va en español a proposito: es la que se le da a Google (Branding de la app de Google). */
+export function getStaticPaths() {
+  return LANGS.map((lang) => ({ params: { lang } }));
+}
+
+const { lang } = Astro.params;
+const { texto } = legalDe(lang, 'privacidad');
+const sale = indexable(lang, 'privacidad');
+const idiomas = sale ? TRADUCIDAS.filter((l) => indexable(l, 'privacidad')) : [];
+---
+<Base lang={lang} path="privacidad" title={`${texto.titulo} — Juan José López Ramírez`} description={texto.lead} noindex={!sale} idiomas={idiomas}>
+  <Legal lang={lang} doc="privacidad" />
+</Base>

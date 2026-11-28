@@ -1,0 +1,32 @@
+name: Keep Supabase awake
+
+# POR QUE EXISTE (plan freemium, paso B0, 2026-11-28)
+# El plan gratis de Supabase PAUSA el proyecto tras ~7 dias sin uso: el portal, el lector de los
+# enlaces privados y los pagos se caen (el sitio estatico sigue). Esta visita cada 3 dias le pide
+# UNA fila publicada de `biblioteca` (la misma lectura que hace cualquiera sin entrar) y lo mantiene
+# despierto. Si falla, el run sale en rojo: sirve tambien de alarma.
+#
+# OJO: GitHub APAGA los workflows programados de un repositorio publico tras 60 dias sin actividad
+# en el repo. Si un dia llega el aviso, se vuelve a encender en Actions (o basta con publicar algo).
+# Pasar a Supabase Pro antes de depender de las ventas: ahi no hay pausa.
+#
+# Usa los MISMOS secretos que la publicacion (astro.yml): la direccion y la clave PUBLICA. No se
+# imprimen (GitHub las tapa en el registro) y nada se escribe en la base.
+
+on:
+  schedule:
+    - cron: '17 13 */3 * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  despertar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ask Supabase for one published row
+        env:
+          URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
+          KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
+        run: curl -fsS --max-time 20 -o /dev/null "$URL/rest/v1/biblioteca?select=id&limit=1" -H "apikey: $KEY"

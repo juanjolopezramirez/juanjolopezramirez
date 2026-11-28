@@ -1,0 +1,21 @@
+---
+import { LANGS } from '../../i18n/utils.js';
+import Base from '../../layouts/Base.astro';
+import Legal from '../../components/Legal.astro';
+import { legalDe, indexable, TRADUCIDAS } from '../../data/legal.js';
+
+/* LOS TERMINOS: /es/terminos/ (Ley 1480 de 2011). El texto, en data/legal.js.
+
+   Los cinco idiomas, y fuera de buscadores mientras no este traducida o sea borrador: ver privacidad.astro. */
+export function getStaticPaths() {
+  return LANGS.map((lang) => ({ params: { lang } }));
+}
+
+const { lang } = Astro.params;
+const { texto } = legalDe(lang, 'terminos');
+const sale = indexable(lang, 'terminos');
+const idiomas = sale ? TRADUCIDAS.filter((l) => indexable(l, 'terminos')) : [];
+---
+<Base lang={lang} path="terminos" title={`${texto.titulo} — Juan José López Ramírez`} description={texto.lead} noindex={!sale} idiomas={idiomas}>
+  <Legal lang={lang} doc="terminos" />
+</Base>

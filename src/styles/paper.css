@@ -93,7 +93,8 @@ html[data-tema="oscuro"] {
 .ficha,
 .term-panel__sheet,
 .here-panel__sheet,
-.video-panel__sheet {
+.video-panel__sheet,
+.legal {
   background-image: var(--grano), var(--fibra);
   background-size: var(--grano-tam) var(--grano-tam), var(--fibra-tam) var(--fibra-tam);
 }

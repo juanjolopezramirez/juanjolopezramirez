@@ -1,6 +1,7 @@
 import { LANGS } from '../i18n/ui.js';
 import { NAV } from '../data/social.js';
 import { ENTITIES, slugOf } from '../data/entities.js';
+import { DOCUMENTOS, TRADUCIDAS, indexable } from '../data/legal.js';
 
 /* El mapa del sitio, generado de las mismas listas que hacen las paginas.
 
@@ -40,11 +41,20 @@ export function GET({ site }) {
     })
   ).join('\n');
 
+  /* Las paginas legales (data/legal.js), solo en los idiomas con su texto aprobado y SIN datos entre
+     corchetes (indexable()): las demas salen de los buscadores (noindex). Mientras sean borrador, ninguna. */
+  const legales = DOCUMENTOS.flatMap((doc) => TRADUCIDAS.filter((lang) => indexable(lang, doc)).map((lang) => [
+    '  <url>',
+    `    <loc>${url(lang, doc)}</loc>`,
+    '  </url>'
+  ].join('\n'))).join('\n');
+
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
     '        xmlns:xhtml="http://www.w3.org/1999/xhtml">',
     entries,
+    legales,
     '</urlset>',
     ''
   ].join('\n');

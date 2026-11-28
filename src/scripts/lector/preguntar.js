@@ -4,14 +4,16 @@
    Devuelve
      { ok: true, datos }   la funcion contesto con el libro
      null                  la funcion dijo 404: el enlace ya no abre (el mismo 404 para todo: mal escrito, vencido, apagado…)
-     { red: true }         NO se pudo preguntar: sin red, tiempo agotado, un fallo del servidor, una respuesta rota o enorme.
-                           No es culpa del enlace, y la pagina lo dice distinto. */
+     { red: true }         NO se pudo preguntar: sin red, tiempo agotado, un fallo del servidor, una respuesta rota o enorme,
+                           o Supabase en pausa (un 5xx, un 540, o una respuesta sin CORS, que `fetch` rechaza). No es culpa
+                           del enlace, y la pagina lo dice distinto: «No pudimos conectar», con «Intentar otra vez». */
 export const ESPERA_MS = 15000;
 export const TOPE_RESPUESTA = 6 * 1024 * 1024;         // 300 paginas con sus dos direcciones firmadas ocupan unos 200 KB
 
-export async function preguntar({ url, clave }, token, renovar, f = (...a) => fetch(...a)) {
+/* `espera`: solo para las pruebas (tools/test-vista.mjs), que no esperan 15 segundos a que se agote el tiempo. */
+export async function preguntar({ url, clave }, token, renovar, f = (...a) => fetch(...a), espera = ESPERA_MS) {
   const ctl = new AbortController();
-  const reloj = setTimeout(() => ctl.abort(), ESPERA_MS);
+  const reloj = setTimeout(() => ctl.abort(), espera);
   try {
     const r = await f(`${url}/functions/v1/vista`, {
       method: 'POST',

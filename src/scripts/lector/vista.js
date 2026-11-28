@@ -7,8 +7,11 @@
    3. Si contesta, le da el libro al lector de Recursos (site.js, evento `lector:abrir`): el mismo giro, enlaces,
       sonido y lupa. Las imagenes llegan por direcciones firmadas que valen 10 minutos: se piden nuevas cada 7.
    4. Si la funcion dice 404 —mal escrito, vencido, apagado, desconocido—, se dice una sola cosa: «Este enlace ya no abre».
-      Si NO contesta (sin red, tiempo agotado, un fallo del servidor), se dice otra: «No se pudo abrir ahora», que no
-      acusa al enlace.
+      Si NO contesta (sin red, tiempo agotado, un fallo del servidor, Supabase en pausa: un 5xx, un 540 o el CORS que
+      no llega), se dice otra: «No pudimos conectar. Intenta de nuevo en un rato.», que no acusa al enlace, con un boton
+      para intentarlo otra vez (plan freemium, F8). El secreto ya no esta en la barra: para reintentar se guarda en esta
+      variable, y solo mientras el fallo sea de conexion (con un 404 se olvida). Si el aparato estaba sin red, al volver
+      la red se intenta solo.
 
    Lo que llega de la funcion es dato ajeno: se revisa antes de dar nada al lector (medidas, direcciones, enlaces). */
 import { leerConfig } from '../portal/config.js';
@@ -34,8 +37,34 @@ function noAbre(red = false) {
   estado.textContent = texto;
   q('[data-vista-abrir]').hidden = true;
   q('[data-vista-ayuda]').hidden = red;
+  const otra = q('[data-vista-reintentar]');
+  if (otra) { otra.hidden = !red; otra.removeAttribute('aria-busy'); }
   caja.setAttribute('data-malo-visto', '');
+  caja.toggleAttribute('data-sin-red', red);
   document.title = texto || document.title;
+}
+
+/* Otra vez «Abriendo el libro…», mientras se reintenta. El boton se queda (sin `disabled`, que le quitaria el foco):
+   mientras pregunta nadie lo escucha, asi que pulsarlo de nuevo no hace nada. */
+function esperando() {
+  const estado = q('[data-vista-estado]');
+  estado.textContent = caja.dataset.cargando || '';
+  const otra = q('[data-vista-reintentar]');
+  if (otra) otra.setAttribute('aria-busy', 'true');
+}
+
+/* Espera a que se pulse «Intentar otra vez» o a que vuelva la red, lo que llegue primero. */
+function otraVez() {
+  return new Promise((listo) => {
+    const otra = q('[data-vista-reintentar]');
+    const fin = () => {
+      if (otra) otra.removeEventListener('click', fin);
+      window.removeEventListener('online', fin);
+      listo();
+    };
+    if (otra) otra.addEventListener('click', fin);
+    window.addEventListener('online', fin);
+  });
 }
 
 /* → { ok, datos } | null (404: el enlace ya no abre) | { red: true } (no se pudo preguntar).
@@ -89,9 +118,35 @@ async function iniciar() {
   if (!leerToken(token)) { noAbre(); return; }
 
   const cfg = leerConfig();
-  const primera = await pedir(cfg, token, false);
-  const libro = primera && primera.ok ? revisar(primera.datos, cfg) : null;
-  if (!libro) { token = ''; noAbre(!!(primera && primera.red)); return; }
+  let libro = null;
+  /* Sin conexion: el boton «Intentar otra vez» (y la red que vuelve) preguntan de nuevo con el mismo secreto */
+  for (;;) {
+    const primera = await pedir(cfg, token, false);
+    if (primera && primera.red) {
+      noAbre(true);
+      await otraVez();
+      esperando();
+      continue;
+    }
+    libro = primera && primera.ok ? revisar(primera.datos, cfg) : null;
+    break;
+  }
+  if (!libro) { token = ''; noAbre(); return; }
+  caja.removeAttribute('data-malo-visto');
+  caja.removeAttribute('data-sin-red');
+  const otra = q('[data-vista-reintentar]');
+  if (otra) {
+    /* Si el foco estaba en «Intentar otra vez», no se pierde al esconderlo: pasa al titulo del libro (WCAG 2.4.3).
+       Luego el lector, al abrirse, se lo lleva como siempre. */
+    if (document.activeElement === otra) {
+      const titulo = q('[data-vista-titulo]');
+      titulo.textContent = libro.titulo;
+      titulo.hidden = false;
+      titulo.setAttribute('tabindex', '-1');
+      titulo.focus({ preventScroll: true });
+    }
+    otra.hidden = true;
+  }
 
   /* Las direcciones de ahora: cambian cuando se renuevan */
   let w900 = libro.w900, w1600 = libro.w1600;

@@ -1,5 +1,5 @@
 ---
-const { t } = Astro.props;
+const { t, lang = 'es' } = Astro.props;
 const year = new Date().getFullYear();
 ---
 <footer class="site-footer">
@@ -7,5 +7,12 @@ const year = new Date().getFullYear();
     <a href="https://juanjolopezramirez.com">juanjolopezramirez.com</a>
     <span aria-hidden="true">·</span>
     <span>&copy; {year}</span>
+  </p>
+  <!-- Las dos paginas legales (data/legal.js), en un renglon aparte: en el telefono no se
+       aprietan contra el dominio, y cada enlace tiene su alto para el dedo. -->
+  <p class="site-footer__meta site-footer__legal">
+    <a href={`/${lang}/privacidad/`}>{t('footer.privacidad')}</a>
+    <span aria-hidden="true">·</span>
+    <a href={`/${lang}/terminos/`}>{t('footer.terminos')}</a>
   </p>
 </footer>

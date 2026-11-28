@@ -4403,6 +4403,10 @@ main:has(> .camino:last-child) + .site-footer .site-footer__meta { color: rgb(24
   display: flex; justify-content: center; gap: .5rem; flex-wrap: wrap;
 }
 .site-footer__meta a { border-bottom: 1px solid currentColor; }
+/* Privacidad · Terminos: su propio renglon, pegado al de arriba. El relleno da a cada enlace
+   24px de alto para el dedo (WCAG 2.5.8) sin mover la linea de debajo del texto. */
+.site-footer__legal { margin-top: .35rem; align-items: center; }
+.site-footer__legal a { display: inline-block; min-height: 24px; padding-top: .35rem; line-height: 1.2; box-sizing: border-box; }
 
 /* =============================================================
    Glossary — a word that is not ours, and can be asked about.

@@ -10,7 +10,8 @@ import '../../styles/vista.css';
    (scripts/lector/vista.js) y preguntarle a la funcion de borde `vista` (supabase/functions/vista).
 
    Se abre con el mismo lector de Recursos (site.js): giro, enlaces, sonido y lupa. Si el enlace esta mal escrito,
-   vencio, se apago o nunca existio, se dice UNA sola cosa: «Este enlace ya no abre».
+   vencio, se apago o nunca existio, se dice UNA sola cosa: «Este enlace ya no abre». Si no se pudo conectar (sin red,
+   un fallo del servidor, Supabase en pausa), se dice otra, sin culpar al enlace, con «Intentar otra vez».
 
    Sale de los buscadores (noindex), no cuenta de donde vienes ni a donde vas (`sinReferencia`) y no esta en el mapa
    del sitio. «vista» es un nombre reservado: ninguna casa puede llamarse asi (Casa.RESERVADOS). */
@@ -27,6 +28,8 @@ const t = useT(lang);
     <p class="vista__estado" data-vista-estado role="status">{t('vista.cargando')}</p>
     <p class="vista__ayuda" data-vista-ayuda hidden>{t('vista.malo2')}</p>
     <button class="vista__abrir" type="button" data-vista-abrir hidden>{t('vista.abrir')}</button>
+    {/* Solo cuando no se pudo conectar (no con «Este enlace ya no abre»): vuelve a preguntar con el mismo enlace */}
+    <button class="vista__abrir vista__reintentar" type="button" data-vista-reintentar hidden>{t('vista.reintentar')}</button>
   </section>
   <script>import '../../scripts/lector/vista.js';</script>
 </Base>

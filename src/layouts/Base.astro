@@ -19,7 +19,9 @@ import '../styles/carga.css';
 /* `noindex`: paginas que no deben salir en buscadores (el portal). La meta lo pide
    educadamente a Google y a los demas; no esconde la pagina: eso solo lo hace
    no tenerla (ver el aviso de PORTAL.md). */
-const { lang, path = '', active = '', title, description, noindex = false, noche = false, limpio = false, sinReferencia = false, og = null } = Astro.props;
+const { lang, path = '', active = '', title, description, noindex = false, noche = false, limpio = false, sinReferencia = false, og = null, idiomas = LANGS } = Astro.props;
+/* `idiomas`: los que entran en el grupo de `hreflang` (por defecto los cinco). Una pagina que aun no tiene sus
+   traducciones —las legales, data/legal.js— pasa solo los que si, o ninguno: no se anuncian copias en español. */
 /* `og`: la vista previa del enlace (components/OpenGraph.astro). Opcional: sin ella no sale ninguna etiqueta
    `og:` ni `twitter:`, y la pagina queda como siempre. { title, description, image, url, … } */
 /* `sinReferencia`: la pagina no cuenta de donde vienes ni a donde vas (el libro privado, /vista/, lleva su secreto en la direccion) */
@@ -169,8 +171,8 @@ const canonical = alt(lang);
   <!-- Cual es la buena de las cinco. Sin esto, las cinco traducciones
        compiten entre ellas por la misma consulta. -->
   <link rel="canonical" href={canonical} />
-  {LANGS.map((l) => <link rel="alternate" hreflang={l} href={alt(l)} />)}
-  <link rel="alternate" hreflang="x-default" href={alt('es')} />
+  {idiomas.map((l) => <link rel="alternate" hreflang={l} href={alt(l)} />)}
+  {idiomas.includes('es') && <link rel="alternate" hreflang="x-default" href={alt('es')} />}
 
   {!limpio && <link rel="preload" as="image" href="/assets/img/me-hero.webp" type="image/webp" media="(min-width: 1200px)" />}
   {!limpio && <link rel="preload" as="image" href="/assets/img/just-me.webp" type="image/webp" media="(max-width: 1199px)" />}
@@ -246,7 +248,7 @@ const canonical = alt(lang);
   <a class="skip-link" href="#main">{t('a11y.skip')}</a>
   {!limpio && <Header lang={lang} t={t} path={path} active={active} />}
   <main id="main"><slot /></main>
-  {!limpio && <Footer t={t} />}
+  {!limpio && <Footer t={t} lang={lang} />}
   <Panels lang={lang} t={t} />
   {/* El telon verde es del sitio de dia. De noche (el portal) se entra y se sale con el salto. */}
   {!noche && <Curtain />}
