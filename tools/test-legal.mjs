@@ -92,7 +92,8 @@ ok('los idiomas sin traduccion caen al español (y la pagina se marca lang="es" 
   }
   for (const doc of L.DOCUMENTOS) {
     const pag = leer(`src/pages/[lang]/${doc}.astro`);
-    assert.match(pag, /LANGS\.map\(\(lang\) => \(\{ params: \{ lang \} \}\)\)/, `${doc}: los cinco idiomas`);
+    /* Los idiomas EN VIVO (src/i18n/activos.js, 2026-11-30: es y en); pt, fr e it solo redirigen al español */
+    assert.match(pag, /IDIOMAS_ACTIVOS\.map\(\(lang\) => \(\{ params: \{ lang \} \}\)\)/, `${doc}: los idiomas en vivo`);
     assert.match(pag, /const sale = indexable\(lang, '[a-z]+'\);/, `${doc}: fuera de buscadores si no esta traducida (o es borrador)`);
   }
   assert.match(leer('src/components/Legal.astro'), /lang=\{idioma !== lang \? idioma : undefined\}/);
@@ -109,7 +110,8 @@ ok('enlazadas desde el pie del sitio y desde la tarjeta del portal', () => {
   assert.match(tarjeta, /const aPrivacidad = `\/\$\{lang\}\/privacidad\/`/);
   assert.match(tarjeta, /const aTerminos = `\/\$\{lang\}\/terminos\/`/);
   const lg = PORTAL_TEXTOS.es.legal;
-  assert.equal(lg.antes + lg.privacidad + lg.y + lg.terminos + lg.despues, 'Al entrar aceptas la Política de privacidad y los Términos.');
+  /* 2026-11-30: encima del boton de Google, para leerla antes de pulsar (test-portal mira el orden) */
+  assert.equal(lg.antes + lg.privacidad + lg.y + lg.terminos + lg.despues, 'Al continuar con Google aceptas la Política de privacidad y los Términos.');
 });
 
 ok('la tarjeta solo ofrece Google (el camino del correo sigue en el codigo)', () => {
@@ -149,7 +151,8 @@ ok('borrador = fuera de buscadores: noindex, sin hreflang y fuera del mapa mient
     assert.match(pag, /noindex=\{!sale\}/);
     assert.match(pag, /const idiomas = sale \? TRADUCIDAS\.filter\(\(l\) => indexable\(l, '[a-z]+'\)\) : \[\];/);
   }
-  assert.match(leer('src/pages/sitemap.xml.js'), /TRADUCIDAS\.filter\(\(lang\) => indexable\(lang, doc\)\)/);
+  assert.match(leer('src/pages/sitemap.xml.js'), /TRADUCIDAS\.filter\(\(lang\) => LANGS\.includes\(lang\) && indexable\(lang, doc\)\)/, 'y solo idiomas en vivo');
+  assert.match(leer('src/pages/sitemap.xml.js'), /^import \{ IDIOMAS_ACTIVOS as LANGS \} from '\.\.\/i18n\/ui\.js';$/m);
   assert.match(leer('src/layouts/Base.astro'), /\{idiomas\.map\(\(l\) => <link rel="alternate" hreflang=\{l\}/);
 });
 

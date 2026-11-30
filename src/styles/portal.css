@@ -220,9 +220,10 @@ html:has(.portal) body { min-height: 0; height: 100vh; height: 100dvh; overflow:
 .portal__google--solo:hover { background: var(--tiza); border-color: transparent; box-shadow: 0 0 0 4px rgb(var(--luz) / .12), 0 12px 30px -12px rgb(var(--prompt-rgb) / .55); }
 .portal__google--solo[aria-busy="true"] { opacity: .55; cursor: progress; box-shadow: none; }
 
-/* «Al entrar aceptas la Política de privacidad y los Términos.» Pequeña, en tiza apagada;
-   los enlaces en tiza con su raya, como los de abajo. */
-.portal__legal { margin: -.35rem 0 0; font-size: .78rem; line-height: 1.55; color: var(--tiza-2); text-wrap: pretty; }
+/* «Al continuar con Google aceptas la Política de privacidad y los Términos.» JUSTO ENCIMA del boton y pegada a
+   el (el margen de abajo se come parte del hueco del panel): se lee antes de pulsar y se ve que habla de ese boton.
+   Pequeña, en tiza apagada; los enlaces en tiza con su raya, como los de abajo. */
+.portal__legal { margin: 0 0 -.45rem; font-size: .78rem; line-height: 1.55; color: var(--tiza-2); text-wrap: pretty; }
 .portal__legal a {
   color: var(--tiza);
   text-decoration: underline; text-decoration-color: var(--raya-fuerte); text-underline-offset: .3em;

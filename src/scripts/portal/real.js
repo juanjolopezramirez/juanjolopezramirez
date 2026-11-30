@@ -11,7 +11,7 @@
         servidor lo vuelve a comprobar todo (supabase/*.sql). Que esta pagina
         lo valide es cortesia, no seguridad. */
 import { crearCliente } from './cliente.js';
-import { CONSENTIMIENTO, ESTADOS, MOTIVO_MAX, NOMBRE_MAX, busquedaCorreo, claveDeError, codigoValido, correoValido, errorDeClave, esEstado, idiomaDe, limpiar, soloNumeros, urlPortal } from './estado.js';
+import { CONSENTIMIENTO, ESTADOS, MOTIVO_MAX, NOMBRE_MAX, busquedaCorreo, claveDeError, codigoValido, correoValido, errorDeClave, esEstado, idiomaDe, limpiar, soloNumeros, urlPortal, urlVolverDeGoogle } from './estado.js';
 import { RepositorioSupabase } from '../contenido/Repositorio.js';
 import { RepositorioTallerSupabase } from '../contenido/taller/Repositorio.js';
 import { revisarArchivo } from './archivos.js';
@@ -113,9 +113,11 @@ export async function abrirReal(cfg, lang) {
 
     async google() {
       try {
+        /* Solo la tarjeta llama aqui, y su boton lleva encima la linea legal: Google vuelve con la MARCA
+           (?acepto=<version>) y entrar.js guarda la aceptacion una vez (estado.js → urlVolverDeGoogle). */
         const { error } = await sb.auth.signInWithOAuth({
           provider: 'google',
-          options: { redirectTo: volver(), queryParams: { prompt: 'select_account' } }
+          options: { redirectTo: urlVolverDeGoogle(window.location.origin, L), queryParams: { prompt: 'select_account' } }
         });
         return error ? { error: claveDeError(error) === 'generico' ? 'google' : claveDeError(error) } : { ok: true };
       } catch (e) {

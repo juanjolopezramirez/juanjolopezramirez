@@ -1,5 +1,5 @@
 ---
-import { LANGS, useT } from '../../i18n/utils.js';
+import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
 import Base from '../../layouts/Base.astro';
 import Ruta from '../../components/ruta/Ruta.astro';
 import EsperaRosa from '../../components/EsperaRosa.astro';
@@ -31,7 +31,7 @@ import { RUTA, di } from '../../data/ruta/textos.js';
    sitio: /es/contact/ y no /es/primer-paso/. */
 
 export function getStaticPaths() {
-  return LANGS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
 }
 
 const { lang } = Astro.params;

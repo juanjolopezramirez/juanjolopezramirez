@@ -1,5 +1,5 @@
 ---
-import { LANGS } from '../../i18n/utils.js';
+import { IDIOMAS_ACTIVOS } from '../../i18n/utils.js';
 
 /* /es/direct/, /en/direct/…: antes «Escribeme directo» (WhatsApp o correo, y para
    que sirve cada uno). Ahora eso vive al pie del portal «The Alef Code» —«¿Prefieres
@@ -7,7 +7,7 @@ import { LANGS } from '../../i18n/utils.js';
    enlaces viejos no se rompan. La version anterior de esta pagina esta en el
    historial de git. */
 export function getStaticPaths() {
-  return LANGS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
 }
 
 const { lang } = Astro.params;

@@ -1,6 +1,6 @@
 ---
 import Signature from '../components/Signature.astro';
-import { LANGS, DEFAULT_LANG } from '../i18n/utils.js';
+import { IDIOMAS_ACTIVOS, IDIOMAS_APAGADOS, DEFAULT_LANG } from '../i18n/utils.js';
 /*
   La raiz no redirige por cabecera: eso deja una pagina en blanco con el
   texto "Redirecting from / to /es/" durante un parpadeo. En su lugar se
@@ -10,8 +10,12 @@ import { LANGS, DEFAULT_LANG } from '../i18n/utils.js';
 
   Solo se ve una vez por sesion: volver a la raiz no vuelve a hacerte
   esperar. Y si el sistema pide menos movimiento, no hay espera ninguna.
+
+  Solo elige entre los idiomas en vivo (i18n/activos.js). Si el primero del navegador que se reconoce esta
+  apagado (pt, fr, it), va al español: la misma regla que el enlace corto (scripts/biblioteca.js → idiomaDeEnlace).
 */
-const langs = JSON.stringify(LANGS);
+const langs = JSON.stringify(IDIOMAS_ACTIVOS);
+const apagados = JSON.stringify(IDIOMAS_APAGADOS);
 ---
 <!DOCTYPE html>
 <html lang={DEFAULT_LANG}>
@@ -84,14 +88,16 @@ const langs = JSON.stringify(LANGS);
     <Signature />
   </div>
 
-  <script is:inline define:vars={{ langs, DEFAULT_LANG }}>
+  <script is:inline define:vars={{ langs, apagados, DEFAULT_LANG }}>
     (function () {
       var known = JSON.parse(langs);
+      var off = JSON.parse(apagados);
       var pick = DEFAULT_LANG;
       var wanted = (navigator.languages || [navigator.language || '']);
       for (var i = 0; i < wanted.length; i++) {
         var tag = String(wanted[i]).toLowerCase().split('-')[0];
         if (known.indexOf(tag) !== -1) { pick = tag; break; }
+        if (off.indexOf(tag) !== -1) break;          /* apagado: se queda en el de siempre */
       }
       var dest = '/' + pick + '/';
 

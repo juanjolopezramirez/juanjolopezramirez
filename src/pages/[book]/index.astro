@@ -1,6 +1,6 @@
 ---
 import OpenGraph from '../../components/OpenGraph.astro';
-import { LANGS, DEFAULT_LANG, META, UI } from '../../i18n/ui.js';
+import { IDIOMAS_ACTIVOS, IDIOMAS_APAGADOS, DEFAULT_LANG, UI } from '../../i18n/ui.js';
 import { enlacesDeLibros } from '../../data/enlaces-libros.js';
 import { enlaceLargo, idiomaDeEnlace } from '../../scripts/biblioteca.js';
 
@@ -36,8 +36,9 @@ const { og } = Astro.props;
 const sitio = String(Astro.site ?? '').replace(/\/$/, '');
 const larga = enlaceLargo(sitio, DEFAULT_LANG, book);
 /* El guion es EXACTAMENTE la funcion probada (idiomaDeEnlace, tools/test-biblioteca.mjs): se escribe en la pagina
-   tal cual, sin importar nada. La politica de contenido le pone su huella al compilar. */
-const guion = `var f=${idiomaDeEnlace.toString()};location.replace('/'+f(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||''],${JSON.stringify(LANGS)},${JSON.stringify(DEFAULT_LANG)})+'/writing/#'+${JSON.stringify(book)});`;
+   tal cual, sin importar nada. La politica de contenido le pone su huella al compilar. Solo los idiomas en vivo
+   (i18n/activos.js); uno apagado lleva al español. */
+const guion = `var f=${idiomaDeEnlace.toString()};location.replace('/'+f(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||''],${JSON.stringify(IDIOMAS_ACTIVOS)},${JSON.stringify(DEFAULT_LANG)},${JSON.stringify(IDIOMAS_APAGADOS)})+'/writing/#'+${JSON.stringify(book)});`;
 const titulo = og.title;
 ---
 <!DOCTYPE html>
@@ -73,15 +74,15 @@ const titulo = og.title;
 <body>
   <main class="enlace">
     <img class="enlace__marca" src="/assets/logos/mark-bone.svg" alt="" width="19" height="32" />
-    {/* Sin JavaScript no se sabe el idioma: el texto sale en español (el de siempre) y los otros cuatro quedan como
-        enlaces de respaldo, cada uno con su «Abrir el libro» en su idioma. */}
+    {/* Sin JavaScript no se sabe el idioma: el texto sale en español (el de siempre) y los otros idiomas en vivo
+        quedan como enlaces de respaldo, cada uno con su «Abrir el libro» en su idioma. */}
     <p class="enlace__rotulo">{UI[DEFAULT_LANG]['enlace.rotulo']}</p>
     <h1 class="enlace__titulo">{titulo}</h1>
     <p class="enlace__texto">{UI[DEFAULT_LANG]['enlace.abriendo']}</p>
     <a class="enlace__abrir" href={`/${DEFAULT_LANG}/writing/#${book}`}>{UI[DEFAULT_LANG]['enlace.abrir']}</a>
     <noscript>
       <ul class="enlace__idiomas">
-        {LANGS.filter((l) => l !== DEFAULT_LANG).map((l) => <li><a href={`/${l}/writing/#${book}`} lang={l}>{UI[l]['enlace.abrir']}</a></li>)}
+        {IDIOMAS_ACTIVOS.filter((l) => l !== DEFAULT_LANG).map((l) => <li><a href={`/${l}/writing/#${book}`} lang={l}>{UI[l]['enlace.abrir']}</a></li>)}
       </ul>
     </noscript>
   </main>

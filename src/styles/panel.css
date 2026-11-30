@@ -325,6 +325,19 @@ button.panel__eleccion:focus-visible { outline: 2px solid var(--prompt); outline
   overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
   scrollbar-width: thin; scrollbar-color: rgb(var(--luz) / .3) transparent;
 }
+/* La aceptacion que falta (panel/Aceptacion.js): una tarjeta corta arriba de la hoja, la linea legal y
+   «Continuar» al lado (debajo en el telefono). Se va al guardarla. */
+.panel__aceptacion {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem;
+  max-width: 46rem; padding: .95rem 1.1rem;
+  border: 1px solid var(--raya-fuerte); border-radius: 14px;
+  background: rgb(var(--luz) / .04);
+}
+.panel__aceptacion[hidden] { display: none; }
+.panel__aceptacion .portal__legal { flex: 1 1 18rem; margin: 0; font-size: .86rem; }
+.panel__aceptacion .portal__boton { flex: none; }
+.panel__aceptacion .portal__error { flex-basis: 100%; margin: 0; }
+@media (max-width: 479px) { .panel__aceptacion .portal__boton { width: 100%; } }
 .panel__seccion { display: grid; gap: 1rem; align-content: start; max-width: 46rem; }
 .panel__seccion[hidden] { display: none; }
 .panel__titulo {

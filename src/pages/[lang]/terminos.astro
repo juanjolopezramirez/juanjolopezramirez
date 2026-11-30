@@ -1,14 +1,14 @@
 ---
-import { LANGS } from '../../i18n/utils.js';
+import { IDIOMAS_ACTIVOS } from '../../i18n/utils.js';
 import Base from '../../layouts/Base.astro';
 import Legal from '../../components/Legal.astro';
 import { legalDe, indexable, TRADUCIDAS } from '../../data/legal.js';
 
 /* LOS TERMINOS: /es/terminos/ (Ley 1480 de 2011). El texto, en data/legal.js.
 
-   Los cinco idiomas, y fuera de buscadores mientras no este traducida o sea borrador: ver privacidad.astro. */
+   Los idiomas en vivo (i18n/activos.js), y fuera de buscadores mientras no este traducida o sea borrador: ver privacidad.astro. */
 export function getStaticPaths() {
-  return LANGS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
 }
 
 const { lang } = Astro.params;

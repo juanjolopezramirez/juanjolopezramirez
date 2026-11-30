@@ -1,5 +1,5 @@
 ---
-import { LANGS, useT } from '../../i18n/utils.js';
+import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
 import Base from '../../layouts/Base.astro';
 import Hero from '../../components/Hero.astro';
 import Rhema from '../../components/Rhema.astro';
@@ -11,7 +11,7 @@ import Enlace from '../../components/Enlace.astro';
 import Icon from '../../components/Icon.astro';
 
 export function getStaticPaths() {
-  return LANGS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
 }
 const { lang } = Astro.params;
 const t = useT(lang);

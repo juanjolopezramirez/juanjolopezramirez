@@ -8,7 +8,12 @@
    con un objeto cualquiera: en un objeto, «constructor» o «__proto__» parecen
    claves validas. */
 
+import { IDIOMAS_ACTIVOS } from '../../i18n/activos.js';
+
+/* Todos los idiomas con textos del portal en el codigo. Las direcciones propias (idiomaDe, rutaPortal, urlPortal:
+   a donde vuelve Google) solo usan los que estan EN VIVO (i18n/activos.js); uno apagado cae al español. */
 export const IDIOMAS = ['es', 'en', 'pt', 'fr', 'it'];
+export { IDIOMAS_ACTIVOS };
 export const CLAVE_MIN = 10;
 export const CLAVE_MAX = 72;       // bcrypt corta en 72 bytes: una mas larga no suma
 export const CORREO_MAX = 254;
@@ -63,6 +68,48 @@ export function rolDe(perfil) {
    legales, data/legal.js). La base solo acepta las de su lista (018 → guardar_consentimiento): si
    cambia aqui, cambia alli en un archivo nuevo. */
 export const CONSENTIMIENTO = '2026-11-28';
+/* ---- La aceptacion, una sola vez (2026-11-30) ----------------------------------------------------------------
+
+   Se acepta al pulsar «Continuar con Google» en la tarjeta del portal, que enseña la linea legal JUSTO ENCIMA
+   del boton (Tarjeta.astro). Para saber que la persona de verdad acaba de pulsarlo, Google vuelve con una MARCA
+   en la direccion: /es/portal/?acepto=2026-11-28 (urlVolverDeGoogle, la pone real.js → google). Al volver,
+   entrar.js guarda la aceptacion UNA vez si no habia ninguna, y quita la marca de la direccion.
+
+   Sin la marca (cuentas de antes, una sesion que ya estaba abierta) nada se guarda solo: el panel enseña una
+   tarjeta corta con la misma linea, sus dos enlaces y «Continuar» (panel/Aceptacion.js). Y una version vieja
+   guardada (el dia que cambie CONSENTIMIENTO) pasa SIEMPRE por esa tarjeta: lo nuevo se enseña antes (Ley 1581:
+   previa, expresa e informada). Lo que no se pudo leer nunca se guarda a ciegas. */
+export const MARCA_ACEPTO = 'acepto';
+export const urlVolverDeGoogle = (origen, lang) => `${urlPortal(origen, lang)}?${MARCA_ACEPTO}=${CONSENTIMIENTO}`;
+
+/* ¿Es esta pagina el regreso de Google despues de pulsar el boton con la linea? La marca de HOY y, ademas, lo que
+   trae Google (el `code` o el `access_token`): una direccion guardada con la marca, sin nada de Google, no cuenta. */
+export function volvioAceptando(search, hash) {
+  let q;
+  let h;
+  try { q = new URLSearchParams(typeof search === 'string' ? search : ''); h = new URLSearchParams(typeof hash === 'string' ? hash.replace(/^#/, '') : ''); } catch (e) { return false; }
+  return q.get(MARCA_ACEPTO) === CONSENTIMIENTO && (q.has('code') || h.has('access_token'));
+}
+
+/* La busqueda sin la marca («?acepto=…&code=x» → «?code=x»; sola → «»). Lo demas se queda tal cual. */
+export function sinMarcaDeAcepto(search) {
+  const q = new URLSearchParams(typeof search === 'string' ? search : '');
+  q.delete(MARCA_ACEPTO);
+  const s = q.toString();
+  return s ? `?${s}` : '';
+}
+
+/* Que hacer con lo leido de la base (`{ version, en }`):
+     'listo'    ya acepto la version de hoy;
+     'guardar'  no hay ninguna Y acaba de volver de Google con la marca (entrar.js la guarda una vez);
+     'tarjeta'  no hay ninguna sin la marca, o hay una version distinta: la tarjeta del panel;
+     'nose'     no se pudo leer: nada se guarda ni se pregunta (otra vez sera). */
+export function queHacerConConsentimiento(leido, aceptando = false) {
+  if (!leido || typeof leido !== 'object' || 'error' in leido) return 'nose';
+  if (leido.version === CONSENTIMIENTO && leido.en) return 'listo';
+  if (leido.version == null && aceptando === true) return 'guardar';
+  return 'tarjeta';
+}
 export const NOMBRE_MAX = 80;
 export const MOTIVO_MAX = 300;
 
@@ -227,7 +274,7 @@ export function claveDeError(error) {
    A donde vuelve Google, el enlace del correo y «Salir»: SIEMPRE una direccion
    del propio sitio construida aqui con un idioma de la lista; jamas lo que
    venga en la URL. (Supabase ademas tiene su lista de direcciones permitidas.) */
-export const idiomaDe = (lang) => (IDIOMAS.includes(lang) ? lang : 'es');
+export const idiomaDe = (lang) => (IDIOMAS_ACTIVOS.includes(lang) ? lang : 'es');
 export const rutaPortal = (lang) => `/${idiomaDe(lang)}/portal/`;
 export const rutaPanel = (lang) => `/${idiomaDe(lang)}/portal/panel/`;
 export const urlPortal = (origen, lang) => `${String(origen).replace(/\/$/, '')}${rutaPortal(lang)}`;

@@ -1,5 +1,5 @@
 ---
-import { LANGS, useT } from '../../i18n/utils.js';
+import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
 import { CONTACT } from '../../data/social.js';
 import { AGENDA } from '../../data/meet.js';
 import Base from '../../layouts/Base.astro';
@@ -23,7 +23,7 @@ import EsperaRosa from '../../components/EsperaRosa.astro';
    SIN DIRECCION DE RESERVA la pagina sigue sirviendo: enseña las franjas y
    manda a escribir. No se pinta un boton que no lleva a ningun sitio. */
 export function getStaticPaths() {
-  return LANGS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
 }
 
 const { lang } = Astro.params;

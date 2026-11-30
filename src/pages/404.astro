@@ -1,12 +1,13 @@
 ---
 import { AVISO_CSS, AVISO_TEXTOS, AVISO_MARCA } from '../data/aviso.js';
-import { LANGS } from '../i18n/ui.js';
+/* Solo los idiomas en vivo (i18n/activos.js): una direccion rota bajo /pt/, /fr/ o /it/ sale en español */
+import { IDIOMAS_ACTIVOS as LANGS } from '../i18n/ui.js';
 
 /* La pagina que no existe: /404.html. GitHub Pages la sirve para cualquier
    direccion que no encuentre, a cualquier profundidad —/es/algo/que/no/—,
    asi que todo lo que pide va con ruta absoluta.
 
-   Es UNA pagina para los cinco idiomas: no hay forma de saber de antemano
+   Es UNA pagina para todos los idiomas en vivo: no hay forma de saber de antemano
    desde que idioma se llega. Sale en español y un guion minimo la pasa al
    del principio de la direccion (/en/…) o, si no lo trae, al del
    navegador. Sin guion se queda en español y sigue sirviendo.

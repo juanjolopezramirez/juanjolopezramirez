@@ -194,12 +194,18 @@ ok('claveDeError: un correo que no existe y una clave mala dicen LO MISMO', () =
   assert.equal(E.claveDeError({ code: 'user_not_found' }), E.claveDeError({ code: 'invalid_credentials' }));
 });
 ok('idiomaDe y rutas: siempre una direccion propia', () => {
-  assert.equal(E.idiomaDe('fr'), 'fr');
+  /* Solo los idiomas EN VIVO (i18n/activos.js, 2026-11-30: es y en). pt, fr e it siguen en el codigo (IDIOMAS)
+     pero apagados: Google vuelve al portal en español. */
+  assert.deepEqual(E.IDIOMAS, ['es', 'en', 'pt', 'fr', 'it'], 'los cinco siguen en el codigo');
+  assert.deepEqual(E.IDIOMAS_ACTIVOS, ['es', 'en']);
+  assert.equal(E.idiomaDe('en'), 'en');
+  for (const apagado of ['pt', 'fr', 'it']) assert.equal(E.idiomaDe(apagado), 'es', apagado);
   for (const raro of ['../evil', '//evil.com', 'javascript:alert(1)', '', null, undefined, '__proto__', 'ES']) assert.equal(E.idiomaDe(raro), 'es', String(raro));
   assert.equal(E.rutaPortal('en'), '/en/portal/');
-  assert.equal(E.rutaPanel('pt'), '/pt/portal/panel/');
+  assert.equal(E.rutaPanel('pt'), '/es/portal/panel/');
   assert.equal(E.rutaPortal('//evil.com'), '/es/portal/');
-  assert.equal(E.urlPortal('https://juanjolopezramirez.com/', 'it'), 'https://juanjolopezramirez.com/it/portal/');
+  assert.equal(E.urlPortal('https://juanjolopezramirez.com/', 'it'), 'https://juanjolopezramirez.com/es/portal/');
+  assert.equal(E.urlPortal('https://juanjolopezramirez.com/', 'en'), 'https://juanjolopezramirez.com/en/portal/');
 });
 ok('anclaValida: solo las secciones que le tocan', () => {
   const ids = S.idsPara('admin');
@@ -1299,7 +1305,8 @@ ok('cada marco (iframe) que el sitio abre esta permitido en frame-src', () => {
 });
 ok('la compilacion pone la politica en todas las paginas (astro.config.mjs)', () => {
   const c = leer('astro.config.mjs');
-  assert.match(c, /integrations: \[politicaDeContenido\(\{ supabase: supabaseUrl, juego: gameSupabaseUrl \}\)\]/);
+  /* La politica va la ULTIMA: tambien protege las paginas de los idiomas apagados (tools/idiomas-apagados.mjs) */
+  assert.match(c, /integrations: \[\s*idiomasApagados\([^\n]*\),\s*politicaDeContenido\(\{ supabase: supabaseUrl, juego: gameSupabaseUrl \}\)\s*\]/);
 });
 ok('lo compilado (dist/), si existe: TODAS las paginas llevan su politica', () => {
   const html = archivos('dist', (r) => r.endsWith('.html'));
@@ -1754,7 +1761,7 @@ ok('la tarjeta (palabras del fundador, 2026-11-29): «Entra con Google» y para 
   assert.match(tarjeta, /const SOLO_GOOGLE = true;/);
   assert.match(tarjeta, /\{!SOLO_GOOGLE && \(\s*<p class="portal__enlaces">\s*<button class="portal__enlace" type="button" data-ir="recuperar">[\s\S]*?data-ir="pedir"/, '«Pedir acceso» solo vuelve con el correo');
   const entrar = tarjeta.slice(tarjeta.indexOf('data-pantalla="entrar"'), tarjeta.indexOf('<!-- PEDIR ACCESO -->'));
-  assert.match(entrar, /<p class="portal__legal" data-legal>/);
+  assert.match(entrar, /<p class="portal__legal" id="legal-entrar" data-legal>/);
   assert.ok(!/reviso/i.test(es.entrar.titulo + es.entrar.linea));
 });
 ok('Compartir: «Quitar acceso» devuelve a lector; «Bloquear» (rojo) se confirma en la fila; los bloqueados tienen «Desbloquear»', () => {
@@ -1819,6 +1826,179 @@ await ok('la demo: desbloquear devuelve a lector y quitar acceso a un miembro ta
     const lectores = (await be.accesos.listarLectores()).filas.map((f) => f.id);
     assert.ok(lectores.includes('g6') && lectores.includes('g3'));
   } finally { globalThis.window = antes; }
+});
+/* ---- La aceptacion, una sola vez (2026-11-30): la linea ENCIMA del boton de Google, la marca al volver y la tarjeta del panel ---- */
+ok('la linea legal va ENCIMA de cada boton de Google y el boton la nombra (se lee antes de pulsar)', () => {
+  const tarjeta = leer('src/components/portal/Tarjeta.astro');
+  for (const [pantalla, id] of [['entrar', 'legal-entrar'], ['pedir', 'legal-pedir']]) {
+    const desde = tarjeta.indexOf(`data-pantalla="${pantalla}"`);
+    const trozo = tarjeta.slice(desde, tarjeta.indexOf('</section>', desde));
+    const linea = trozo.indexOf(`<p class="portal__legal" id="${id}" data-legal>`);
+    const boton = trozo.indexOf('data-google');
+    assert.ok(linea > 0 && boton > linea, `${pantalla}: la linea antes del boton`);
+    assert.match(trozo, new RegExp(`data-google aria-describedby="${id}"`), `${pantalla}: el boton la nombra`);
+    assert.equal((trozo.match(/data-legal>/g) || []).length, 1, `${pantalla}: una sola linea`);
+  }
+  const lg = T.PORTAL_TEXTOS ? T.PORTAL_TEXTOS.es.legal : T.tp('es').legal;
+  assert.equal(lg.antes + lg.privacidad + lg.y + lg.terminos + lg.despues, 'Al continuar con Google aceptas la Política de privacidad y los Términos.');
+  assert.match(leer('src/styles/portal.css'), /\.portal__legal \{ margin: 0 0 -\.45rem;/, 'pegada al boton de abajo');
+});
+ok('la marca de Google: solo la version de hoy Y algo de Google (code o access_token); se quita sin tocar lo demas', () => {
+  const V = E.CONSENTIMIENTO;
+  assert.equal(E.urlVolverDeGoogle('https://juanjolopezramirez.com/', 'es'), `https://juanjolopezramirez.com/es/portal/?acepto=${V}`);
+  assert.equal(E.urlVolverDeGoogle('https://juanjolopezramirez.com', 'pt'), `https://juanjolopezramirez.com/es/portal/?acepto=${V}`, 'un idioma apagado vuelve al español');
+  assert.equal(E.volvioAceptando(`?acepto=${V}&code=abc`, ''), true, 'PKCE');
+  assert.equal(E.volvioAceptando(`?acepto=${V}`, '#access_token=x&type=bearer'), true, 'implicito');
+  assert.equal(E.volvioAceptando(`?acepto=${V}`, ''), false, 'una direccion guardada con la marca, sin nada de Google');
+  assert.equal(E.volvioAceptando('?code=abc', ''), false, 'sin la marca (otra entrada)');
+  assert.equal(E.volvioAceptando('?acepto=2025-01-01&code=abc', ''), false, 'una marca vieja no vale');
+  for (const raro of [undefined, null, 5, {}]) assert.equal(E.volvioAceptando(raro, raro), false);
+  assert.equal(E.sinMarcaDeAcepto(`?acepto=${V}&code=abc`), '?code=abc');
+  assert.equal(E.sinMarcaDeAcepto(`?acepto=${V}`), '');
+  assert.equal(E.sinMarcaDeAcepto('?demo=lector&acepto=x&quieto=1'), '?demo=lector&quieto=1');
+  /* real.js manda a Google con la marca; entrar.js la lee al cargar y la quita */
+  assert.match(leer('src/scripts/portal/real.js'), /redirectTo: urlVolverDeGoogle\(window\.location\.origin, L\)/);
+  const entrar = leer('src/scripts/portal/entrar.js');
+  assert.match(entrar, /let aceptando = volvioAceptando\(window\.location\.search, window\.location\.hash\);/);
+  assert.match(entrar, /window\.history\.replaceState\(window\.history\.state, '', window\.location\.pathname \+ sinMarcaDeAcepto\(window\.location\.search\) \+ window\.location\.hash\)/);
+  assert.match(entrar, /if \(leido !== TARDO && queHacerConConsentimiento\(leido, true\) === 'guardar'\) \{\s*await limite\(be\.cuenta\.aceptar\(\)\);/);
+});
+ok('queHacerConConsentimiento: guardar SOLO con la marca y sin nada guardado; una version vieja siempre por la tarjeta', () => {
+  const V = E.CONSENTIMIENTO;
+  const nada = { version: null, en: null };
+  const hoy = { version: V, en: '2026-11-29T10:00:00Z' };
+  const vieja = { version: '2025-01-01', en: '2025-01-01T00:00:00Z' };
+  assert.equal(E.queHacerConConsentimiento(hoy, true), 'listo');
+  assert.equal(E.queHacerConConsentimiento(hoy, false), 'listo');
+  assert.equal(E.queHacerConConsentimiento(nada, true), 'guardar', 'acaba de pulsar el boton con la linea');
+  assert.equal(E.queHacerConConsentimiento(nada, false), 'tarjeta', 'cuenta de antes o sesion abierta: nunca se guarda sola');
+  assert.equal(E.queHacerConConsentimiento(nada), 'tarjeta');
+  assert.equal(E.queHacerConConsentimiento(vieja, true), 'tarjeta', 'version vieja (cambio futuro): se enseña lo nuevo antes, aun con la marca');
+  assert.equal(E.queHacerConConsentimiento(vieja, false), 'tarjeta');
+  assert.equal(E.queHacerConConsentimiento(nada, 'si'), 'tarjeta', 'solo `true` cuenta');
+  for (const x of [undefined, null, 0, '', 'x', { error: 'red' }]) assert.equal(E.queHacerConConsentimiento(x, true), 'nose', JSON.stringify(x));
+});
+ok('Perfil sin «Acepto»; la tarjeta del panel: la misma linea, sus dos enlaces y un solo «Continuar»', () => {
+  const astro = leer('src/components/portal/Panel.astro');
+  const js = leer('src/scripts/portal/panel/Perfil.js');
+  assert.ok(!/data-aceptar\b|perfil\.aceptar\b/.test(astro), 'Panel.astro sin el boton de Perfil');
+  assert.ok(!/data-aceptar\b|botonAceptar|cuenta\.aceptar/.test(js), 'Perfil.js no guarda nada');
+  const tx = T.tp('es').panel.perfil;
+  assert.equal(tx.aceptar, undefined);
+  assert.equal(tx.pendiente, 'Aún no has aceptado la Política de privacidad y los Términos.');
+  assert.equal(tx.aceptada, 'Aceptaste la Política de privacidad y los Términos el {fecha}.');
+  const tarjeta = astro.slice(astro.indexOf('<section class="panel__aceptacion"'), astro.indexOf('</section>', astro.indexOf('<section class="panel__aceptacion"')));
+  assert.match(tarjeta, /data-aceptacion aria-labelledby="aceptacion-linea" hidden>/, 'nace escondida');
+  assert.match(tarjeta, /href=\{`\/\$\{lang\}\/privacidad\/`\}/);
+  assert.match(tarjeta, /href=\{`\/\$\{lang\}\/terminos\/`\}/);
+  assert.equal((tarjeta.match(/<button/g) || []).length, 1, 'un solo boton');
+  assert.ok(tarjeta.indexOf('aceptacion-linea">') < tarjeta.indexOf('<button'), 'la linea antes del boton');
+  const a = T.tp('es').aceptacion;
+  const lg = T.tp('es').legal;
+  assert.equal(a.antes + lg.privacidad + lg.y + lg.terminos + lg.despues, 'Al continuar aceptas la Política de privacidad y los Términos.');
+  assert.equal(a.continuar, 'Continuar');
+  const panel = leer('src/scripts/portal/panel.js');
+  assert.match(panel, /aceptacion\.alAbrir\(\);/);
+  assert.ok(!/asegurarConsentimiento/.test(panel + js));
+});
+/* Una tarjeta de mentira: lo justo para Aceptacion.js */
+const tarjetaFalsa = () => {
+  const boton = { listeners: [], addEventListener(t, f) { this.listeners.push(f); }, setAttribute() {}, removeAttribute() {}, click() { return Promise.all(this.listeners.map((f) => f())); } };
+  const error = { hidden: true, textContent: '' };
+  const caja = {
+    hidden: true, isConnected: true, parentElement: null,
+    querySelector: (s) => (s === '[data-aceptacion-continuar]' ? boton : s === ':scope > [data-error]' ? error : null),
+    querySelectorAll: () => [],
+    contains: () => false
+  };
+  return { caja, boton, error };
+};
+const ctxFalso = (be, extra = {}) => {
+  let ocupado = false;
+  return {
+    be, yo: 'u1', aTiempo: (x) => x, fecha: (iso) => String(iso).slice(0, 10), textoDe: (k) => k,
+    async conOcupado(b, tarea, alFallar = () => {}) { if (ocupado) return; ocupado = true; try { await tarea(); } catch (e) { alFallar(); } finally { ocupado = false; } },
+    ...extra
+  };
+};
+await ok('la tarjeta del panel: sale sin aceptacion o con una version vieja, NUNCA guarda sola, y «Continuar» guarda una vez', async () => {
+  const { Aceptacion } = await cargar('src/scripts/portal/panel/Aceptacion.js');
+  const montar = (leido, aceptar = () => ({ ok: true, version: E.CONSENTIMIENTO, en: '2026-11-30T12:00:00Z' })) => {
+    const llamadas = { leer: 0, aceptar: 0 };
+    const be = { cuenta: { async consentimiento() { llamadas.leer++; return typeof leido === 'function' ? leido() : leido; }, async aceptar() { llamadas.aceptar++; return aceptar(); } } };
+    const t = tarjetaFalsa();
+    let guardado = 0;
+    const a = new Aceptacion({ querySelector: () => t.caja }, ctxFalso(be), { alGuardar: () => { guardado++; } });
+    return { a, t, llamadas, guardado: () => guardado };
+  };
+  /* Sin aceptacion: sale la tarjeta y no se guarda nada solo */
+  const x = montar({ version: null, en: null });
+  await x.a.alAbrir();
+  assert.equal(x.t.caja.hidden, false);
+  assert.equal(x.llamadas.aceptar, 0, 'nunca se guarda sola');
+  await x.t.boton.click();
+  assert.equal(x.llamadas.aceptar, 1);
+  assert.equal(x.t.caja.hidden, true, 'se va al guardar');
+  assert.equal(x.guardado(), 1, 'Perfil se pone al dia');
+  assert.equal(x.a.aceptada, true);
+  await x.a.alAbrir();
+  assert.equal(x.t.caja.hidden, true, 'no vuelve a salir');
+  assert.equal(x.llamadas.leer, 1, 'ya se sabe: no se vuelve a leer');
+  /* Version vieja (un cambio futuro): tambien por la tarjeta */
+  const v = montar({ version: '2025-01-01', en: '2025-01-01T00:00:00Z' });
+  await v.a.alAbrir();
+  assert.equal(v.t.caja.hidden, false);
+  assert.equal(v.llamadas.aceptar, 0);
+  /* Ya acepto la de hoy: nada */
+  const h = montar({ version: E.CONSENTIMIENTO, en: '2026-11-29T08:00:00Z' });
+  await h.a.alAbrir();
+  assert.equal(h.t.caja.hidden, true);
+  /* No se pudo leer: ni tarjeta ni guardado */
+  const n0 = montar(undefined);
+  await n0.a.alAbrir();
+  assert.equal(n0.t.caja.hidden, true);
+  assert.equal(n0.llamadas.aceptar, 0);
+  /* «Continuar» falla: la tarjeta se queda y dice el error */
+  const f = montar({ version: null, en: null }, () => ({ error: 'red' }));
+  await f.a.alAbrir();
+  await f.t.boton.click();
+  assert.equal(f.t.caja.hidden, false);
+  assert.equal(f.t.error.hidden, false);
+});
+await ok('Perfil: la fecha si acepto; «Aún no has aceptado…» si falta; si no se pudo leer, al volver a abrir Perfil se lee otra vez', async () => {
+  const { Aceptacion } = await cargar('src/scripts/portal/panel/Aceptacion.js');
+  const { Perfil } = await cargar('src/scripts/portal/panel/Perfil.js');
+  const linea = { textContent: '' };
+  const caja = { isConnected: true, querySelector: (s) => (s === '[data-consentimiento]' ? linea : null), querySelectorAll: () => [], addEventListener: () => {} };
+  const textos = { aceptada: 'Aceptaste el {fecha}.', pendiente: 'Aún no has aceptado la Política de privacidad y los Términos.', noCarga: 'No pude traer esto.' };
+  const montar = (respuestas) => {
+    let i = 0;
+    const llamadas = { leer: 0 };
+    const be = { cuenta: { async consentimiento() { llamadas.leer++; return respuestas[Math.min(i++, respuestas.length - 1)]; }, async aceptar() { throw new Error('Perfil no guarda'); } } };
+    const ctx = ctxFalso(be, { p: { perfil: textos }, perfil: { estado: 'lector' }, poner: () => {} });
+    ctx.aceptacion = new Aceptacion({ querySelector: () => null }, ctx);
+    return { p: new Perfil({ querySelector: () => caja }, ctx), llamadas };
+  };
+  const a = montar([{ version: E.CONSENTIMIENTO, en: '2026-11-30T12:00:00Z' }]);
+  await a.p.mostrarConsentimiento();
+  assert.equal(linea.textContent, 'Aceptaste el 2026-11-30.');
+  const b = montar([{ version: null, en: null }]);
+  await b.p.mostrarConsentimiento();
+  assert.equal(linea.textContent, 'Aún no has aceptado la Política de privacidad y los Términos.');
+  /* Sin red la primera vez: «No pude traer esto»; al volver a abrir Perfil, lee otra vez y ya sale */
+  const c = montar([undefined, { version: E.CONSENTIMIENTO, en: '2026-11-30T12:00:00Z' }]);
+  await c.p.mostrarConsentimiento();
+  assert.equal(linea.textContent, 'No pude traer esto.');
+  await c.p.mostrarConsentimiento();
+  assert.equal(linea.textContent, 'Aceptaste el 2026-11-30.');
+  assert.equal(c.llamadas.leer, 2, 'un fallo no se queda guardado');
+});
+ok('el correo, si vuelve, necesita su propia linea legal y la misma marca (PORTAL.md y Tarjeta.astro lo dicen)', () => {
+  const md = leer('PORTAL.md');
+  assert.match(md, /SOLO_GOOGLE = false/);
+  assert.match(md, /línea legal \*\*justo encima\*\* del botón de enviar/);
+  assert.match(md, /\*\*misma marca\*\* en la dirección de vuelta del registro/);
+  assert.match(leer('src/components/portal/Tarjeta.astro'), /si algun dia vuelve el correo \(`false`\), cada formulario necesita SU linea legal JUSTO ENCIMA/);
 });
 console.log(`\n${n} bien, ${mal} mal`);
 process.exit(mal ? 1 : 0);

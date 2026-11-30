@@ -2,6 +2,9 @@ import { defineConfig } from 'astro/config';
 import { loadEnv } from 'vite';
 import { esClaveSecreta, limpiarUrl, revisarVariables } from './src/scripts/portal/estado.js';
 import { politicaDeContenido } from './tools/politica-contenido.mjs';
+import { idiomasApagados } from './tools/idiomas-apagados.mjs';
+import { IDIOMAS_ACTIVOS, IDIOMA_RESPALDO } from './src/i18n/activos.js';
+import { LANGS } from './src/i18n/ui.js';
 import { revisarTiposTaller } from './tools/revisar-tipos-taller.mjs';
 
 // Cada bloque del libro trae sus cinco partes (datos, web, PDF, editor y pruebas), o nada compila.
@@ -39,7 +42,9 @@ let gameSupabaseUrl = '';
 }
 
 // ---------------------------------------------------------------
-// Una URL por idioma: /es/, /en/, /pt/, /fr/, /it/
+// Una URL por idioma EN VIVO: /es/, /en/ (src/i18n/activos.js). pt, fr e it estan
+// traducidos pero apagados: sus direcciones viejas solo llevan al español
+// (tools/idiomas-apagados.mjs).
 //
 // GITHUB PAGES — lee esto antes de publicar:
 //
@@ -55,11 +60,15 @@ let gameSupabaseUrl = '';
 export default defineConfig({
   site: 'https://juanjolopezramirez.com',
   base: '/',
-  // La politica de contenido (CSP) de cada pagina: tools/politica-contenido.mjs
-  integrations: [politicaDeContenido({ supabase: supabaseUrl, juego: gameSupabaseUrl })],
+  // Primero las paginas de los idiomas apagados (tools/idiomas-apagados.mjs); DESPUES la politica de
+  // contenido (CSP) de cada pagina, tambien de esas (tools/politica-contenido.mjs). El orden importa.
+  integrations: [
+    idiomasApagados({ activos: IDIOMAS_ACTIVOS, apagados: LANGS.filter((l) => !IDIOMAS_ACTIVOS.includes(l)), respaldo: IDIOMA_RESPALDO }),
+    politicaDeContenido({ supabase: supabaseUrl, juego: gameSupabaseUrl })
+  ],
   i18n: {
     defaultLocale: 'es',
-    locales: ['es', 'en', 'pt', 'fr', 'it'],
+    locales: [...IDIOMAS_ACTIVOS],
     routing: { prefixDefaultLocale: true }
   },
   build: {

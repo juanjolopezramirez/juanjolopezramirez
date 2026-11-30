@@ -1,5 +1,5 @@
 ---
-import { LANGS, useT } from '../../../i18n/utils.js';
+import { IDIOMAS_ACTIVOS, useT } from '../../../i18n/utils.js';
 import Terminal from '../../../layouts/Terminal.astro';
 import Tarjeta from '../../../components/portal/Tarjeta.astro';
 import { tp } from '../../../data/portal/textos.js';
@@ -14,7 +14,7 @@ import { tp } from '../../../data/portal/textos.js';
    La direccion sigue en ingles en los cinco idiomas, como el resto del sitio. */
 
 export function getStaticPaths() {
-  return LANGS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
 }
 
 const { lang } = Astro.params;

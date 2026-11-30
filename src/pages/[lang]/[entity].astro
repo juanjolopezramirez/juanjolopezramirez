@@ -1,5 +1,5 @@
 ---
-import { LANGS, useT } from '../../i18n/utils.js';
+import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
 import { ENTITIES, slugOf, nombreDe } from '../../data/entities.js';
 import Base from '../../layouts/Base.astro';
 import BrandDot from '../../components/BrandDot.astro';
@@ -29,7 +29,7 @@ import Bloques from '../../components/Bloques.astro';
    de la cabecera: asi la pagina y la tarjeta de la que vienes pintan
    exactamente el mismo fondo, y se lee como la misma cosa, abierta. */
 export function getStaticPaths() {
-  return LANGS.flatMap((lang) =>
+  return IDIOMAS_ACTIVOS.flatMap((lang) =>
     ENTITIES.map((e, i) => ({
       params: { lang, entity: slugOf(e) },
       props: { e, i }

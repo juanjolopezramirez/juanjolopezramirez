@@ -1,4 +1,5 @@
-import { LANGS } from '../i18n/ui.js';
+/* Solo los idiomas en vivo (i18n/activos.js): los apagados solo redirigen al español y no se anuncian. */
+import { IDIOMAS_ACTIVOS as LANGS } from '../i18n/ui.js';
 import { NAV } from '../data/social.js';
 import { ENTITIES, slugOf } from '../data/entities.js';
 import { DOCUMENTOS, TRADUCIDAS, indexable } from '../data/legal.js';
@@ -43,7 +44,7 @@ export function GET({ site }) {
 
   /* Las paginas legales (data/legal.js), solo en los idiomas con su texto aprobado y SIN datos entre
      corchetes (indexable()): las demas salen de los buscadores (noindex). Mientras sean borrador, ninguna. */
-  const legales = DOCUMENTOS.flatMap((doc) => TRADUCIDAS.filter((lang) => indexable(lang, doc)).map((lang) => [
+  const legales = DOCUMENTOS.flatMap((doc) => TRADUCIDAS.filter((lang) => LANGS.includes(lang) && indexable(lang, doc)).map((lang) => [
     '  <url>',
     `    <loc>${url(lang, doc)}</loc>`,
     '  </url>'

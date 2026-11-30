@@ -1,5 +1,5 @@
 ---
-import { LANGS, useT } from '../../i18n/utils.js';
+import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
 import Base from '../../layouts/Base.astro';
 import '../../styles/vista.css';
 
@@ -16,7 +16,7 @@ import '../../styles/vista.css';
    Sale de los buscadores (noindex), no cuenta de donde vienes ni a donde vas (`sinReferencia`) y no esta en el mapa
    del sitio. «vista» es un nombre reservado: ninguna casa puede llamarse asi (Casa.RESERVADOS). */
 export function getStaticPaths() {
-  return LANGS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
 }
 
 const { lang } = Astro.params;

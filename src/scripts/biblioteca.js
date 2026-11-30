@@ -314,7 +314,8 @@ export const RUTAS_RESERVADAS = [
   'ads', 'humans', 'security', 'manifest', 'feed', 'rss', 'sw', 'static', 'public',  // archivos que los buscadores y los navegadores piden en la raiz
   'copiar',                                                         // la pagina del boton de copiar de un PDF (pages/copiar.astro)
   'nota',                                                           // la pagina de una nota de un PDF: definicion o cita (pages/nota.astro)
-  'ir'                                                              // la pagina que dice a donde lleva un boton de un PDF antes de ir (pages/ir.astro)
+  'ir',                                                             // la pagina que dice a donde lleva un boton de un PDF antes de ir (pages/ir.astro)
+  'idioma-apagado'                                                  // el guion de las direcciones de un idioma apagado (public/idioma-apagado.js)
 ];
 export const RESERVADOS = new Set([...ANCLAS_RESERVADAS, ...RUTAS_RESERVADAS]);
 /* Lo que makePages (site.js) necesita para armar un libro de una palabra: si
@@ -464,12 +465,16 @@ export function enlaceLargo(origen, lang, id) {
 }
 
 /* Que idioma de la web se abre con el enlace corto: el primero del navegador que la web tenga; si no, el de
-   siempre. El mismo cuento que cuenta pages/index.astro para la raiz. `preferidos` es navigator.languages. */
-export function idiomaDeEnlace(preferidos, soportados, porDefecto) {
+   siempre. El mismo cuento que cuenta pages/index.astro para la raiz. `preferidos` es navigator.languages.
+   `apagados` (i18n/activos.js): los que la web tiene traducidos pero no en vivo. Si el primero que se reconoce
+   es uno de ellos (pt, fr, it), se va al de siempre (el español), no al siguiente de la lista: quien lee
+   portugues, frances o italiano lee mejor el español que el ingles. */
+export function idiomaDeEnlace(preferidos, soportados, porDefecto, apagados = []) {
   const lista = Array.isArray(preferidos) ? preferidos : [preferidos];
   for (const p of lista) {
     const l = String(p == null ? '' : p).toLowerCase().split('-')[0];
     if (soportados.includes(l)) return l;
+    if (apagados.includes(l)) return porDefecto;
   }
   return porDefecto;
 }

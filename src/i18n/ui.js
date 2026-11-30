@@ -1,7 +1,12 @@
 /* Diccionarios de la interfaz. Un idioma por bloque.
    Para cambiar un texto: edita el valor entre comillas. Ver TEXTOS.md */
 
+/* LANGS: todos los idiomas que tienen su traduccion en el codigo. Los que salen EN VIVO los dice
+   i18n/activos.js (IDIOMAS_ACTIVOS); los demas quedan aqui, enteros, apagados (IDIOMAS_APAGADOS). */
+import { IDIOMAS_ACTIVOS } from './activos.js';
 export const LANGS = ['es', 'en', 'pt', 'fr', 'it'];
+export { IDIOMAS_ACTIVOS };
+export const IDIOMAS_APAGADOS = LANGS.filter((l) => !IDIOMAS_ACTIVOS.includes(l));
 export const DEFAULT_LANG = 'es';
 
 export const META = {

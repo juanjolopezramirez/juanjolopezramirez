@@ -135,6 +135,13 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
 
     <div class="panel__hoja">
       <p class="portal__demo" data-demo hidden>{x.demo}</p>
+      {/* LA ACEPTACION que falta (panel/Aceptacion.js): solo si no se acepto al continuar con Google, o si hay
+          una version vieja. La misma linea, sus dos enlaces y un solo «Continuar». Una vez guardada, no vuelve. */}
+      <section class="panel__aceptacion" data-aceptacion aria-labelledby="aceptacion-linea" hidden>
+        <p class="portal__legal" id="aceptacion-linea">{x.aceptacion.antes}<a href={`/${lang}/privacidad/`}>{x.legal.privacidad}</a>{x.legal.y}<a href={`/${lang}/terminos/`}>{x.legal.terminos}</a>{x.legal.despues}</p>
+        <button class="portal__boton panel__boton-solo" type="button" data-aceptacion-continuar aria-describedby="aceptacion-linea">{x.aceptacion.continuar}</button>
+        <p class="portal__error" data-error role="alert" hidden></p>
+      </section>
 
       {SECCIONES.map((s) => (
         <section class="panel__seccion" data-seccion={s.id} aria-labelledby={`s-${s.id}`} hidden
@@ -193,7 +200,6 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
                 <h3 class="panel__subtitulo">{p.perfil.privacidad}</h3>
                 <p class="portal__linea" data-consentimiento>{x.cargando}</p>
                 <div class="panel__acciones">
-                  <button class="panel__boton" type="button" data-aceptar hidden>{p.perfil.aceptar}</button>
                   <a class="panel__boton panel__boton--suave" href={`/${lang}/privacidad/`}>{p.perfil.verPrivacidad}</a>
                   <a class="panel__boton panel__boton--suave" href={`/${lang}/terminos/`}>{p.perfil.verTerminos}</a>
                 </div>

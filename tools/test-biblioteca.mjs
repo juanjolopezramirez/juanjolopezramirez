@@ -465,6 +465,15 @@ ok('idiomaDeEnlace: el del navegador si la web lo tiene; si no, español', () =>
   assert.equal(idiomaDeEnlace(undefined, L, 'es'), 'es');
   assert.equal(idiomaDeEnlace(['constructor', '__proto__'], L, 'es'), 'es');
 });
+ok('idiomaDeEnlace con idiomas apagados: el primero que se reconoce manda; si esta apagado, al de siempre', () => {
+  const A = ['es', 'en'], OFF = ['pt', 'fr', 'it'];
+  assert.equal(idiomaDeEnlace(['pt-BR', 'en'], A, 'es', OFF), 'es', 'portugues primero: español, no ingles');
+  assert.equal(idiomaDeEnlace(['de', 'fr-CA', 'en'], A, 'es', OFF), 'es');
+  assert.equal(idiomaDeEnlace(['en-GB', 'it'], A, 'es', OFF), 'en');
+  assert.equal(idiomaDeEnlace(['de', 'ja', 'en'], A, 'es', OFF), 'en');
+  assert.equal(idiomaDeEnlace(['it-IT'], A, 'es', OFF), 'es');
+  assert.equal(idiomaDeEnlace(['es-CO'], A, 'es', OFF), 'es');
+});
 
 console.log('enlace corto: comprobarRutas (las paginas)');
 ok('los libros de hoy pasan, aun con lo que hay de verdad en la raiz', () => {
@@ -636,7 +645,7 @@ await oka('aligerar: una portada de ruido de mas de 250 KB baja a OG_MAX_BYTES (
     assert.ok(m.width >= 600 && m.format === 'jpeg', `${m.width} ${m.format}`);
   }
 });
-await oka('el guion en linea de dist/ahava/index.html (con un navigator simulado): es-CO → es, pt-BR → pt, zh → es', async () => {
+await oka('el guion en linea de dist/ahava/index.html (con un navigator simulado): es-CO → es, en → en, pt/fr/it (apagados) → es, zh → es', async () => {
   const html = path.join(raiz, 'dist', 'ahava', 'index.html');
   if (!fs.existsSync(html)) { console.log('      (sin dist/: se salta; corre despues de `astro build`)'); return; }
   const vm = await import('node:vm');
@@ -644,10 +653,14 @@ await oka('el guion en linea de dist/ahava/index.html (con un navigator simulado
   assert.ok(guion, 'hay un guion con la redireccion');
   const destino = (nav) => { let ir = null; vm.runInNewContext(guion, { navigator: nav, location: { replace: (u) => { ir = u; } } }); return ir; };
   assert.equal(destino({ languages: ['es-CO', 'es'], language: 'es-CO' }), '/es/writing/#ahava');
-  assert.equal(destino({ languages: ['pt-BR'], language: 'pt-BR' }), '/pt/writing/#ahava');
+  /* pt, fr e it estan apagados (src/i18n/activos.js, 2026-11-30): llevan al español, aunque despues venga el ingles */
+  assert.equal(destino({ languages: ['pt-BR'], language: 'pt-BR' }), '/es/writing/#ahava');
+  assert.equal(destino({ languages: ['pt-BR', 'en'], language: 'pt-BR' }), '/es/writing/#ahava');
   assert.equal(destino({ languages: ['zh'], language: 'zh' }), '/es/writing/#ahava');
-  assert.equal(destino({ languages: [], language: 'fr-FR' }), '/fr/writing/#ahava');
+  assert.equal(destino({ languages: [], language: 'fr-FR' }), '/es/writing/#ahava');
+  assert.equal(destino({ languages: ['it'], language: 'it' }), '/es/writing/#ahava');
   assert.equal(destino({ languages: ['zh-CN', 'en-GB'], language: 'zh-CN' }), '/en/writing/#ahava');
+  assert.equal(destino({ languages: ['en-US', 'pt'], language: 'en-US' }), '/en/writing/#ahava');
 });
 
 console.log(`\n${n} bien${mal ? `, ${mal} MAL` : ''}`);

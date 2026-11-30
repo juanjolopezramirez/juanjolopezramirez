@@ -27,6 +27,7 @@ import { Recursos } from './panel/Recursos.js';
 import { Accesos } from './panel/Accesos.js';
 import { Seguridad } from './panel/Seguridad.js';
 import { Perfil } from './panel/Perfil.js';
+import { Aceptacion } from './panel/Aceptacion.js';
 import { errorEnForm, limpiarForm } from './panel/formulario.js';
 import { guardiaDeVentana, soltarEnFormularios } from './panel/soltar.js';
 
@@ -125,7 +126,9 @@ function iniciar(raiz) {
     /* Perfil avisa cuando algo de ti cambio (tu nombre, pediste ser miembro) */
     alCambiarPerfil(cambios) { if (perfilVisto && cambios && typeof cambios === 'object') perfilVisto = { ...perfilVisto, ...cambios }; },
     get yo() { return yo; },
-    get ocupado() { return ocupado; }
+    get ocupado() { return ocupado; },
+    /* La aceptacion de la Politica y los Terminos (panel/Aceptacion.js): Perfil le pregunta que hay */
+    get aceptacion() { return aceptacion; }
   };
   /* LOS DOS MODOS (solo el admin). La ultima seccion de cada uno, en memoria: el boton te
      devuelve a donde estabas en el otro modo. Pulsarlo cambia la direccion (asi «atrás» lo
@@ -143,6 +146,8 @@ function iniciar(raiz) {
     }
   });
   const secciones = { accesos: new Accesos(raiz, ctx), seguridad: new Seguridad(raiz, ctx), perfil: new Perfil(raiz, ctx) };
+  /* Si falta la aceptacion (o hay una version vieja), la tarjeta de arriba la pregunta; al guardarla, Perfil se pone al dia */
+  const aceptacion = new Aceptacion(raiz, ctx, { alGuardar: () => { if (secciones.perfil.existe) secciones.perfil.mostrarConsentimiento(); } });
   /* Recursos: la eleccion de que subir (los libros salen por `perezosas.libros`) */
   const recursos = new Recursos(raiz);
   /* Los editores de Developer-Mode se bajan la primera vez que el admin entra a su seccion:
@@ -265,6 +270,10 @@ function iniciar(raiz) {
     rol = rolDe(perfil);
     esAdmin = rol === 'admin';
     perfilVisto = { ...perfil, correo: typeof perfil.correo === 'string' && perfil.correo ? perfil.correo : (ses.correo || '') };
+    /* La aceptacion de la Politica de privacidad y los Terminos: lo normal es que entrar.js ya la guardara al volver
+       de Google. Si falta (cuenta de antes, sesion abierta) o es una version vieja, NUNCA se guarda sola: sale la
+       tarjeta corta de arriba con «Continuar» (panel/Aceptacion.js). No se espera: el panel se abre igual. */
+    aceptacion.alAbrir();
     /* Cada quien ve lo suyo: un lector no tiene lo del admin ni el test, y el admin no tiene el
        test (su primer paso no es ese) ni lo del lector. Lo que no dice tu papel sale del DOM. */
     raiz.querySelectorAll('[data-roles]').forEach((el) => { if (!String(el.dataset.roles).split(' ').includes(rol)) el.remove(); });
@@ -385,6 +394,7 @@ function iniciar(raiz) {
     raiz.querySelectorAll('[data-cuenta]').forEach((c) => { c.textContent = ''; });
     if (elCodigo) elCodigo.hidden = true;
     Object.values(secciones).forEach((s) => s.olvidar());
+    aceptacion.olvidar();
     recursos.olvidar();
     menu.olvidar();
     perfilVisto = null;

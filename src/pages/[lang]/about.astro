@@ -1,5 +1,5 @@
 ---
-import { LANGS, useT } from '../../i18n/utils.js';
+import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
 import Base from '../../layouts/Base.astro';
 import PageHero from '../../components/PageHero.astro';
 import Planet from '../../components/Planet.astro';
@@ -7,7 +7,7 @@ import Ligero from '../../components/Ligero.astro';
 import Camino from '../../components/Camino.astro';
 
 export function getStaticPaths() {
-  return LANGS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
 }
 const { lang } = Astro.params;
 const t = useT(lang);

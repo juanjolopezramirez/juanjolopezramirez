@@ -110,14 +110,21 @@ export const PORTAL_TEXTOS = {
     escribeme: {
       titulo: '¿Prefieres escribirme?'
     },
-    /* La linea bajo el boton de Google (Tarjeta.astro), con sus dos enlaces: «Al entrar aceptas la
-       Política de privacidad y los Términos.» Partida en trozos para que los enlaces sean de verdad. */
+    /* La linea JUSTO ENCIMA del boton de Google (Tarjeta.astro), con sus dos enlaces: «Al continuar con Google
+       aceptas la Política de privacidad y los Términos.» Se lee antes de pulsar. Partida en trozos para que los
+       enlaces sean de verdad. */
     legal: {
-      antes: 'Al entrar aceptas la ',
+      antes: 'Al continuar con Google aceptas la ',
       privacidad: 'Política de privacidad',
       y: ' y los ',
       terminos: 'Términos',
       despues: '.'
+    },
+    /* La tarjeta del panel cuando falta la aceptacion (panel/Aceptacion.js): la misma linea, sin «con Google»
+       (aqui el boton es «Continuar»). Los enlaces y el final son los de `legal`. */
+    aceptacion: {
+      antes: 'Al continuar aceptas la ',
+      continuar: 'Continuar'
     },
     sinJavascript: 'Para entrar hace falta JavaScript. Mientras, escríbeme.',
 
@@ -839,10 +846,10 @@ export const PORTAL_TEXTOS = {
         correo: 'Tu correo',
         correoLinea: 'Entras con Google. Este correo no se cambia aquí.',
         privacidad: 'Privacidad',
+        /* Sin boton «Acepto» (2026-11-30): se acepta al continuar con Google. Si falta, la pregunta la tarjeta
+           de arriba del panel (Aceptacion.js) y aqui solo se dice que falta. */
         aceptada: 'Aceptaste la Política de privacidad y los Términos el {fecha}.',
-        sinAceptar: 'Aún no has aceptado la Política de privacidad y los Términos.',
-        aceptar: 'Acepto',
-        aceptado: 'Listo. Quedó guardado.',
+        pendiente: 'Aún no has aceptado la Política de privacidad y los Términos.',
         verPrivacidad: 'Ver Privacidad',
         verTerminos: 'Ver Términos',
         noCarga: 'No pude traer esto. Intenta otra vez.',

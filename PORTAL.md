@@ -174,11 +174,19 @@ Así, aunque alguien entrara con tu Google, no abriría nada de admin sin los 6 
 
 ### G. Publicar
 1. En GitHub → el repositorio → **Settings → Secrets and variables → Actions → pestaña Secrets** → `PUBLIC_SUPABASE_URL` y `PUBLIC_SUPABASE_ANON_KEY` con los mismos dos valores. Son públicos (viajan dentro de la web), pero como *Secrets* no salen escritos en los registros públicos de cada publicación. Desde este computador se cargan sin copiarlos a mano con `gh secret set -f .env -R juanjolopezramirez/juanjolopezramirez` (lee tu `.env`, que debe tener SOLO esas dos líneas).
-2. El archivo de publicación (`.github/workflows/astro.yml`) ya los usa (`secrets.PUBLIC_SUPABASE_*`) y corre `node tools/test-portal.mjs` antes de compilar. **No publico nada sin tu «sí, súbelo».**
+2. El archivo de publicación (`.github/workflows/astro.yml`) ya los usa (`secrets.PUBLIC_SUPABASE_*`) y corre `node tools/test-portal.mjs` antes de compilar (y `node tools/test-idiomas-dist.mjs` después). **No publico nada sin tu «sí, súbelo».**
 
 ## 5. Entrar con correo y contraseña
 
 Funciona, pero el correo de confirmación necesita **SMTP propio**: el que trae Supabase de fábrica manda **2 correos por hora** y no sirve para producción. Hasta que tengas uno (el de tu dominio, o un servicio de envío), lo honesto es dejar **Google como entrada principal**. La opción de correo seguirá en la tarjeta; si el correo no llega, la persona puede escribirte desde «¿Prefieres escribirme?».
+
+**Si vuelve el correo (`SOLO_GOOGLE = false` en `Tarjeta.astro`), la aceptación también tiene que volver con él** (2026-11-30). Hoy la Política de privacidad y los Términos se aceptan UNA vez: la línea «Al continuar con Google aceptas…» va justo encima del botón, y Google vuelve con una marca en la dirección (`?acepto=2026-11-28`, `estado.js → urlVolverDeGoogle`) que hace que `entrar.js` la guarde. Para el correo hace falta lo mismo:
+- su propia línea legal **justo encima** del botón de enviar de cada formulario («Entrar» y «Pedir acceso»);
+- la **misma marca** en la dirección de vuelta del registro (`emailRedirectTo` en `real.js → registrar`), para que `volvioAceptando` la reconozca.
+
+Sin eso nada se rompe, pero esa cuenta no queda aceptada y el panel le pregunta con su tarjeta («Continuar», `panel/Aceptacion.js`).
+
+**Google y la marca.** La vuelta de Google es `/es/portal/?acepto=2026-11-28` (o `/en/…`). Supabase debería aceptarla, porque es del mismo dominio que el *Site URL*, pero pruébalo una vez al publicar: si Google te devuelve a la portada en vez del portal, añade en **URL Configuration → Redirect URLs** esas dos direcciones con su `?acepto=2026-11-28`.
 
 Cómo se configura: Supabase → **Authentication** → SMTP (guía oficial: supabase.com/docs/guides/auth/auth-smtp).
 

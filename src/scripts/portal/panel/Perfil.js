@@ -1,29 +1,30 @@
-/* «Perfil» del lector (y del miembro): su nombre, su correo (solo se ve), si ya acepto la Politica de
+/* «Perfil» del lector (y del miembro): su nombre, su correo (solo se ve), cuando acepto la Politica de
    privacidad y los Terminos, y «Quiero ser miembro».
+
+   LA ACEPTACION, UNA SOLA VEZ (2026-11-30, el fundador: «al crear cuenta ya automaticamente las acepta; no
+   tiene por que crear cuenta y luego volver a aceptarla»). Se acepta al pulsar «Continuar con Google» (la linea
+   va justo encima del boton, Tarjeta.astro) y entrar.js la guarda al volver. Si falta, la pregunta la tarjeta
+   de arriba del panel (Aceptacion.js). Aqui no hay boton: solo se dice cuando fue, o que falta.
 
    Lo guarda la base (supabase/018_lectores.sql): el nombre por la regla de 001 (cada quien cambia SOLO
    su nombre y su motivo), el consentimiento y la peticion por sus funciones, que leen quien eres de
    la sesion y no de lo que manda esta pagina. Que aqui se valide es cortesia, no seguridad.
    Todo texto entra con `textContent`. */
 import { Seccion } from './Seccion.js';
-import { NOMBRE_MAX, limpiar } from '../estado.js';
+import { NOMBRE_MAX, limpiar, queHacerConConsentimiento } from '../estado.js';
 import { errorEnForm, limpiarForm, quitarMarcaCampo } from './formulario.js';
 
 export class Perfil extends Seccion {
   constructor(raiz, ctx) {
     super(raiz.querySelector('[data-perfil]'), ctx);
     this.t = (ctx.p && ctx.p.perfil) || {};
-    this.consentimiento = null;          // { version, en } una vez leido
-    this.cargandoConsentimiento = false;
     if (!this.caja) return;
     this.formNombre = this.caja.querySelector('[data-form="nombre"]');
     this.formMiembro = this.caja.querySelector('[data-form="miembro"]');
-    this.botonAceptar = this.caja.querySelector('[data-aceptar]');
     this.lineaConsentimiento = this.caja.querySelector('[data-consentimiento]');
     this.lineaMiembro = this.caja.querySelector('[data-miembro-linea]');
     if (this.formNombre) this.armarNombre(this.formNombre);
     if (this.formMiembro) this.armarMiembro(this.formMiembro);
-    if (this.botonAceptar) this.botonAceptar.addEventListener('click', () => this.aceptar());
     this.caja.addEventListener('input', (e) => { if (e.target && e.target.removeAttribute) quitarMarcaCampo(e.target); });
   }
 
@@ -35,35 +36,22 @@ export class Perfil extends Seccion {
     if (campo && !campo.dataset.puesto) { campo.value = typeof yo.nombre === 'string' ? yo.nombre : ''; campo.dataset.puesto = '1'; }
     this.ctx.poner(this.caja, 'correo', yo.correo || '');
     this.pintarMiembro(yo.estado);
-    if (!this.consentimiento && !this.cargandoConsentimiento) this.leerConsentimiento();
+    this.mostrarConsentimiento();
   }
 
-  async leerConsentimiento() {
-    const be = this.ctx.be;
-    if (!be || !be.cuenta) return;
-    this.cargandoConsentimiento = true;
-    const r = await this.ctx.aTiempo(be.cuenta.consentimiento(this.ctx.yo));
-    this.cargandoConsentimiento = false;
+  /* El bloque «Privacidad»: cuando aceptaste; si aun no (o aceptaste una version vieja), que falta: la tarjeta
+     de arriba del panel lo pregunta (Aceptacion.js). Si no se pudo leer, «No pude traer esto»; al volver a
+     abrir Perfil se lee otra vez (un fallo no se guarda). */
+  async mostrarConsentimiento() {
+    const acep = this.ctx.aceptacion;
+    if (!this.lineaConsentimiento || !acep) return;
+    const c = await acep.leer();
     if (!this.existe) return;
-    if (!r || r.error) { this.pintarConsentimiento(null); return; }
-    this.consentimiento = r;
-    this.pintarConsentimiento(r);
-  }
-
-  /* null = no se pudo saber; { version, en } = lo que hay (los dos null: aun no acepto) */
-  pintarConsentimiento(c) {
+    const que = queHacerConConsentimiento(c);
     const t = this.t;
-    if (!this.lineaConsentimiento) return;
-    if (!c) {
-      this.lineaConsentimiento.textContent = t.noCarga || '';
-      if (this.botonAceptar) this.botonAceptar.hidden = true;
-      return;
-    }
-    const aceptada = !!c.version && !!c.en;
-    this.lineaConsentimiento.textContent = aceptada
+    this.lineaConsentimiento.textContent = que === 'listo'
       ? String(t.aceptada || '').replace('{fecha}', this.ctx.fecha(c.en))
-      : (t.sinAceptar || '');
-    if (this.botonAceptar) this.botonAceptar.hidden = aceptada;
+      : que === 'tarjeta' ? (t.pendiente || '') : (t.noCarga || '');
   }
 
   pintarMiembro(estado) {
@@ -72,18 +60,6 @@ export class Perfil extends Seccion {
     const lector = estado === 'lector';
     this.lineaMiembro.textContent = lector ? (t.miembroLinea || '') : estado === 'pendiente' ? (t.esperando || '') : (t.yaMiembro || '');
     if (this.formMiembro) this.formMiembro.hidden = !lector;
-  }
-
-  aceptar() {
-    const boton = this.botonAceptar;
-    return this.ctx.conOcupado(boton, async () => {
-      this.limpiar();
-      const r = await this.ctx.aTiempo(this.ctx.be.cuenta.aceptar());
-      if (r.error) { this.error(r.error); return; }
-      this.consentimiento = { version: r.version, en: r.en };
-      this.pintarConsentimiento(this.consentimiento);
-      this.avisar(this.t.aceptado);
-    }, () => this.error('generico'));
   }
 
   armarNombre(form) {
@@ -137,7 +113,6 @@ export class Perfil extends Seccion {
 
   olvidar() {
     if (!this.caja) return;
-    this.consentimiento = null;
     this.limpiar();
     this.caja.querySelectorAll('input, textarea').forEach((c) => { c.value = ''; delete c.dataset.puesto; });
     this.ctx.poner(this.caja, 'correo', '');

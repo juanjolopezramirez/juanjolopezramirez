@@ -1,4 +1,4 @@
-import { UI, META, LANGS, DEFAULT_LANG } from './ui.js';
+import { UI, META, LANGS, IDIOMAS_ACTIVOS, IDIOMAS_APAGADOS, DEFAULT_LANG } from './ui.js';
 
 /** Devuelve una función t() atada a un idioma. */
 export function useT(lang) {
@@ -14,8 +14,9 @@ export function localePath(lang, path = '') {
   return clean ? `/${lang}/${clean}/` : `/${lang}/`;
 }
 
+/* Los idiomas a los que se puede cambiar: solo los que estan en vivo (i18n/activos.js). */
 export function otherLangs(current) {
-  return LANGS.filter((l) => l !== current);
+  return IDIOMAS_ACTIVOS.filter((l) => l !== current);
 }
 
-export { UI, META, LANGS, DEFAULT_LANG };
+export { UI, META, LANGS, IDIOMAS_ACTIVOS, IDIOMAS_APAGADOS, DEFAULT_LANG };

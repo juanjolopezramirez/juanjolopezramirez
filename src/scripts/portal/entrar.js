@@ -19,7 +19,7 @@
        y los errores se anuncian con role="alert". */
 import { abrirBackend } from './backend.js';
 import { bitacora, esperaDeEntrada, modoFondo } from './carga.js';
-import { correoValido, errorDeClave, idiomaDe, limpiar, pantallaPara, rutaPanel } from './estado.js';
+import { correoValido, errorDeClave, idiomaDe, limpiar, pantallaPara, queHacerConConsentimiento, rutaPanel, sinMarcaDeAcepto, volvioAceptando } from './estado.js';
 
 const TARDO = Symbol('tardo');
 const limite = (promesa, ms = 15000) =>
@@ -73,6 +73,13 @@ function iniciar(raiz) {
   let enfocar = false;         // la proxima pantalla la pidio una persona: llevar el foco
   let escuchando = false;
   let correoVisto = '';        // el correo que ya se escribio: no se pide dos veces (WCAG 3.3.7)
+  /* LA MARCA DE LA ACEPTACION (estado.js → volvioAceptando): Google vuelve con ?acepto=<version> solo si se
+     pulso el boton que lleva encima la linea legal. Se lee una vez, al cargar, y se quita de la direccion en
+     seguida (lo demas que traiga, como el `code` de Google, se queda para el cliente). */
+  let aceptando = volvioAceptando(window.location.search, window.location.hash);
+  if (new URLSearchParams(window.location.search).has('acepto')) {
+    try { window.history.replaceState(window.history.state, '', window.location.pathname + sinMarcaDeAcepto(window.location.search) + window.location.hash); } catch (e) { /* da igual */ }
+  }
 
   /* ---- Pantallas y mensajes -------------------------------------------------- */
   function limpiarErrores(scope) {
@@ -220,6 +227,17 @@ function iniciar(raiz) {
     resuelto = ses.id;
     const cual = pantallaPara({ modo: be.modo, sesion: ses, perfil });
     if (cual === 'aprobado' || cual === 'lector') {
+      /* Acaba de pulsar «Continuar con Google» con la linea legal encima: si no habia ninguna aceptacion, se
+         guarda ahora, UNA vez, antes de irse (una version vieja no: esa la pregunta el panel). */
+      if (aceptando && be.cuenta) {
+        aceptando = false;
+        const leido = await limite(be.cuenta.consentimiento(ses.id));
+        if (!sigue()) return;
+        if (leido !== TARDO && queHacerConConsentimiento(leido, true) === 'guardar') {
+          await limite(be.cuenta.aceptar());
+          if (!sigue()) return;
+        }
+      }
       /* La ventana se apaga y la א se descifra (ENTRADA_MS, carga.js); con el fondo quieto, al instante. */
       mostrar('aprobado');
       setTimeout(() => { if (sigue()) irAlPanel(perfil); }, esperaDeEntrada());

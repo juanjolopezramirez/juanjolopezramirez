@@ -41,7 +41,7 @@ export function abrirDemo() {
   const preset = PRESETS.includes(q) ? q : 'entrar';
 
   const perfiles = new Map();             // id → perfil
-  const consentimientos = new Map();      // id → { version, en } (el lector de la demo aun no acepto)
+  const consentimientos = new Map();      // id → { version, en } (vacio: la demo no vuelve de Google, asi que el panel pregunta con su tarjeta)
   const oyentes = new Set();
   let sesion = null;
 

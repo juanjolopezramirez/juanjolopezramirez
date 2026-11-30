@@ -100,6 +100,9 @@ export function ponerPolitica(html, { supabase = '', imagenesDe = [] } = {}) {
   return nuevo;
 }
 
+/* ¿Es la pagina minima de un idioma apagado? (tools/idiomas-apagados.mjs: la unica que carga /idioma-apagado.js) */
+export const esRedireccionDeIdioma = (html) => /<script src="\/idioma-apagado\.js"><\/script>/.test(html);
+
 async function paginas(dir) {
   const salida = [];
   for (const e of await readdir(dir, { withFileTypes: true })) {
@@ -122,9 +125,11 @@ export function politicaDeContenido({ supabase = '', juego = '' } = {}) {
           try {
             /* Solo el libro privado puede traer imagenes de Supabase (ver «imagenes» arriba) */
             const ruta = path.relative(raiz, f).split(path.sep).join('/');
-            const esVista = /^[a-z]{2}\/vista\/index\.html$/.test(ruta);
+            const html = await readFile(f, 'utf8');
+            /* La redireccion de un idioma apagado (/pt/vista/, tools/idiomas-apagados.mjs) no es el libro: sin Supabase */
+            const esVista = /^[a-z]{2}\/vista\/index\.html$/.test(ruta) && !esRedireccionDeIdioma(html);
             const esJuego = ruta === 'es/juegos/un-mismo-sentir/index.html';
-            await writeFile(f, ponerPolitica(await readFile(f, 'utf8'), {
+            await writeFile(f, ponerPolitica(html, {
               supabase: esJuego ? juego : supabase,
               imagenesDe: esVista && supabase ? [supabase] : []
             }));
