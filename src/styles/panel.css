@@ -408,12 +408,43 @@ button.panel__eleccion:focus-visible { outline: 2px solid var(--prompt); outline
 .panel__boton--suave:hover { background: rgb(var(--luz) / .08); box-shadow: none; }
 .panel__boton[aria-busy="true"] { opacity: .55; cursor: progress; }
 .panel__boton:focus-visible, .panel__puerta:focus-visible { outline: 2px solid var(--prompt); outline-offset: 2px; }
+/* «Bloquear»: lo unico rojo de la fila. Primero un borde (no se pulsa por costumbre), y al confirmar, lleno.
+   La confirmacion va en la misma fila, a todo el ancho, con la frase de lo que pasa. */
+.panel__boton--peligro { background: transparent; color: var(--alef-rojo); border-color: color-mix(in srgb, var(--alef-rojo) 55%, transparent); font-weight: 600; }
+.panel__boton--peligro:hover { background: color-mix(in srgb, var(--alef-rojo) 10%, transparent); box-shadow: none; }
+.panel__boton--peligro-lleno { background: var(--alef-rojo); color: var(--noche); }
+.panel__acciones[hidden], .panel__confirmar[hidden] { display: none; }
+.panel__confirmar { display: grid; gap: .6rem; grid-column: 1 / -1; padding: .8rem .9rem; border: 1px solid color-mix(in srgb, var(--alef-rojo) 45%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--alef-rojo) 6%, transparent); }
+.panel__confirmar-texto { margin: 0; font-size: .9rem; font-weight: 600; color: var(--tiza); }
+.panel__confirmar-texto:focus { outline: none; }
+/* Un enlace con forma de boton (Ir a Recursos, Ver Privacidad): sin subrayado, como los botones */
+a.panel__boton { text-decoration: none; }
+
+/* ---- Lo del lector (supabase/018): Mis libros, Mis compras y Perfil ----
+   Lo vacio se dice con UNA frase y lo que se puede hacer ya; la tienda aun no existe y nada aqui finge
+   que si. Mismo marco que una fila de «Quién entra», un poco mas aire, y el icono de la seccion. */
+.panel__vacia {
+  display: grid; gap: .45rem; justify-items: start; max-width: 34rem;
+  padding: 1.3rem 1.3rem 1.2rem;
+  border: 1px solid var(--raya); border-radius: 14px;
+  background: rgb(var(--luz) / .025);
+}
+.panel__vacia > .icon { width: 1.6rem; height: 1.6rem; color: var(--prompt); margin-bottom: .2rem; }
+.panel__vacia-titulo { margin: 0; font-family: var(--mono); font-weight: 700; font-size: 1.02rem; line-height: 1.3; color: var(--tiza); }
+.panel__vacia .portal__linea { margin: 0; max-width: 60ch; }
+.panel__vacia .panel__boton { margin-top: .5rem; }
+.panel__perfil { display: grid; gap: 1.6rem; }
+.panel__perfil > .panel__bloque + .panel__bloque, .panel__perfil > .panel__bloque + form, .panel__perfil > form + .panel__bloque { padding-top: 1.4rem; border-top: 1px solid var(--raya); }
+.panel__dato { margin: 0; font-size: .95rem; font-weight: 600; overflow-wrap: anywhere; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+.panel__dato:empty { display: none; }
+.panel__perfil .portal__linea { margin: 0; }
+.panel__perfil .panel__boton[hidden], .panel__perfil form[hidden] { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .panel__puerta, .panel__enlace, .panel__boton { transition: none; }
 }
 @media (forced-colors: active) {
-  .panel__marco, .panel__enlace, .panel__boton, .panel__puerta, .panel__aviso, .panel__fila, .panel__eleccion { border: 1px solid CanvasText; }
+  .panel__marco, .panel__enlace, .panel__boton, .panel__puerta, .panel__aviso, .panel__fila, .panel__eleccion, .panel__vacia { border: 1px solid CanvasText; }
   .panel__enlace[aria-current="true"],
   .panel__tab:is([aria-current="true"], .is-activo, [aria-expanded="true"]) { background: Highlight; color: HighlightText; }
   .panel__tab:is([aria-current="true"], .is-activo, [aria-expanded="true"]) :is(.icon, .panel__icono),

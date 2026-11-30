@@ -1,27 +1,32 @@
 /* El panel de «The Alef Code» (components/portal/Panel.astro) cobra vida.
 
    1. GUARDIA. Antes de enseñar nada pregunta al SERVIDOR quien eres: sin sesion
-      → de vuelta al portal; con sesion pero sin estar aprobado → de vuelta al
-      portal (alli ve su pantalla: pendiente o rechazado). Nada del panel se abre
+      → de vuelta al portal; con sesion pero sin un papel (rechazado, sin perfil, un
+      estado raro) → de vuelta al portal (alli ve su pantalla). Entran el lector (y quien
+      pidio ser miembro y espera), el miembro y el admin, cada uno con lo suyo
+      (estado.js → rolDe; data/portal/secciones.js). Nada del panel se abre
       mientras tanto. Si algo tarda o falla, «No pude conectar», no un panel a medias.
    2. MENU. Una seccion a la vez, por la direccion (#accesos): el ancla se
       comprueba contra la lista de secciones que le tocan a esta persona. El admin
-      abre en Self-Mode («Hoy»); un miembro, en «Inicio» (el primer paso).
+      abre en Self-Mode («Hoy»); un miembro, en «Inicio» (el primer paso); un lector, en
+      «Mis libros».
       El acordeon vive en panel/Menu.js.
    3. LAS SECCIONES que hacen algo son objetos (panel/Seccion.js y sus hijas):
-      «Quién entra» (panel/Accesos.js), «Seguridad» (panel/Seguridad.js) y, en
+      «Quién entra» (panel/Accesos.js), «Seguridad» (panel/Seguridad.js), el «Perfil» del
+      lector (panel/Perfil.js) y, en
       Developer-Mode, los editores de Libros y de Sobre el camino (panel/dev/). Reciben
       de aqui lo comun (`ctx`) y el panel les avisa al entrar y al salir.
 
    Todo texto de otra persona (nombre, correo, motivo) entra con `textContent`. */
 import { abrirBackend } from './backend.js';
 import { bitacora, esperaDeSalida, fondoQuieto, modoFondo } from './carga.js';
-import { anclaValida, codigoValido, idiomaDe, rutaPortal } from './estado.js';
-import { idsPara, inicioPara, inicioDeModo, modoDe, modoPara } from '../../data/portal/secciones.js';
+import { anclaValida, codigoValido, idiomaDe, rolDe, rutaPortal } from './estado.js';
+import { ROLES, idsPara, inicioPara, inicioDeModo, modoDe, modoPara } from '../../data/portal/secciones.js';
 import { Menu } from './panel/Menu.js';
 import { Recursos } from './panel/Recursos.js';
 import { Accesos } from './panel/Accesos.js';
 import { Seguridad } from './panel/Seguridad.js';
+import { Perfil } from './panel/Perfil.js';
 import { errorEnForm, limpiarForm } from './panel/formulario.js';
 import { guardiaDeVentana, soltarEnFormularios } from './panel/soltar.js';
 
@@ -75,6 +80,8 @@ function iniciar(raiz) {
   let primera = true;          // la א de la llegada sale una sola vez, no en cada «Intentar otra vez»
   let ids = [];
   let esAdmin = false;
+  let rol = null;              // 'admin' | 'miembro' | 'lector' (estado.js → rolDe)
+  let perfilVisto = null;      // lo que el servidor dijo de ti al abrir (Perfil lo pone al dia)
   let yo = null;
   let ocupado = false;
   let escuchando = false;
@@ -113,6 +120,10 @@ function iniciar(raiz) {
     p, lang, textoDe, fecha, aTiempo, conOcupado, plantilla, poner,
     get be() { return be; },
     get esAdmin() { return esAdmin; },
+    get rol() { return rol; },
+    get perfil() { return perfilVisto; },
+    /* Perfil avisa cuando algo de ti cambio (tu nombre, pediste ser miembro) */
+    alCambiarPerfil(cambios) { if (perfilVisto && cambios && typeof cambios === 'object') perfilVisto = { ...perfilVisto, ...cambios }; },
     get yo() { return yo; },
     get ocupado() { return ocupado; }
   };
@@ -131,7 +142,7 @@ function iniciar(raiz) {
       window.location.hash = '#' + (ultimaDe[otro] || inicioDeModo(otro));
     }
   });
-  const secciones = { accesos: new Accesos(raiz, ctx), seguridad: new Seguridad(raiz, ctx) };
+  const secciones = { accesos: new Accesos(raiz, ctx), seguridad: new Seguridad(raiz, ctx), perfil: new Perfil(raiz, ctx) };
   /* Recursos: la eleccion de que subir (los libros salen por `perezosas.libros`) */
   const recursos = new Recursos(raiz);
   /* Los editores de Developer-Mode se bajan la primera vez que el admin entra a su seccion:
@@ -204,7 +215,7 @@ function iniciar(raiz) {
     log.paso('acceso');
     const perfil = await limite(be.perfil(ses.id));
     if (perfil === TARDO || perfil === undefined) { problema(); return; }
-    if (!perfil || perfil.estado !== 'aprobado') { alPortal(); return; }
+    if (!perfil || !ROLES.includes(rolDe(perfil))) { alPortal(); return; }
 
     if (!escuchando) {
       escuchando = true;
@@ -212,7 +223,7 @@ function iniciar(raiz) {
       be.alCambiar((evento, s) => { if (evento === 'SIGNED_OUT' || (s && s.id !== ses.id)) salir(() => Promise.resolve()); });
     }
     /* El admin con codigo de app (seccion «Seguridad») lo escribe antes de ver nada. */
-    if (perfil.esAdmin && be.mfa) {
+    if (rolDe(perfil) === 'admin' && be.mfa) {
       const n = await limite(be.mfa.nivel());
       if (n === TARDO || n === undefined) { problema(); return; }
       if (n.siguiente === 'aal2' && n.actual !== 'aal2') { pedirCodigo(ses, perfil); return; }
@@ -251,18 +262,20 @@ function iniciar(raiz) {
   function abrir(ses, perfil) {
     if (saliendo) return;                    // ya se esta saliendo: nada reaparece (la ת sigue hasta irse)
     yo = ses.id;
-    esAdmin = !!perfil.esAdmin;
-    /* Cada quien ve lo suyo: un miembro no tiene lo del admin, y el admin no tiene el
-       test (su primer paso no es ese). */
-    raiz.querySelectorAll(esAdmin ? '[data-solo-miembros]' : '[data-solo-admin]').forEach((el) => el.remove());
-    ids = idsPara(esAdmin);
+    rol = rolDe(perfil);
+    esAdmin = rol === 'admin';
+    perfilVisto = { ...perfil, correo: typeof perfil.correo === 'string' && perfil.correo ? perfil.correo : (ses.correo || '') };
+    /* Cada quien ve lo suyo: un lector no tiene lo del admin ni el test, y el admin no tiene el
+       test (su primer paso no es ese) ni lo del lector. Lo que no dice tu papel sale del DOM. */
+    raiz.querySelectorAll('[data-roles]').forEach((el) => { if (!String(el.dataset.roles).split(' ').includes(rol)) el.remove(); });
+    ids = idsPara(rol);
     menu.solo(ids.length < 2);
 
     const demo = raiz.querySelector('[data-demo]');
     if (demo) demo.hidden = be.modo !== 'demo';
 
     const nombre = typeof perfil.nombre === 'string' ? perfil.nombre.trim() : '';
-    const titulo = raiz.querySelector(`[data-titulo="${inicioPara(esAdmin)}"]`);
+    const titulo = raiz.querySelector(`[data-titulo="${inicioPara(rol)}"]`);
     if (titulo && nombre && p.saludo) titulo.textContent = `${p.saludo}, ${nombre}`;
 
     /* En la demo la memoria se pierde al cambiar de pagina: los enlaces a /contact/ y /meet/
@@ -288,13 +301,13 @@ function iniciar(raiz) {
     const activo = document.activeElement;
     /* (el boton de la pantalla del codigo, recien escondida, cuenta como «libre») */
     const libre = !activo || activo === document.body || (elCodigo && elCodigo.contains(activo));
-    irA(anclaValida(window.location.hash, ids) || inicioPara(esAdmin), libre);
+    irA(anclaValida(window.location.hash, ids) || inicioPara(rol), libre);
     if (!abierto) {
       abierto = true;
       window.addEventListener('hashchange', () => {
         const deBoton = porBoton;
         porBoton = false;
-        irA(anclaValida(window.location.hash, ids) || inicioPara(esAdmin), !deBoton, deBoton);
+        irA(anclaValida(window.location.hash, ids) || inicioPara(rol), !deBoton, deBoton);
       });
     }
   }
@@ -374,7 +387,8 @@ function iniciar(raiz) {
     Object.values(secciones).forEach((s) => s.olvidar());
     recursos.olvidar();
     menu.olvidar();
-    raiz.querySelectorAll('[data-titulo="inicio"], [data-titulo="hoy"]').forEach((saludo) => {
+    perfilVisto = null;
+    raiz.querySelectorAll(ROLES.map((r) => `[data-titulo="${inicioPara(r)}"]`).join(', ')).forEach((saludo) => {
       const id = saludo.dataset.titulo;
       if (p.secciones && p.secciones[id]) saludo.textContent = p.secciones[id].titulo;
     });

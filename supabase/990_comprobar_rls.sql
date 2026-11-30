@@ -51,6 +51,19 @@
 --  33. «Quién escribe la ficha»    anon_cambia_ficha false en las tres; el admin true en las tres.
 --  34. «Funciones de la ficha»     las dos: security_definer false, anon false, authenticated true.
 --  35. «ficha_valida»              true, true, false, false, false, false, false (en ese orden); y fichas_validas true, false.
+--  Tras 018 (lectores):
+--  27. (otra vez)                  reserva_vista_y_actividad true y, tras 018, reserva_privacidad_y_terminos true.
+--  36. «018 sigue puesto»          UNA fila, todo true. Si algo sale false, pegaste 001 (o 013) despues de 018: pega
+--                                  018 otra vez. (NUNCA pegues 001 despues de 018.)
+--  37. «Estados»                   cuantas cuentas hay en cada estado (lector, pendiente, aprobado, rechazado). Solo mira.
+--  38. «Perfiles de invitados»     DEBE salir vacia: ningun invitado anonimo del juego tiene perfil.
+--  39. «Funciones de 018»          tres filas (es_lector, guardar_consentimiento, pedir_ser_miembro): security_definer
+--                                  true, con_search_path true, anon_ejecuta false, authenticated_ejecuta true.
+--  40. «Lo que nadie se cambia»    false en las seis: ni el estado, ni el consentimiento, ni pedido_en se cambian a mano;
+--                                  y anon_lee false (quien no ha entrado no lee perfiles).
+--  41. «Invitados fuera»           UNA fila: perfiles_sin_invitados, RESTRICTIVE.
+--  42. «Tablas sin dueño»          DEBE salir vacia: ninguna tabla con RLS se queda sin el bloqueo de invitados Y sin una
+--                                  regla que mire quien eres (es_admin() o auth.uid()).
 --  Los Advisors de Supabase (Security) avisarán, y está bien, de las 4 funciones
 --  «security definer» que un usuario con sesión puede ejecutar (es_admin,
 --  esta_aprobado, decidir_acceso, reclamar_invitacion): es a propósito y cada una
@@ -226,6 +239,7 @@ select p.proname, p.prosecdef as security_definer, has_function_privilege('anon'
 -- 27. «vista» y «actividad» no pueden ser una casa. DEBE salir UNA sola regla sobre casas.id con char_length (la que
 --     pone 013) y decir true; si salen dos, la de 007 quedo viva con otro nombre: borrala.
 select conname, pg_get_constraintdef(oid) like '%''vista''%' and pg_get_constraintdef(oid) like '%''actividad''%' as reserva_vista_y_actividad,
+       pg_get_constraintdef(oid) like '%''privacidad''%' and pg_get_constraintdef(oid) like '%''terminos''%' as reserva_privacidad_y_terminos,
        (select count(*) from pg_constraint c2 where c2.conrelid = 'public.casas'::regclass and c2.contype = 'c'
            and pg_get_constraintdef(c2.oid) like '%char_length(id)%') as reglas_sobre_casas_id
   from pg_constraint where conrelid = 'public.casas'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%char_length(id)%';
@@ -278,6 +292,60 @@ select p.proname, p.prosecdef as security_definer, has_function_privilege('anon'
        has_function_privilege('authenticated', p.oid, 'execute') as authenticated_ejecuta
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
  where n.nspname = 'public' and p.proname in ('ficha_valida', 'fichas_validas')
+ order by 1;
+
+-- (Las de 018 van aqui, antes de la 35, porque la prueba de la ficha lee la 35 hasta el final del archivo.)
+-- 36. 018 sigue puesto (DEBE salir UNA fila, todo true). false = se pego 001 (o 013) despues de 018: pega 018 otra vez.
+select (select pg_get_triggerdef(t.oid) ilike '%is_anonymous IS NOT TRUE%' and t.tgenabled = 'O' from pg_trigger t
+         where t.tgrelid = 'auth.users'::regclass and t.tgname = 'on_auth_user_created') as salta_invitados,
+       coalesce((select pg_get_triggerdef(t.oid) ilike '%is_anonymous%' and t.tgenabled = 'O' from pg_trigger t
+         where t.tgrelid = 'auth.users'::regclass and t.tgname = 'ums_profile_on_guest_conversion'), false) as perfil_al_convertirse,
+       (select column_default like '%lector%' from information_schema.columns
+         where table_schema = 'public' and table_name = 'perfiles' and column_name = 'estado') as nace_lector,
+       pg_get_functiondef('public.decidir_acceso(uuid, text)'::regprocedure) like '%''lector''%' as decide_ahora_no,
+       pg_get_functiondef('public.reclamar_invitacion()'::regprocedure) like '%''lector''%' as invitacion_desde_lector,
+       exists (select 1 from pg_constraint where conrelid = 'public.perfiles'::regclass and conname = 'perfiles_estado_check'
+                and pg_get_constraintdef(oid) like '%''lector''%') as regla_de_cuatro_estados,
+       exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'perfiles'
+                and policyname = 'perfiles_sin_invitados' and permissive = 'RESTRICTIVE') as invitados_fuera,
+       coalesce((select pg_get_constraintdef(c.oid) like '%''privacidad''%' and pg_get_constraintdef(c.oid) like '%''terminos''%'
+                  from pg_constraint c where c.conrelid = to_regclass('public.casas') and c.conname = 'casas_id_check'), false) as casas_reservadas;
+
+-- 37. Cuantas cuentas hay en cada estado (solo mira)
+select estado, count(*) as cuentas from public.perfiles group by 1 order by 1;
+
+-- 38. Perfiles de invitados anonimos (DEBE salir vacia)
+select p.id as perfil_de_invitado from public.perfiles p join auth.users u on u.id = p.id where u.is_anonymous is true;
+
+-- 39. Las funciones de 018 (DEBEN salir 3 filas: true, true, false, true)
+select p.proname, p.prosecdef as security_definer,
+       exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%') as con_search_path,
+       has_function_privilege('anon', p.oid, 'execute') as anon_ejecuta,
+       has_function_privilege('authenticated', p.oid, 'execute') as authenticated_ejecuta
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public' and p.proname in ('es_lector', 'pedir_ser_miembro', 'guardar_consentimiento')
+ order by 1;
+
+-- 40. Nadie se cambia a mano el estado, el consentimiento ni pedido_en, y quien no ha entrado no lee perfiles (DEBE: false x6)
+select has_column_privilege('authenticated', 'public.perfiles', 'estado', 'update') as cambia_estado,
+       has_column_privilege('authenticated', 'public.perfiles', 'consentimiento_version', 'update') as cambia_version,
+       has_column_privilege('authenticated', 'public.perfiles', 'consentimiento_en', 'update') as cambia_fecha,
+       has_column_privilege('authenticated', 'public.perfiles', 'consentimiento_version', 'insert') as la_pone,
+       has_column_privilege('authenticated', 'public.perfiles', 'pedido_en', 'update') as cambia_pedido,
+       has_table_privilege('anon', 'public.perfiles', 'select') as anon_lee;
+
+-- 41. Los invitados del juego no ven perfiles (DEBE salir UNA fila: perfiles_sin_invitados, RESTRICTIVE)
+select policyname, permissive from pg_policies
+ where schemaname = 'public' and tablename = 'perfiles' and policyname = 'perfiles_sin_invitados';
+
+-- 42. Tablas con RLS que no tienen NI el bloqueo de invitados NI una regla que mire quien eres (DEBE salir vacia)
+select c.relname as tabla_sin_dueno
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+ where n.nspname = 'public' and c.relkind in ('r', 'p') and c.relrowsecurity
+   and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
+                    and p.permissive = 'RESTRICTIVE' and coalesce(p.qual, '') like '%is_anonymous%')
+   and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname
+                    and coalesce(p.qual, '') || coalesce(p.with_check, '') ~ '(es_admin\(\)|auth\.uid\(\))')
  order by 1;
 
 -- 35. Lo que deja pasar y lo que no. DEBE salir: true, true, false, false, false, false, false; y true, false.

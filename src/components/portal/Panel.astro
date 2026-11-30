@@ -5,7 +5,7 @@ import AlefIcono from './AlefIcono.astro';
 import IconoSeccion from './IconoSeccion.astro';
 import Campo from './Campo.astro';
 import { tp, jsonSeguro } from '../../data/portal/textos.js';
-import { SECCIONES, GRUPOS, MODOS, HECHAS, BARRA, enBarra } from '../../data/portal/secciones.js';
+import { SECCIONES, GRUPOS, MODOS, HECHAS, BARRA, BARRA_CUENTA, enBarra, rolesDeGrupo } from '../../data/portal/secciones.js';
 import EditorLibro from './dev/EditorLibro.astro';
 import EditorEtapa from './dev/EditorEtapa.astro';
 import EditorCasa from './dev/EditorCasa.astro';
@@ -34,12 +34,13 @@ import Tablero from './Tablero.astro';
 
    TODO (menos la barra) NACE ESCONDIDO (`hidden`) hasta que panel.js comprueba, con el SERVIDOR,
    que la persona entro y esta aprobada; si no, la manda de vuelta al portal.
-   Las secciones «solo admin» las quita del DOM para quien no lo es, y las «solo
-   miembros» (el test) para el admin. Eso es comodidad: lo que protege los datos
-   son las reglas de la base.
+   Todo lo que lleva `data-roles` (las secciones, sus grupos del menu, el boton de los modos,
+   los botones de la barra) lo quita del DOM panel.js si no dice el papel de quien entro
+   (admin, miembro o lector; data/portal/secciones.js). Eso es comodidad: lo que protege
+   los datos son las reglas de la base.
 
    Las filas de «Quién entra» salen de los <template> de abajo y se rellenan con
-   `textContent`, nunca con innerHTML. */
+   `textContent`, nunca como HTML. */
 const { lang } = Astro.props;
 const x = tp(lang);
 const p = x.panel;
@@ -98,7 +99,7 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
          aqui). panel/Menu.js.
          Nada se guarda: el modo lo dice la direccion (#libros es Developer-Mode). -->
     <div class="panel__riel" data-riel>
-      <button class="panel__modo" type="button" aria-pressed="false" data-modo-boton data-solo-admin
+      <button class="panel__modo" type="button" aria-pressed="false" data-modo-boton data-roles="admin"
               data-aviso-self={p.modos.ahoraSelf} data-aviso-dev={p.modos.ahoraDev}>
         <span class="sr-only">{p.modos.nombre}</span>
         {/* En el telefono, «Self · Dev»: los nombres enteros no dejan sitio en la fila de arriba */}
@@ -111,8 +112,7 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
         {GRUPOS.map((g) => (
           <div class:list={['panel__grupo', `panel__grupo--${g}`, { 'panel__grupo--en-barra': SECCIONES.filter((s) => s.grupo === g).every((s) => enBarra(s.id)) }]} data-grupo={g}
                data-modo-grupo={MODOS.includes(g) ? g : undefined}
-               data-solo-admin={g === 'miembros' ? undefined : ''}
-               data-solo-miembros={g === 'miembros' ? '' : undefined}>
+               data-roles={rolesDeGrupo(g).join(' ')}>
             {/* El nombre de Acceso se ve (esta en los dos modos); el de un modo, no: ya lo dice el boton de arriba */}
             {g === 'acceso' && <p class="panel__grupo-nombre" id={`g-${g}`} aria-hidden="true"><span class="panel__prompt">// </span>{p.grupos[g]}</p>}
             <ul class="panel__enlaces" id={`gl-${g}`} role="list" aria-label={p.grupos[g]}>
@@ -138,8 +138,7 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
 
       {SECCIONES.map((s) => (
         <section class="panel__seccion" data-seccion={s.id} aria-labelledby={`s-${s.id}`} hidden
-                 data-solo-admin={s.admin ? '' : undefined}
-                 data-solo-miembros={s.soloMiembros ? '' : undefined}>
+                 data-roles={s.roles.join(' ')}>
           <h2 class="panel__titulo" id={`s-${s.id}`} tabindex="-1" data-titulo={s.id}>{p.secciones[s.id].titulo}</h2>
           <p class="portal__linea">{p.secciones[s.id].linea}</p>
 
@@ -156,6 +155,62 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
             </ul>
           )}
 
+          {/* LO DEL LECTOR (supabase/018). La tienda aun no existe: «Mis libros» y «Mis compras» empiezan
+              vacios y lo dicen con una frase; «Perfil» lo llena panel/Perfil.js (todo con textContent). */}
+          {s.id === 'mislibros' && (
+            <div class="panel__vacia">
+              <Icon id="book" />
+              <p class="panel__vacia-titulo">{p.lector.librosVacio}</p>
+              <p class="portal__linea">{p.lector.librosLinea}</p>
+              <a class="panel__boton panel__boton--suave" href={`/${lang}/writing/`}>{p.lector.irRecursos}</a>
+            </div>
+          )}
+          {s.id === 'compras' && (
+            <div class="panel__vacia">
+              <Icon id="cart" />
+              <p class="panel__vacia-titulo">{p.lector.comprasVacio}</p>
+              <p class="portal__linea">{p.lector.comprasLinea}</p>
+            </div>
+          )}
+          {s.id === 'perfil' && (
+            <div class="panel__perfil" data-perfil>
+              <p class="panel__aviso" data-aviso tabindex="-1" hidden></p>
+              <p class="portal__error" data-error role="alert" hidden></p>
+
+              <form class="portal__form panel__form panel__bloque" data-form="nombre" novalidate>
+                <Campo id="l-nombre" name="nombre" label={p.perfil.nombre} ayuda={p.perfil.nombreAyuda} autocomplete="name" maxlength="80" />
+                <p class="portal__error" data-error role="alert" hidden></p>
+                <button class="portal__boton panel__boton-solo" type="submit">{p.perfil.guardar}</button>
+              </form>
+
+              <div class="panel__bloque">
+                <h3 class="panel__subtitulo">{p.perfil.correo}</h3>
+                <p class="panel__dato" data-campo="correo"></p>
+                <p class="portal__linea">{p.perfil.correoLinea}</p>
+              </div>
+
+              <div class="panel__bloque">
+                <h3 class="panel__subtitulo">{p.perfil.privacidad}</h3>
+                <p class="portal__linea" data-consentimiento>{x.cargando}</p>
+                <div class="panel__acciones">
+                  <button class="panel__boton" type="button" data-aceptar hidden>{p.perfil.aceptar}</button>
+                  <a class="panel__boton panel__boton--suave" href={`/${lang}/privacidad/`}>{p.perfil.verPrivacidad}</a>
+                  <a class="panel__boton panel__boton--suave" href={`/${lang}/terminos/`}>{p.perfil.verTerminos}</a>
+                </div>
+              </div>
+
+              <div class="panel__bloque" data-miembro>
+                <h3 class="panel__subtitulo">{p.perfil.miembro}</h3>
+                <p class="portal__linea" data-miembro-linea>{p.perfil.miembroLinea}</p>
+                <form class="portal__form panel__form" data-form="miembro" novalidate hidden>
+                  <Campo id="l-motivo" name="motivo" label={p.perfil.motivo} textarea maxlength="300" autocomplete="off" required={false} />
+                  <p class="portal__error" data-error role="alert" hidden></p>
+                  <button class="portal__boton panel__boton-solo" type="submit">{p.perfil.pedir}</button>
+                </form>
+              </div>
+            </div>
+          )}
+
           {s.id === 'accesos' && (
             <div class="panel__accesos">
               <p class="panel__aviso" data-aviso role="status" tabindex="-1" hidden></p>
@@ -169,6 +224,21 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
                   <p class="panel__vacio" data-vacio={l}>{p.accesos[l === 'pendientes' ? 'nadiePendientes' : l === 'aprobados' ? 'nadieAprobados' : 'nadieRechazados']}</p>
                 </div>
               ))}
+
+              {/* Los lectores (018) solo se cuentan: pueden ser muchos y no piden nada. La lista, al pedirla. */}
+              <div class="panel__bloque" data-bloque="lectores">
+                <h3 class="panel__subtitulo" tabindex="-1" data-subtitulo="lectores">{p.accesos.lectores} <span class="panel__cuenta" data-cuenta="lectores"></span></h3>
+                <p class="portal__linea">{p.accesos.lectoresLinea}</p>
+                <ul class="panel__lista" role="list" data-lista="lectores"></ul>
+                <p class="panel__vacio" data-mas="lectores" hidden>{p.accesos.hayMas}</p>
+                <p class="panel__vacio" data-vacio="lectores" hidden>{p.accesos.nadieLectores}</p>
+                <button class="portal__boton portal__boton--suave panel__boton-solo" type="button" data-ver-lectores>{p.accesos.verLectores}</button>
+                {/* Buscar un lector por un trozo de su correo (aparece al abrir la lista) */}
+                <form class="portal__form panel__form" data-form="buscar-lectores" role="search" novalidate hidden>
+                  <Campo id="b-lector" name="busqueda" label={p.accesos.buscarCorreo} type="search" autocomplete="off" maxlength="60" inputmode="email" required={false} />
+                  <button class="portal__boton portal__boton--suave panel__boton-solo" type="submit">{p.accesos.buscar}</button>
+                </form>
+              </div>
 
               <div class="panel__bloque" data-bloque="invitar">
                 <h3 class="panel__subtitulo" tabindex="-1">{p.accesos.invitar}</h3>
@@ -268,19 +338,27 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
 
     <!-- LA BARRA DE ABAJO (solo en el telefono; en la pantalla grande no se ve y no existe para
          el lector). Una sola lista: las secciones de cada modo (el modo que no es se esconde
-         con `hidden`, panel/Menu.js) y «Más», que abre el menu de arriba como una hoja. Es del
-         admin: un miembro solo tiene «Inicio» y no necesita barra. -->
-    <nav class="panel__barra" aria-label={p.barra} data-barra data-solo-admin>
+         con `hidden`, panel/Menu.js) y «Más», que abre el menu de arriba como una hoja. El lector
+         y el miembro tienen la suya: todas sus secciones como botones (3 o 4) y sin «Más». -->
+    <nav class="panel__barra" aria-label={p.barra} data-barra>
       <ul class="panel__tabs" role="list">
         {MODOS.map((m) => BARRA[m].map((id) => (
-          <li class="panel__tab-item" data-modo-grupo={m}>
+          <li class="panel__tab-item" data-modo-grupo={m} data-roles="admin">
             <a class="panel__tab" href={`#${id}`} data-nav={id}>
               <IconoSeccion icono={seccion(id).icono} />
               <span class="panel__tab-nombre">{p.secciones[id].titulo}</span>
             </a>
           </li>
         )))}
-        <li class="panel__tab-item">
+        {BARRA_CUENTA.map((id) => (
+          <li class="panel__tab-item" data-roles={seccion(id).roles.join(' ')}>
+            <a class="panel__tab" href={`#${id}`} data-nav={id}>
+              <IconoSeccion icono={seccion(id).icono} />
+              <span class="panel__tab-nombre">{p.secciones[id].titulo}</span>
+            </a>
+          </li>
+        ))}
+        <li class="panel__tab-item" data-roles="admin">
           <button class="panel__tab panel__tab--mas" type="button" aria-expanded="false" aria-controls="panel-menu" data-menu-boton>
             <Icon id="more" />
             <span class="panel__tab-nombre">{p.mas}</span>
@@ -302,9 +380,19 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
         <p class="panel__fecha" data-campo="fecha"></p>
       </div>
       <div class="panel__acciones">
-        <button type="button" class="panel__boton" data-accion="aprobado" data-en="pendiente rechazado">{p.accesos.aprobar}</button>
-        <button type="button" class="panel__boton panel__boton--suave" data-accion="rechazado" data-en="pendiente">{p.accesos.rechazar}</button>
-        <button type="button" class="panel__boton panel__boton--suave" data-accion="rechazado" data-en="aprobado">{p.accesos.quitar}</button>
+        <button type="button" class="panel__boton" data-accion="aprobado" data-en="pendiente rechazado lector">{p.accesos.aprobar}</button>
+        <button type="button" class="panel__boton panel__boton--suave" data-accion="lector" data-en="pendiente">{p.accesos.ahoraNo}</button>
+        <button type="button" class="panel__boton panel__boton--suave" data-accion="lector" data-en="aprobado">{p.accesos.quitar}</button>
+        <button type="button" class="panel__boton panel__boton--suave" data-accion="lector" data-en="rechazado">{p.accesos.desbloquear}</button>
+        <button type="button" class="panel__boton panel__boton--peligro" data-accion="rechazado" data-en="pendiente aprobado lector" data-confirmar>{p.accesos.bloquear}</button>
+      </div>
+      {/* Bloquear se confirma en la misma fila, en dos pasos (panel/Accesos.js): la frase dice lo que pasa */}
+      <div class="panel__confirmar" data-confirmacion hidden>
+        <p class="panel__confirmar-texto" tabindex="-1" data-confirmacion-texto>{p.accesos.bloquearAviso}</p>
+        <div class="panel__acciones">
+          <button type="button" class="panel__boton panel__boton--peligro-lleno" data-confirmar-si>{p.accesos.bloquearSi}</button>
+          <button type="button" class="panel__boton panel__boton--suave" data-confirmar-no>{p.accesos.cancelar}</button>
+        </div>
       </div>
     </li>
   </template>

@@ -11,7 +11,7 @@
         servidor lo vuelve a comprobar todo (supabase/*.sql). Que esta pagina
         lo valide es cortesia, no seguridad. */
 import { crearCliente } from './cliente.js';
-import { claveDeError, codigoValido, correoValido, errorDeClave, idiomaDe, limpiar, soloNumeros, urlPortal } from './estado.js';
+import { CONSENTIMIENTO, ESTADOS, MOTIVO_MAX, NOMBRE_MAX, busquedaCorreo, claveDeError, codigoValido, correoValido, errorDeClave, esEstado, idiomaDe, limpiar, soloNumeros, urlPortal } from './estado.js';
 import { RepositorioSupabase } from '../contenido/Repositorio.js';
 import { RepositorioTallerSupabase } from '../contenido/taller/Repositorio.js';
 import { revisarArchivo } from './archivos.js';
@@ -20,7 +20,6 @@ import { ES_ID_OBRA, POR_PAGINA, POR_TANDA, enTandas, listarObra, nombresDeObra 
 import { SEMANAS_HISTORIA, validarLectura, validarPiedra } from './tablero.js';
 import { IDS_DOMINIOS } from '../../data/portal/tablero.js';
 
-const ESTADOS = ['pendiente', 'aprobado', 'rechazado'];
 const sinAngulos = (t) => t.replace(/[<>]/g, '');
 const PERFIL_VISTO = 'estado,nombre,motivo,correo';
 
@@ -29,7 +28,9 @@ export async function abrirReal(cfg, lang) {
   const L = idiomaDe(lang);
   /* A donde vuelve Google o el enlace del correo: SIEMPRE esta misma pagina. */
   const volver = () => urlPortal(window.location.origin, L);
-  const quien = (s) => (s && s.user ? { id: s.user.id, correo: s.user.email || '' } : null);
+  /* Un invitado anonimo (el juego «Un mismo sentir» usa el mismo proyecto) no es alguien que entro al portal:
+     cuenta como «no has entrado». El juego guarda su sesion aparte (otra clave), asi que aqui no deberia llegar. */
+  const quien = (s) => (s && s.user && s.user.is_anonymous !== true ? { id: s.user.id, correo: s.user.email || '' } : null);
   /* Un error que dejaria adivinar si el correo existe se trata como «todo bien». */
   const ya = (e) => !!e && (e.code === 'user_already_exists' || e.code === 'email_exists');
 
@@ -59,7 +60,8 @@ export async function abrirReal(cfg, lang) {
         ]);
         if (p.error) return undefined;
         if (!p.data) return null;
-        const estado = ESTADOS.includes(p.data.estado) ? p.data.estado : 'pendiente';
+        /* Un estado que esta pagina no conoce NO se hace pasar por otro: no abre nada (estado.js → pantallaPara) */
+        const estado = esEstado(p.data.estado) ? p.data.estado : 'desconocido';
         return { ...p.data, estado, esAdmin: !a.error && !!a.data };
       } catch (e) {
         return undefined;
@@ -69,9 +71,9 @@ export async function abrirReal(cfg, lang) {
     async reclamarInvitacion() {
       try {
         const { data, error } = await sb.rpc('reclamar_invitacion');
-        return !error && ESTADOS.includes(data) ? data : 'pendiente';
+        return !error && esEstado(data) ? data : null;
       } catch (e) {
-        return 'pendiente';
+        return null;
       }
     },
 
@@ -260,13 +262,26 @@ export async function abrirReal(cfg, lang) {
             .select('id,correo,nombre,motivo,estado,creado,decidido_en', { count: 'exact' })
             .eq('estado', estado)
             .order('creado', { ascending: estado === 'pendiente' }).limit(100);
-          const [p, a, r] = await Promise.all([una('pendiente'), una('aprobado'), una('rechazado')]);
-          if (p.error || a.error || r.error) return { error: 'generico' };
+          /* Los lectores solo se CUENTAN (pueden ser muchos y no piden nada): la lista sale con listarLectores() */
+          const lectores = sb.from('perfiles').select('id', { count: 'exact', head: true }).eq('estado', 'lector');
+          const [p, a, r, l] = await Promise.all([una('pendiente'), una('aprobado'), una('rechazado'), lectores]);
+          if (p.error || a.error || r.error || l.error) return { error: 'generico' };
           return {
             ok: true,
             filas: [...(p.data || []), ...(a.data || []), ...(r.data || [])],
-            totales: { pendiente: p.count || 0, aprobado: a.count || 0, rechazado: r.count || 0 }
+            totales: { pendiente: p.count || 0, aprobado: a.count || 0, rechazado: r.count || 0, lector: l.count || 0 }
           };
+        } catch (e) { return { error: 'red' }; }
+      },
+      /* Los 100 lectores mas recientes, solo cuando el admin lo pide («Ver lectores»); con `busqueda`, los que tienen ese
+         trozo en el correo (estado.js → busquedaCorreo deja solo letras de correo: nada de comodines ni comas) */
+      async listarLectores(busqueda = '') {
+        const b = busquedaCorreo(busqueda);
+        try {
+          let q = sb.from('perfiles').select('id,correo,nombre,motivo,estado,creado,decidido_en').eq('estado', 'lector');
+          if (b) q = q.ilike('correo', `%${b}%`);
+          const { data, error } = await q.order('creado', { ascending: false }).limit(100);
+          return error ? { error: 'generico' } : { ok: true, filas: data || [] };
         } catch (e) { return { error: 'red' }; }
       },
       async decidir(id, estado) {
@@ -300,6 +315,46 @@ export async function abrirReal(cfg, lang) {
         try {
           const { error } = await sb.from('invitaciones').delete().eq('correo', String(correo).toLowerCase());
           return error ? { error: 'generico' } : { ok: true };
+        } catch (e) { return { error: 'red' }; }
+      }
+    },
+
+    /* ---- La cuenta de cada persona (panel → Perfil; supabase/018). Solo la fila propia: lo dicen las
+       reglas de la base (RLS) y las funciones, que leen quien eres de la sesion y no de lo que se manda. ---- */
+    cuenta: {
+      /* undefined = no se pudo saber; si no, { version, en } (los dos null si aun no acepto nada) */
+      async consentimiento(id) {
+        try {
+          const { data, error } = await sb.from('perfiles').select('consentimiento_version,consentimiento_en').eq('id', id).maybeSingle();
+          if (error || !data) return undefined;
+          return { version: typeof data.consentimiento_version === 'string' ? data.consentimiento_version : null, en: data.consentimiento_en || null };
+        } catch (e) { return undefined; }
+      },
+      async aceptar() {
+        try {
+          const { data, error } = await sb.rpc('guardar_consentimiento', { p_version: CONSENTIMIENTO });
+          return error ? { error: claveDeError(error) } : { ok: true, version: CONSENTIMIENTO, en: data };
+        } catch (e) { return { error: 'red' }; }
+      },
+      async guardarNombre(id, nombre) {
+        const n = sinAngulos(limpiar(nombre, NOMBRE_MAX));
+        if (!n) return { error: 'nombreVacio' };
+        try {
+          /* Se pide la fila de vuelta: si la regla no dejo cambiar ninguna (otra cuenta, sesion vencida), no fue «Guardado» */
+          const { data, error } = await sb.from('perfiles').update({ nombre: n }).eq('id', id).select('nombre');
+          if (error || !Array.isArray(data) || data.length !== 1) return { error: 'generico' };
+          return { ok: true, nombre: typeof data[0].nombre === 'string' ? data[0].nombre : n };
+        } catch (e) { return { error: 'red' }; }
+      },
+      /* «Quiero ser miembro»: devuelve el estado en que queda la cuenta (pendiente, si era lectora). Tras un «ahora no»
+         la base contesta 'espera:N' (faltan N dias, de 1 a 7) y no cambia nada. */
+      async pedirSerMiembro(motivo) {
+        try {
+          const { data, error } = await sb.rpc('pedir_ser_miembro', { p_motivo: sinAngulos(limpiar(motivo, MOTIVO_MAX)) });
+          if (error) return { error: claveDeError(error) };
+          const espera = typeof data === 'string' ? /^espera:([1-7])$/.exec(data) : null;
+          if (espera) return { error: 'esperaMiembro', dias: Number(espera[1]) };
+          return esEstado(data) ? { ok: true, estado: data } : { error: 'generico' };
         } catch (e) { return { error: 'red' }; }
       }
     },

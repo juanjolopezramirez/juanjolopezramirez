@@ -3,7 +3,8 @@
 
    Esconde la pagina (`[data-guardia]` nace `visibility: hidden`, ver la hoja de
    estilos de la propia pagina) hasta que el SERVIDOR confirma que la persona
-   entro y esta aprobada; si no, la manda al portal.
+   entro y esta APROBADA (miembro o admin); si no, la manda al portal. Un lector (supabase/018) o
+   quien pidio ser miembro y espera tampoco pasa: el portal lo lleva a su panel.
 
    DOS COSAS QUE HAY QUE SABER
      · Es comodidad de recorrido, NO seguridad: la pagina es estatica y su contenido

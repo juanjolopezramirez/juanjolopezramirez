@@ -3,12 +3,13 @@
    QUE HACE
      1. Abre el backend (real, demo o ninguno: backend.js) y mira quien eres.
      2. Enseña UNA pantalla de la hoja segun quien seas (estado.js → pantallaPara):
-        sin sesion → entrar · pendiente · rechazado · aprobado (y te manda al panel).
+        sin sesion → entrar · rechazado · aprobado o lector (los dos te mandan al panel, cada
+        uno a lo suyo) · pendiente (solo si el perfil falta o trae un estado raro: no abre nada).
      3. Atiende los formularios y los botones: entrar, pedir acceso, olvide mi
         contraseña, contraseña nueva, guardar el motivo, Google, salir.
 
    REGLAS
-     · Todo texto que se pinta es `textContent` (nada de innerHTML): ni lo que
+     · Todo texto que se pinta es `textContent` (nunca HTML escrito a mano): ni lo que
        escribe quien entra ni lo que contesta el servidor llega al DOM como HTML.
      · Los mensajes de error salen de textos.js por CLAVE; jamas el del servidor.
      · La pantalla la decide el SERVIDOR (perfil leido con RLS), no esta pagina:
@@ -180,7 +181,8 @@ function iniciar(raiz) {
   /* ---- Quien eres → que pantalla --------------------------------------------- */
   function irAlPanel(perfil) {
     const q = new URLSearchParams();
-    if (be.modo === 'demo') q.set('demo', perfil && perfil.esAdmin ? 'admin' : 'miembro');
+    /* En la demo el panel vuelve a nacer de `?demo=`: se le dice quien eres */
+    if (be.modo === 'demo') q.set('demo', perfil && perfil.esAdmin ? 'admin' : perfil && perfil.estado === 'aprobado' ? 'miembro' : (perfil && perfil.estado) || 'lector');
     /* Si pausaste el fondo aqui, el panel llega pausado (sin guardar nada en el navegador). */
     if (document.documentElement.classList.contains('fondo-quieto')) q.set('quieto', '1');
     const sufijo = q.toString() ? `?${q}` : '';
@@ -204,8 +206,8 @@ function iniciar(raiz) {
     if (!sigue()) return;
     if (perfil === TARDO || perfil === undefined) { mostrar('problema', enfocar); enfocar = false; return; }
 
-    /* Si yo la habia invitado, la cuenta pendiente pasa a aprobada aqui mismo. */
-    if (perfil && perfil.estado === 'pendiente') {
+    /* Si yo la habia invitado, la cuenta lectora o pendiente pasa a aprobada aqui mismo (018). */
+    if (perfil && (perfil.estado === 'lector' || perfil.estado === 'pendiente')) {
       const estado = await limite(be.reclamarInvitacion());
       if (!sigue()) return;
       if (estado === 'aprobado') {
@@ -217,7 +219,7 @@ function iniciar(raiz) {
 
     resuelto = ses.id;
     const cual = pantallaPara({ modo: be.modo, sesion: ses, perfil });
-    if (cual === 'aprobado') {
+    if (cual === 'aprobado' || cual === 'lector') {
       /* La ventana se apaga y la א se descifra (ENTRADA_MS, carga.js); con el fondo quieto, al instante. */
       mostrar('aprobado');
       setTimeout(() => { if (sigue()) irAlPanel(perfil); }, esperaDeEntrada());

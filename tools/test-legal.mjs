@@ -116,7 +116,8 @@ ok('la tarjeta solo ofrece Google (el camino del correo sigue en el codigo)', ()
   const tarjeta = leer('src/components/portal/Tarjeta.astro');
   assert.match(tarjeta, /^const SOLO_GOOGLE = true;$/m);
   assert.match(tarjeta, /\{!SOLO_GOOGLE && \(<>\s*<p class="portal__o"/, 'el formulario de entrar solo sin SOLO_GOOGLE');
-  assert.match(tarjeta, /\{!SOLO_GOOGLE && <button class="portal__enlace" type="button" data-ir="recuperar">/);
+  /* «Olvidé mi contraseña» y «Pedir acceso» solo vuelven con el correo (B1: entrar con Google ya da la cuenta) */
+  assert.match(tarjeta, /\{!SOLO_GOOGLE && \(\s*<p class="portal__enlaces">\s*<button class="portal__enlace" type="button" data-ir="recuperar">/);
   assert.match(leer('src/scripts/portal/entrar.js'), /async entrar\(f\)/, 'el codigo del correo no se borro');
 });
 

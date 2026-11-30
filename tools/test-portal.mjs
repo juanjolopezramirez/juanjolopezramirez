@@ -32,8 +32,17 @@ const { ICONS } = await cargar('src/data/icons.js');
 
 let n = 0;
 let mal = 0;
+/* Una prueba que devuelve una promesa (async) tambien cuenta: hay que esperarla con «await ok(…)» (antes, su fallo
+   se perdia: el process.exit del final llegaba primero). */
 const ok = (nombre, fn) => {
-  try { fn(); n++; console.log('  ok  ' + nombre); } catch (e) { mal++; console.log(' MAL  ' + nombre + '\n      ' + String(e.message).split('\n')[0]); }
+  const bien = () => { n++; console.log('  ok  ' + nombre); };
+  const falla = (e) => { mal++; console.log(' MAL  ' + nombre + '\n      ' + String(e && e.message).split('\n')[0]); };
+  try {
+    const r = fn();
+    if (r && typeof r.then === 'function') return r.then(bien, falla);
+    bien();
+  } catch (e) { falla(e); }
+  return Promise.resolve();
 };
 
 /* Un JWT de mentira con la carga que se le diga (la firma no importa aqui). */
@@ -54,15 +63,31 @@ ok('sin conexion: problema; sin sesion: entrar; sin saber: cargando', () => {
   assert.equal(E.pantallaPara({ modo: 'real', sesion: null }), 'entrar');
   assert.equal(E.pantallaPara({ modo: 'real', sesion: { id: 'x' }, perfil: undefined }), 'cargando');
 });
-ok('los tres estados, y un estado raro NO abre nada', () => {
+ok('los cuatro estados (018): lector y pendiente van al panel de lector; un estado raro NO abre nada', () => {
   const s = { id: 'x' };
+  assert.deepEqual(E.ESTADOS, ['lector', 'pendiente', 'aprobado', 'rechazado']);
   assert.equal(E.pantallaPara({ modo: 'real', sesion: s, perfil: { estado: 'aprobado' } }), 'aprobado');
-  assert.equal(E.pantallaPara({ modo: 'real', sesion: s, perfil: { estado: 'pendiente' } }), 'pendiente');
+  assert.equal(E.pantallaPara({ modo: 'real', sesion: s, perfil: { estado: 'lector' } }), 'lector');
+  assert.equal(E.pantallaPara({ modo: 'real', sesion: s, perfil: { estado: 'pendiente' } }), 'lector');
   assert.equal(E.pantallaPara({ modo: 'real', sesion: s, perfil: { estado: 'rechazado' } }), 'rechazado');
-  for (const raro of ['admin', 'APROBADO', '', null, undefined, 1, {}, '__proto__']) {
-    assert.notEqual(E.pantallaPara({ modo: 'real', sesion: s, perfil: { estado: raro } }), 'aprobado', String(raro));
+  for (const raro of ['admin', 'APROBADO', 'LECTOR', 'desconocido', '', null, undefined, 1, {}, '__proto__', 'constructor']) {
+    const p = E.pantallaPara({ modo: 'real', sesion: s, perfil: { estado: raro } });
+    assert.ok(p !== 'aprobado' && p !== 'lector', String(raro) + ' → ' + p);
+    assert.equal(E.rolDe({ estado: raro, esAdmin: true }), null, String(raro));
+    assert.ok(!E.esEstado(raro), String(raro));
   }
   assert.equal(E.pantallaPara({ modo: 'real', sesion: s, perfil: null }), 'pendiente');
+});
+ok('rolDe: admin solo si es aprobado Y admin; miembro; lector (tambien quien espera); nadie mas', () => {
+  assert.equal(E.rolDe({ estado: 'aprobado', esAdmin: true }), 'admin');
+  assert.equal(E.rolDe({ estado: 'aprobado', esAdmin: 'true' }), 'miembro', 'esAdmin tiene que ser true de verdad');
+  assert.equal(E.rolDe({ estado: 'aprobado' }), 'miembro');
+  assert.equal(E.rolDe({ estado: 'lector' }), 'lector');
+  assert.equal(E.rolDe({ estado: 'pendiente', esAdmin: true }), 'lector', 'un admin que no esta aprobado no es admin');
+  assert.equal(E.rolDe({ estado: 'rechazado' }), null);
+  assert.equal(E.rolDe(null), null);
+  assert.equal(E.rolDe(undefined), null);
+  assert.match(E.CONSENTIMIENTO, /^\d{4}-\d{2}-\d{2}$/);
 });
 
 console.log('estado.js · lo que se escribe');
@@ -177,11 +202,14 @@ ok('idiomaDe y rutas: siempre una direccion propia', () => {
   assert.equal(E.urlPortal('https://juanjolopezramirez.com/', 'it'), 'https://juanjolopezramirez.com/it/portal/');
 });
 ok('anclaValida: solo las secciones que le tocan', () => {
-  const ids = S.idsPara(true);
+  const ids = S.idsPara('admin');
   assert.equal(E.anclaValida('#accesos', ids), 'accesos');
   assert.equal(E.anclaValida('#ACCESOS', ids), 'accesos');
   for (const raro of ['', '#', 'accesos', '#__proto__', '#constructor', '#nada', '#%E0%A4%A', '#a b', null, undefined, 3]) assert.equal(E.anclaValida(raro, ids), null, String(raro));
-  assert.equal(E.anclaValida('#accesos', S.idsPara(false)), null);       // un miembro no llega a «Quién entra»
+  assert.equal(E.anclaValida('#accesos', S.idsPara('miembro')), null);       // un miembro no llega a «Quién entra»
+  assert.equal(E.anclaValida('#accesos', S.idsPara('lector')), null);        // ni un lector
+  assert.equal(E.anclaValida('#inicio', S.idsPara('lector')), null);         // un lector no llega al test
+  assert.equal(E.anclaValida('#perfil', S.idsPara('lector')), 'perfil');
   assert.equal(E.anclaValida('#accesos', undefined), null);
 });
 
@@ -226,22 +254,29 @@ ok('cada seccion tiene titulo y linea, cada grupo su nombre, y solo hay admin do
     assert.ok(S.GRUPOS.includes(s.grupo), s.id);
   }
   for (const g of S.GRUPOS) assert.ok(es.panel.grupos[g], g);
-  assert.deepEqual(S.idsPara(false), ['inicio']);
-  assert.ok(S.idsPara(true).includes('accesos') && S.idsPara(true).includes('diario'));
+  for (const s of S.SECCIONES) assert.ok(s.roles.length && s.roles.every((r) => S.ROLES.includes(r)), s.id);
+  assert.deepEqual(S.idsPara('lector'), ['mislibros', 'perfil', 'compras']);
+  assert.deepEqual(S.idsPara('miembro'), ['inicio', 'mislibros', 'perfil', 'compras']);
+  assert.ok(S.idsPara('admin').includes('accesos') && S.idsPara('admin').includes('diario'));
+  for (const id of ['inicio', 'mislibros', 'perfil', 'compras']) assert.ok(!S.idsPara('admin').includes(id), 'el admin no ve ' + id);
+  /* lo que no es un papel no ve nada (tambien los booleanos de antes) */
+  for (const raro of [true, false, null, undefined, 'ADMIN', '__proto__', 'constructor', 'rechazado', 'pendiente']) assert.deepEqual(S.idsPara(raro), [], String(raro));
+  for (const raro of [true, null, 'rechazado', '__proto__']) assert.equal(S.inicioPara(raro), null, String(raro));
   assert.ok(S.HECHAS.every((h) => S.IDS.includes(h)));
   assert.equal(new Set(S.IDS).size, S.IDS.length);
 });
 ok('Self-Mode y Developer-Mode: el admin entra en «Hoy» y NO ve el test; el miembro entra en el test', () => {
-  assert.equal(S.inicioPara(true), 'hoy');
-  assert.equal(S.inicioPara(false), 'inicio');
-  assert.ok(!S.idsPara(true).includes('inicio'), 'el primer paso del admin no es el test');
-  assert.ok(S.idsPara(true).includes(S.inicioPara(true)) && S.idsPara(false).includes(S.inicioPara(false)));
+  assert.equal(S.inicioPara('admin'), 'hoy');
+  assert.equal(S.inicioPara('miembro'), 'inicio');
+  assert.equal(S.inicioPara('lector'), 'mislibros');
+  assert.ok(!S.idsPara('admin').includes('inicio'), 'el primer paso del admin no es el test');
+  for (const r of S.ROLES) assert.ok(S.idsPara(r).includes(S.inicioPara(r)), r);
   const de = (g) => S.SECCIONES.filter((s) => s.grupo === g).map((s) => s.id);
   assert.equal(de('self')[0], 'hoy');
   for (const id of ['proyectos', 'trabajos', 'libros', 'camino']) assert.ok(de('dev').includes(id), id);
   assert.deepEqual(de('acceso'), ['accesos', 'seguridad']);
   assert.deepEqual(S.MODOS, ['self', 'dev']);
-  for (const s of S.SECCIONES) assert.ok(!(s.admin && s.soloMiembros), s.id);
+  for (const s of S.SECCIONES) assert.equal(s.admin, s.roles.length === 1 && s.roles[0] === 'admin', s.id);
 });
 ok('los dos modos: la seccion dice el modo; Acceso se queda en el que estabas; al llegar sin nada, Self-Mode', () => {
   assert.equal(S.modoDe('libros'), 'dev');
@@ -257,7 +292,7 @@ ok('los dos modos: la seccion dice el modo; Acceso se queda en el que estabas; a
 });
 ok('el boton de los modos: un boton de verdad con aria-pressed, nombre fijo y solo para el admin; Acceso al final de la barra', () => {
   const panel = leer('src/components/portal/Panel.astro');
-  assert.match(panel, /<button class="panel__modo" type="button" aria-pressed="false" data-modo-boton data-solo-admin/);
+  assert.match(panel, /<button class="panel__modo" type="button" aria-pressed="false" data-modo-boton data-roles="admin"/);
   assert.match(panel, /aria-live="polite" data-modo-voz/);
   assert.match(panel, /data-modo-grupo=\{MODOS\.includes\(g\) \? g : undefined\}/);
   assert.equal(S.GRUPOS[S.GRUPOS.length - 1], 'acceso', 'Acceso se pinta el ultimo (abajo)');
@@ -286,13 +321,22 @@ ok('la barra del telefono (como una app): 5 botones como mucho —4 secciones y 
     assert.equal(new Set(ids).size, ids.length, m + ' repetidos');
     for (const id of ids) {
       assert.equal(S.modoDe(id), m, id + ' no es de ' + m);
-      assert.ok(S.idsPara(true).includes(id) && !S.idsPara(false).includes(id), id + ' es del admin');
+      assert.ok(S.idsPara('admin').includes(id) && !S.idsPara('miembro').includes(id) && !S.idsPara('lector').includes(id), id + ' es del admin');
     }
   }
   /* «Más» nunca queda vacio: Acceso (Compartir, Configuración) no esta en la barra */
   for (const id of ['accesos', 'seguridad']) assert.ok(!S.enBarra(id), id);
   const panel = leer('src/components/portal/Panel.astro');
-  assert.match(panel, /<nav class="panel__barra" aria-label=\{p\.barra\} data-barra data-solo-admin>/);   // un miembro no tiene barra
+  assert.match(panel, /<nav class="panel__barra" aria-label=\{p\.barra\} data-barra>/);
+  /* el lector y el miembro: TODAS sus secciones en la barra (3 y 4) y sin «Más»; el admin, las de su modo y «Más» */
+  for (const r of ['lector', 'miembro']) {
+    const suyas = S.idsPara(r);
+    assert.ok(suyas.length <= S.BARRA_MAX && suyas.every((id) => S.BARRA_CUENTA.includes(id)), r);
+  }
+  assert.ok(S.BARRA_CUENTA.every((id) => !S.SECCIONES.find((x) => x.id === id).roles.includes('admin')), 'la barra de la cuenta no es del admin');
+  assert.match(panel, /<li class="panel__tab-item" data-roles="admin">\s*<button class="panel__tab panel__tab--mas"/, '«Más» es solo del admin');
+  assert.match(panel, /<li class="panel__tab-item" data-modo-grupo=\{m\} data-roles="admin">/);
+  assert.match(panel, /BARRA_CUENTA\.map\(\(id\) => \(\s*<li class="panel__tab-item" data-roles=\{seccion\(id\)\.roles\.join\(' '\)\}>/);
   assert.match(panel, /aria-expanded="false" aria-controls="panel-menu" data-menu-boton/);
   assert.match(panel, /data-velo aria-hidden="true"/);
   for (const k of ['barra', 'mas']) assert.ok(es.panel[k], k);
@@ -379,7 +423,7 @@ ok('ni en lo compilado (dist/), si existe', () => {
 ok('«service_role» solo aparece en el guardian (estado.js y config.js)', () => {
   const donde = aBuscar.filter((f) => /service_role/i.test(leer(f)) && !f.startsWith('supabase/') && f !== 'PORTAL.md' && f !== 'README.md');
   /* `.env.example` la nombra solo para decir que NO se ponga. */
-  const permitidos = ['src/scripts/portal/estado.js', 'src/scripts/portal/config.js', '.env.example', 'tools/test-taller-base.mjs'];   // esta ultima solo crea el ROL de mentira que prueba 013
+  const permitidos = ['src/scripts/portal/estado.js', 'src/scripts/portal/config.js', '.env.example', 'tools/test-taller-base.mjs', 'tools/test-lectores.mjs'];   // las dos ultimas solo crean el ROL de mentira de sus pruebas
   assert.deepEqual(donde.filter((f) => !permitidos.includes(f)), []);
 });
 ok('.env no se sube, .env.example no lleva valores', () => {
@@ -767,7 +811,7 @@ ok('Tablero: resumen por eje y piedra angular vigente con su historia', () => {
   assert.equal(p.center.actual, null);
   assert.equal(p.base.actual.piedra, 'Mi oficio');
 });
-ok('Tablero: el panel, el backend real y el de prueba tienen la misma forma, y nada de HTML escrito a mano ni almacenamiento', async () => {
+await ok('Tablero: el panel, el backend real y el de prueba tienen la misma forma, y nada de HTML escrito a mano ni almacenamiento', async () => {
   assert.ok(S.HECHAS.includes('tablero'));
   assert.match(leer('src/scripts/portal/panel.js'), /tablero: \(\) => import\('\.\/panel\/Tablero\.js'\)/);
   assert.match(leer('src/components/portal/Panel.astro'), /s\.id === 'tablero' && <Tablero/);
@@ -1527,5 +1571,254 @@ ok('013: la politica deja imagenes de Supabase SOLO a la pagina del libro privad
   assert.ok(!/img-src[^;]*\*/.test(vista));
 });
 
+console.log('lectores (B1, supabase/018)');
+await ok('Accesos: «Esperando» trae SOLO los pendientes; los lectores se cuentan aparte y no se listan solos', async () => {
+  const { Accesos } = await cargar('src/scripts/portal/panel/Accesos.js');
+  const nodo = () => ({ hidden: false, textContent: '', addEventListener() {}, replaceChildren() {}, appendChild() {}, focus() {} });
+  const nodos = new Map();
+  const caja = { isConnected: true, querySelector: (sel) => { if (!nodos.has(sel)) nodos.set(sel, nodo()); return nodos.get(sel); }, querySelectorAll: () => [] };
+  nodos.set('[data-form="invitar"]', null);
+  const llenado = {};
+  let lectoresPedidos = 0;
+  const be = {
+    accesos: {
+      listarPerfiles: async () => ({ ok: true, filas: [
+        { id: '1', estado: 'pendiente' }, { id: '2', estado: 'aprobado' }, { id: '3', estado: 'rechazado' },
+        { id: '4', estado: 'lector' }, { id: '5', estado: 'desconocido' }, { id: '6', estado: 'pendiente' }
+      ], totales: { pendiente: 2, aprobado: 1, rechazado: 1, lector: 7 } }),
+      listarInvitaciones: async () => ({ ok: true, filas: [] }),
+      listarLectores: async () => { lectoresPedidos++; return { ok: true, filas: [{ id: '4', estado: 'lector' }] }; }
+    }
+  };
+  const ctx = { p: es.panel, be, esAdmin: true, textoDe: () => '', conOcupado: async (b, t) => t(), plantilla: () => null, poner() {}, fecha: () => '' };
+  const acc = new Accesos({ querySelector: () => caja }, ctx);
+  acc.llenar = (nombre, filas, hacer, total) => { llenado[nombre] = { ids: filas.map((f) => f.id), total }; };
+  assert.equal(await acc.recargar(), true);
+  assert.deepEqual(llenado.pendientes.ids, ['1', '6'], 'ni el lector ni el estado raro esperan');
+  assert.deepEqual(llenado.aprobados.ids, ['2']);
+  assert.deepEqual(llenado.rechazados.ids, ['3']);
+  assert.equal(llenado.lectores, undefined, 'los lectores no se listan solos');
+  assert.equal(lectoresPedidos, 0);
+  assert.equal(nodos.get('[data-cuenta="lectores"]').textContent, '(7)');
+  await acc.verLectores(nodo());
+  assert.deepEqual(llenado.lectores.ids, ['4']);
+  assert.equal(lectoresPedidos, 1);
+  /* «Ahora no» devuelve a lector y dice su aviso */
+  for (const k of ['ahoraNo', 'listoLector', 'lectores', 'lectoresLinea', 'verLectores', 'nadieLectores', 'entro']) assert.ok(es.panel.accesos[k], k);
+  const panel = leer('src/components/portal/Panel.astro');
+  assert.match(panel, /data-accion="lector" data-en="pendiente">\{p\.accesos\.ahoraNo\}/);
+  assert.match(panel, /data-accion="aprobado" data-en="pendiente rechazado lector"/);
+});
+await ok('la demo (?demo=lector): nace lector, pide ser miembro una vez, acepta la version de hoy y Google crea lectores', async () => {
+  const antes = globalThis.window;
+  globalThis.window = { location: { search: '?demo=lector' } };
+  try {
+    const { abrirDemo } = await cargar('src/scripts/portal/demo.js');
+    const be = abrirDemo('es');
+    const ses = await be.sesion();
+    assert.equal((await be.perfil(ses.id)).estado, 'lector');
+    assert.deepEqual(await be.cuenta.consentimiento(ses.id), { version: null, en: null });
+    const a = await be.cuenta.aceptar();
+    assert.equal(a.version, E.CONSENTIMIENTO);
+    assert.equal((await be.cuenta.aceptar()).en, a.en, 'la misma version no cambia la fecha');
+    assert.equal((await be.cuenta.guardarNombre(ses.id, '  ')).error, 'nombreVacio');
+    assert.equal((await be.cuenta.guardarNombre(ses.id, 'Sofía <P>')).nombre, 'Sofía P');
+    assert.equal((await be.cuenta.pedirSerMiembro('Quiero leer')).estado, 'pendiente');
+    assert.equal((await be.cuenta.pedirSerMiembro('otra vez')).estado, 'pendiente');
+    const lista = await be.accesos.listarPerfiles();
+    assert.ok(lista.filas.every((f) => f.estado !== 'lector') && lista.totales.lector > 0, 'como el de verdad: los lectores solo se cuentan');
+    assert.ok((await be.accesos.listarLectores()).filas.every((f) => f.estado === 'lector'));
+    await be.google();
+    assert.equal((await be.perfil((await be.sesion()).id)).estado, 'lector', 'una cuenta nueva de Google es lectora');
+  } finally { globalThis.window = antes; }
+});
+ok('el backend de verdad y el de prueba tienen la misma `cuenta`; el perfil no pide columnas de 018 (asi nada se cae si la web sale antes que el SQL)', () => {
+  const real = leer('src/scripts/portal/real.js'), demo = leer('src/scripts/portal/demo.js'), back = leer('src/scripts/portal/backend.js');
+  for (const m of ['consentimiento', 'aceptar', 'guardarNombre', 'pedirSerMiembro', 'listarLectores']) {
+    assert.match(real, new RegExp(`async ${m}\\(`), 'real: ' + m);
+    assert.match(demo, new RegExp(`async ${m}\\(`), 'demo: ' + m);
+    assert.ok(back.includes(m + '('), 'backend.js documenta ' + m);
+  }
+  assert.match(real, /const PERFIL_VISTO = 'estado,nombre,motivo,correo';/);
+  assert.match(real, /sb\.rpc\('guardar_consentimiento', \{ p_version: CONSENTIMIENTO \}\)/);
+  assert.match(real, /sb\.rpc\('pedir_ser_miembro'/);
+  assert.match(real, /esEstado\(p\.data\.estado\) \? p\.data\.estado : 'desconocido'/, 'un estado raro no se hace pasar por pendiente');
+  assert.match(real, /s\.user\.is_anonymous !== true/, 'un invitado del juego no cuenta como sesion del portal');
+  assert.match(real, /\.select\('id', \{ count: 'exact', head: true \}\)\.eq\('estado', 'lector'\)/, 'los lectores solo se cuentan');
+  assert.ok(!/ESTADOS\.includes\(data\) \? data : 'pendiente'/.test(real));
+});
+ok('las puertas: el panel deja entrar a lector, pendiente y aprobado; /contact/ y /meet/ solo a aprobados; la invitacion se reclama tambien desde lector', () => {
+  const panel = leer('src/scripts/portal/panel.js');
+  assert.match(panel, /if \(!perfil \|\| !ROLES\.includes\(rolDe\(perfil\)\)\) \{ alPortal\(\); return; \}/);
+  assert.match(panel, /querySelectorAll\('\[data-roles\]'\)\.forEach\(\(el\) => \{ if \(!String\(el\.dataset\.roles\)\.split\(' '\)\.includes\(rol\)\) el\.remove\(\); \}\)/);
+  assert.match(panel, /ids = idsPara\(rol\);/);
+  assert.match(panel, /if \(rolDe\(perfil\) === 'admin' && be\.mfa\)/, 'el codigo de la app solo para el admin aprobado');
+  const astro = leer('src/components/portal/Panel.astro');
+  assert.ok(!/data-solo-(admin|miembros)/.test(astro + panel), 'nada de las marcas viejas');
+  assert.match(leer('src/scripts/portal/guardia.js'), /perfil\.estado !== 'aprobado'\) \{ alPortal\(\); return; \}/);
+  const entrar = leer('src/scripts/portal/entrar.js');
+  assert.match(entrar, /perfil\.estado === 'lector' \|\| perfil\.estado === 'pendiente'\)\) \{\s*const estado = await limite\(be\.reclamarInvitacion\(\)\);/);
+  assert.match(entrar, /if \(cual === 'aprobado' \|\| cual === 'lector'\) \{/);
+});
+ok('Perfil: nombre (80), correo que solo se ve, el consentimiento con «Ver Privacidad», «Quiero ser miembro»; textos que existen; nada de HTML a mano', () => {
+  const js = leer('src/scripts/portal/panel/Perfil.js');
+  const tx = es.panel.perfil;
+  for (const m of js.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/this\.t\.([a-zA-Z]+)/g)) assert.ok(typeof tx[m[1]] === 'string' && tx[m[1]], 'perfil.' + m[1]);
+  assert.ok(tx.aceptada.includes('{fecha}'));
+  const astro = leer('src/components/portal/Panel.astro');
+  assert.match(astro, /<Campo id="l-nombre" name="nombre" label=\{p\.perfil\.nombre\} ayuda=\{p\.perfil\.nombreAyuda\} autocomplete="name" maxlength="80" \/>/);
+  assert.match(astro, /href=\{`\/\$\{lang\}\/privacidad\/`\}>\{p\.perfil\.verPrivacidad\}/);
+  assert.match(astro, /<form class="portal__form panel__form" data-form="miembro" novalidate hidden>/);
+  assert.ok(!/<input[^>]*name="(email|correo)"[^>]*data-perfil/.test(astro), 'el correo no es un campo');
+  for (const k of ['librosVacio', 'librosLinea', 'irRecursos', 'comprasVacio', 'comprasLinea']) assert.ok(es.panel.lector[k], k);
+  assert.match(es.panel.lector.comprasLinea, /pronto/i, 'la tienda no existe todavia: se dice «pronto»');
+  for (const id of ['mislibros', 'perfil', 'compras']) assert.ok(S.HECHAS.includes(id) && es.panel.secciones[id].titulo, id);
+  assert.equal(es.panel.perfil.pedir, 'Quiero ser miembro');
+});
+ok('los archivos del portal no nombran el almacenamiento del navegador ni innerHTML, ni en comentarios', () => {
+  const todos = [...archivos('src/scripts/portal', (r) => r.endsWith('.js')), ...archivos('src/components/portal', (r) => r.endsWith('.astro')), ...archivos('src/data/portal', (r) => r.endsWith('.js'))];
+  assert.deepEqual(todos.filter((f) => /localStorage|sessionStorage|innerHTML/.test(leer(f))), []);
+});
+ok('018: re-pegable, los invitados sin perfil (WHEN y conversion), sin nada para anon, la version del consentimiento es la de la web y casas reserva lo mismo que Casa.RESERVADOS', () => {
+  const t = sql['018_lectores.sql'];
+  assert.ok(t, 'falta 018_lectores.sql');
+  const vivo = sinComentarioSql(t);
+  assert.match(vivo, /create or replace trigger on_auth_user_created\s+after insert on auth\.users\s+for each row when \(new\.is_anonymous is not true\)/);
+  assert.match(vivo, /create or replace trigger ums_profile_on_guest_conversion\s+after update of is_anonymous on auth\.users\s+for each row when \(old\.is_anonymous is true and new\.is_anonymous is false\)/);
+  assert.match(vivo, /as restrictive for all to authenticated\s+using \(\(select auth\.jwt\(\)->>'is_anonymous'\) is distinct from 'true'\)/);
+  assert.match(vivo, /alter column estado set default 'lector'/);
+  assert.ok(vivo.includes(`p_version not in ('${E.CONSENTIMIENTO}')`), 'la version de estado.js esta en la lista de la base');
+  assert.ok(!/\bto anon\b/i.test(vivo) && !/drop table|truncate/i.test(vivo));
+  assert.equal((vivo.match(/security definer/g) || []).length, (vivo.match(/set search_path = ''/g) || []).length);
+  const reservados = (leer('src/scripts/contenido/Casa.js').match(/static RESERVADOS = \[([^\]]+)\]/) || [])[1].match(/'([a-z]+)'/g).map((x) => x.slice(1, -1));
+  const enSql = (vivo.match(/id not in \(([^)]+)\)/) || [])[1].match(/'([a-z]+)'/g).map((x) => x.slice(1, -1));
+  assert.deepEqual(enSql, reservados);
+  const deshacer = sinComentarioSql(sql['918_deshacer_lectores.sql'] || '');
+  assert.match(deshacer, /confirmo constant text := 'NO';/, 'el 918 viene apagado');
+  assert.ok(deshacer.search(/raise exception/) < deshacer.search(/drop function/), 'el 918 se para antes de tocar nada');
+  for (const n of ['36.', '37.', '38.', '39.', '40.', '41.']) assert.ok(sql['990_comprobar_rls.sql'].includes('-- ' + n), '990 ' + n);
+  assert.match(sql['001_perfiles_y_acceso.sql'], /NO lo vuelvas a pegar/);
+});
+ok('limpiar quita LAS MISMAS marcas que la base (018 → pedir_ser_miembro), corta por letras de verdad y no parte un emoji', () => {
+  const CP = (...c) => String.fromCodePoint(...c);
+  for (const [a, b] of E.INVISIBLES) for (const n of new Set([a, b, Math.floor((a + b) / 2)])) assert.equal(E.limpiar('a' + CP(n) + 'b', 9), 'ab', n.toString(16));
+  assert.equal(E.limpiar('a\tb\nc\rd', 20), 'a\tb\nc\rd', 'tabulador y saltos se quedan');
+  assert.equal(E.limpiar('ok' + CP(0x1F600).repeat(5), 4), 'ok' + CP(0x1F600).repeat(2));
+  assert.ok(!/[\uD800-\uDBFF]$/.test(E.limpiar('a' + CP(0x1F600), 2)));
+  /* las mismas que el SQL: la lista de chr() de 018 (sin «<», «>» ni el 0, que en la base no existe) */
+  const t = sql['018_lectores.sql'];
+  const clase = t.slice(t.indexOf("v_raros   constant text := '[<>'"), t.indexOf("|| ']';"));
+  const nums = [...clase.matchAll(/chr\((\d+)\)( \|\| '-' \|\| chr\((\d+)\))?/g)].map((m) => [Number(m[1]), Number(m[3] || m[1])]);
+  const enSql = new Set(nums.flatMap(([a, b]) => (b - a > 200 ? [a, b] : Array.from({ length: b - a + 1 }, (x, i) => a + i))));
+  const enJs = new Set(E.INVISIBLES.flatMap(([a, b]) => (b - a > 200 ? [a, b] : Array.from({ length: b - a + 1 }, (x, i) => a + i))).filter((n) => n !== 0));
+  assert.deepEqual([...enSql].sort((x, y) => x - y), [...enJs].sort((x, y) => x - y));
+  const sinEscapes = leer('src/scripts/portal/estado.js');
+  assert.ok(!/\\u[0-9a-fA-F]{4}/.test(sinEscapes), 'estado.js sin escapes \\u de cuatro cifras');
+});
+ok('busquedaCorreo: solo letras de correo, sin comodines ni comas, 60 como mucho', () => {
+  assert.equal(E.busquedaCorreo('  Ana.Perez+x@Gmail.com '), 'ana.perez+x@gmail.com');
+  assert.equal(E.busquedaCorreo('a%b_c*d,e(f)'), 'abcdef');
+  assert.equal(E.busquedaCorreo('x'.repeat(99)).length, 60);
+  for (const raro of [null, undefined, 3, {}]) assert.equal(E.busquedaCorreo(raro), '');
+  const real = leer('src/scripts/portal/real.js');
+  assert.match(real, /const b = busquedaCorreo\(busqueda\);/);
+  assert.match(real, /if \(b\) q = q\.ilike\('correo', `%\$\{b\}%`\);/);
+  assert.match(leer('src/components/portal/Panel.astro'), /data-form="buscar-lectores" role="search" novalidate hidden>/);
+});
+ok('guardar el nombre pide la fila de vuelta (si no cambio ninguna, no dice «Guardado»); «ahora no» da los dias que faltan', () => {
+  const real = leer('src/scripts/portal/real.js');
+  assert.match(real, /\.update\(\{ nombre: n \}\)\.eq\('id', id\)\.select\('nombre'\);\s*if \(error \|\| !Array\.isArray\(data\) \|\| data\.length !== 1\) return \{ error: 'generico' \};/);
+  assert.match(real, /\/\^espera:\(\[1-7\]\)\$\/\.exec\(data\)/);
+  assert.match(real, /return \{ error: 'esperaMiembro', dias: Number\(espera\[1\]\) \};/);
+  assert.ok(es.panel.perfil.esperaDias.includes('{n}') && es.panel.perfil.esperaUnDia);
+  assert.match(leer('src/scripts/portal/panel/Perfil.js'), /if \(r\.error === 'esperaMiembro'\) \{ this\.avisar\(this\.esperaTexto\(r\.dias\)\); return; \}/);
+  assert.match(sql['018_lectores.sql'], /return 'espera:' \|\| v_faltan;/);
+});
+await ok('la demo (?demo=ahorano): tras «ahora no», «Quiero ser miembro» dice cuantos dias faltan y no cambia nada', async () => {
+  const antes = globalThis.window;
+  globalThis.window = { location: { search: '?demo=ahorano' } };
+  try {
+    const { abrirDemo } = await cargar('src/scripts/portal/demo.js');
+    const be = abrirDemo('es');
+    const ses = await be.sesion();
+    const r = await be.cuenta.pedirSerMiembro('x');
+    assert.deepEqual(r, { error: 'esperaMiembro', dias: 5 });
+    assert.equal((await be.perfil(ses.id)).estado, 'lector');
+    assert.deepEqual((await be.accesos.listarLectores('ELENA@')).filas.map((f) => f.correo), ['elena@ejemplo.com']);
+  } finally { globalThis.window = antes; }
+});
+ok('la tarjeta (palabras del fundador, 2026-11-29): «Entra con Google» y para que sirve; sin «Pedir acceso» ni revisar solicitudes; la linea legal sigue', () => {
+  assert.equal(es.entrar.titulo, 'Entra con Google');
+  assert.equal(es.entrar.linea, 'Para guardar tus libros, tus marcadores y tus compras.');
+  const tarjeta = leer('src/components/portal/Tarjeta.astro');
+  assert.match(tarjeta, /const SOLO_GOOGLE = true;/);
+  assert.match(tarjeta, /\{!SOLO_GOOGLE && \(\s*<p class="portal__enlaces">\s*<button class="portal__enlace" type="button" data-ir="recuperar">[\s\S]*?data-ir="pedir"/, '«Pedir acceso» solo vuelve con el correo');
+  const entrar = tarjeta.slice(tarjeta.indexOf('data-pantalla="entrar"'), tarjeta.indexOf('<!-- PEDIR ACCESO -->'));
+  assert.match(entrar, /<p class="portal__legal" data-legal>/);
+  assert.ok(!/reviso/i.test(es.entrar.titulo + es.entrar.linea));
+});
+ok('Compartir: «Quitar acceso» devuelve a lector; «Bloquear» (rojo) se confirma en la fila; los bloqueados tienen «Desbloquear»', () => {
+  const panel = leer('src/components/portal/Panel.astro');
+  assert.match(panel, /data-accion="lector" data-en="aprobado">\{p\.accesos\.quitar\}/);
+  assert.match(panel, /data-accion="lector" data-en="rechazado">\{p\.accesos\.desbloquear\}/);
+  assert.match(panel, /class="panel__boton panel__boton--peligro" data-accion="rechazado" data-en="pendiente aprobado lector" data-confirmar>\{p\.accesos\.bloquear\}/);
+  assert.ok(!/data-accion="rechazado" data-en="aprobado">/.test(panel), 'quitar acceso ya no bloquea');
+  assert.match(panel, /<div class="panel__confirmar" data-confirmacion hidden>\s*<p class="panel__confirmar-texto" tabindex="-1" data-confirmacion-texto>\{p\.accesos\.bloquearAviso\}<\/p>/);
+  assert.equal(es.panel.accesos.bloquearAviso, 'No podrá entrar a nada, ni a sus libros.');
+  assert.equal(es.panel.accesos.rechazados, 'Bloqueados');
+  const js = leer('src/scripts/portal/panel/Accesos.js');
+  assert.match(js, /if \(b\.hasAttribute\('data-confirmar'\)\) b\.addEventListener\('click', \(\) => this\.pedirConfirmacion\(li, b\)\);/, 'el primer toque no bloquea');
+  assert.match(js, /si\.addEventListener\('click', \(\) => this\.decidir\(f, 'rechazado', si\)\)/);
+  assert.match(js, /if \(texto\) texto\.focus\(\);/, 'el foco va a la frase, no al «Sí»');
+  for (const k of ['quitar', 'bloquear', 'bloquearSi', 'cancelar', 'desbloquear', 'listoBloqueado', 'listoDesbloqueado']) assert.ok(es.panel.accesos[k], k);
+});
+await ok('Compartir (paso a paso, con una fila de mentira): Bloquear pide confirmar, Cancelar vuelve, «Sí, bloquear» decide «rechazado»', async () => {
+  const { Accesos } = await cargar('src/scripts/portal/panel/Accesos.js');
+  const el = (attrs = {}) => {
+    const oyentes = {};
+    const e = { hidden: false, textContent: attrs.texto || '', dataset: { ...(attrs.dataset || {}) }, atributos: { ...(attrs.atributos || {}) }, hijos: attrs.hijos || [], enfocado: false,
+      addEventListener: (t, f) => { oyentes[t] = f; }, click: () => oyentes.click && oyentes.click(), focus() { foco = e; }, remove() { e.quitado = true; },
+      setAttribute(k, v) { e.atributos[k] = v; }, hasAttribute: (k) => k in e.atributos };
+    return e;
+  };
+  let foco = null;
+  const bloquear = el({ texto: 'Bloquear', dataset: { accion: 'rechazado', en: 'pendiente aprobado lector' }, atributos: { 'data-confirmar': '' } });
+  const quitar = el({ texto: 'Quitar acceso', dataset: { accion: 'lector', en: 'aprobado' } });
+  const si = el({ texto: 'Sí, bloquear' }), no = el({ texto: 'Cancelar' }), frase = el({ texto: 'No podrá entrar a nada, ni a sus libros.' });
+  const caja = el(); caja.hidden = true;
+  caja.querySelector = (s) => ({ '[data-confirmar-si]': si, '[data-confirmar-no]': no, '[data-confirmacion-texto]': frase })[s] || null;
+  const acciones = el();
+  const li = { dataset: {}, querySelectorAll: (s) => (s === '[data-accion]' ? [quitar, bloquear] : []),
+    querySelector: (s) => ({ '[data-confirmacion]': caja, ':scope > .panel__acciones': acciones, '[data-confirmar]': bloquear })[s] || null };
+  const decisiones = [];
+  const ctx = { p: es.panel, esAdmin: true, yo: 'admin', textoDe: () => '', poner() {}, fecha: () => '', plantilla: () => ({ cloneNode: () => ({ firstElementChild: li }) }), conOcupado: async (b, t) => t() };
+  const acc = new Accesos({ querySelector: () => null }, ctx);
+  acc.caja = { querySelectorAll: () => [], querySelector: () => null };
+  acc.decidir = (f, estado) => { decisiones.push(estado); };
+  acc.fila({ id: 'u1', nombre: 'Marta', correo: 'marta@ejemplo.com', estado: 'aprobado', creado: '' });
+  bloquear.click();
+  assert.deepEqual(decisiones, [], 'el primer toque no bloquea');
+  assert.equal(caja.hidden, false); assert.equal(acciones.hidden, true); assert.equal(foco, frase);
+  no.click();
+  assert.equal(caja.hidden, true); assert.equal(acciones.hidden, false); assert.equal(foco, bloquear);
+  bloquear.click(); si.click();
+  assert.deepEqual(decisiones, ['rechazado']);
+  quitar.click();
+  assert.deepEqual(decisiones, ['rechazado', 'lector'], '«Quitar acceso» devuelve a lector');
+});
+await ok('la demo: desbloquear devuelve a lector y quitar acceso a un miembro tambien', async () => {
+  const antes = globalThis.window;
+  globalThis.window = { location: { search: '?demo=admin' } };
+  try {
+    const { abrirDemo } = await cargar('src/scripts/portal/demo.js');
+    const be = abrirDemo('es');
+    const lista = await be.accesos.listarPerfiles();
+    assert.ok(lista.filas.some((f) => f.estado === 'rechazado'), 'hay alguien bloqueado para ver «Desbloquear»');
+    await be.accesos.decidir('g6', 'lector');
+    await be.accesos.decidir('g3', 'lector');
+    const lectores = (await be.accesos.listarLectores()).filas.map((f) => f.id);
+    assert.ok(lectores.includes('g6') && lectores.includes('g3'));
+  } finally { globalThis.window = antes; }
+});
 console.log(`\n${n} bien, ${mal} mal`);
 process.exit(mal ? 1 : 0);

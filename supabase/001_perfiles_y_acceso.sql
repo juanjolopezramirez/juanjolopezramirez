@@ -10,6 +10,11 @@
 -- Cómo se usa: pégalo ENTERO en Supabase → SQL Editor → Run. Se puede volver
 -- a pegar sin romper nada (usa «if not exists» y «create or replace»).
 --
+-- OJO, DESDE 018 (lectores): NO lo vuelvas a pegar. A los invitados anonimos del juego ya no les da
+-- perfil (el disparador y la carga de abajo se los saltan), pero si devolveria decidir_acceso y
+-- reclamar_invitacion a como eran, sin lectores. En un proyecto NUEVO se pega 001 y luego 018.
+-- 990 (consulta 36) avisa si pasa; entonces se pega 018 otra vez.
+--
 -- REGLAS QUE NO SE ROMPEN:
 --   · Toda tabla lleva «enable row level security» (RLS). Con RLS puesto y sin
 --     ninguna regla que lo permita, la API devuelve CERO filas, aunque alguien
@@ -21,7 +26,9 @@
 --     les quita el permiso de ejecutar a «public»/«anon».
 --   · La clave «service_role» (o «secret») NO se usa en ningún sitio de la web.
 --   · En Supabase → Authentication, deja «Confirm email» ENCENDIDO si usas
---     correo y contraseña, y los registros anónimos APAGADOS. Una invitación
+--     correo y contraseña (desde 018 el proveedor Email va APAGADO: solo Google). Los
+--     registros anónimos quedan ENCENDIDOS porque el juego «Un mismo sentir» los usa;
+--     sus invitados no tienen perfil ni ven nada del portal. Una invitación
 --     solo aprueba sola a quien entra con GOOGLE (que ya verificó su correo): a
 --     quien entra con correo y contraseña lo apruebas tú, con un clic.
 
@@ -187,9 +194,12 @@ $$;
 
 -- «create or replace» (y no «drop» + «create»): borrar un disparador de auth.users
 -- pide ser su dueño; crearlo o reemplazarlo solo pide el permiso TRIGGER.
+-- Los invitados anonimos (el juego «Un mismo sentir» usa este mismo proyecto) NO tienen perfil: el
+-- disparador se los salta. Es el mismo que ponen el juego y 018, asi que volver a pegar esto no cambia nada.
 create or replace trigger on_auth_user_created
   after insert on auth.users
-  for each row execute function public.crear_perfil();
+  for each row when (new.is_anonymous is not true)
+  execute function public.crear_perfil();
 
 -- ------------------------------------------------ decidir quién entra (admin)
 -- Es la ÚNICA manera de cambiar un estado. Comprueba que quien llama es admin,
@@ -303,10 +313,12 @@ revoke all on function public.reclamar_invitacion() from public, anon;
 grant execute on function public.reclamar_invitacion() to authenticated;
 
 -- Las cuentas que ya existieran ANTES de este archivo no tienen perfil (el
--- disparador solo trabaja con las nuevas): se les crea, pendientes.
+-- disparador solo trabaja con las nuevas): se les crea (pendientes; tras 018, lectores). A los invitados
+-- anonimos, no.
 insert into public.perfiles (id, correo)
 select u.id, lower(coalesce(u.email, ''))
   from auth.users u
+ where u.is_anonymous is not true
 on conflict (id) do nothing;
 
 -- El disparador no se llama a mano: nadie necesita permiso de ejecutarlo (el

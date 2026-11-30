@@ -5,7 +5,9 @@
    Sirve para ver y probar TODAS las pantallas sin tener Supabase:
 
      ?demo=entrar      (por defecto) sin sesion
-     ?demo=pendiente   ya entraste, falta mi aprobacion
+     ?demo=lector      entraste con Google (cuenta nueva, supabase/018): Mis libros, Perfil, Mis compras
+     ?demo=ahorano     lector a quien dije «ahora no» hace 2 dias: «Quiero ser miembro» dice cuanto falta
+     ?demo=pendiente   lector que pidio ser miembro: entra como lector y espera mi aprobacion
      ?demo=rechazado   ya entraste y te dije que no
      ?demo=miembro     aprobado, sin ser admin
      ?demo=admin       aprobado y admin (ve la seccion «Accesos»), aun sin codigo de app
@@ -14,11 +16,12 @@
    Y al escribir en el formulario de entrar, el correo decide quien eres:
      admin@…      entras como admin          miembro@…     como miembro
      rechazado@…  como rechazado             error@…       «correo o contraseña no coinciden»
-     lento@…      tarda 3 segundos           cualquier otro: pendiente
-   «Continuar con Google» entra como pendiente.
+     pendiente@…  como pendiente             lento@…       tarda 3 segundos
+     cualquier otro: lector (como una cuenta nueva)
+   «Continuar con Google» entra como lector (una cuenta nueva).
 
    El formulario de «Pedir acceso» siempre contesta «revisa tu correo». */
-import { codigoValido, correoValido, errorDeClave, limpiar, soloNumeros } from './estado.js';
+import { CONSENTIMIENTO, MOTIVO_MAX, NOMBRE_MAX, busquedaCorreo, codigoValido, correoValido, errorDeClave, limpiar, soloNumeros } from './estado.js';
 import { RepositorioMemoria } from '../contenido/Repositorio.js';
 import { SEMANAS_HISTORIA, semanaDe, sumarSemanas, validarLectura, validarPiedra } from './tablero.js';
 import { IDS_DOMINIOS } from '../../data/portal/tablero.js';
@@ -26,7 +29,7 @@ import { revisarArchivo } from './archivos.js';
 import { RepositorioTallerMemoria } from '../contenido/taller/Repositorio.js';
 import { ES_ID_OBRA, nombresDeObra } from '../contenido/taller/ArchivosObra.js';
 
-const PRESETS = ['entrar', 'pendiente', 'rechazado', 'miembro', 'admin', 'admin2fa'];
+const PRESETS = ['entrar', 'lector', 'ahorano', 'pendiente', 'rechazado', 'miembro', 'admin', 'admin2fa'];
 const CODIGO_DEMO = '123456';
 /* Un QR de mentira (un cuadro con una א): en la demo no hay app que lo lea. */
 const QR_DEMO = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/><path d="M1 1h7v7H1zM13 1h7v7h-7zM1 13h7v7H1z" fill="none" stroke="#000" stroke-width="1.2"/><text x="14" y="18" font-size="7">א</text></svg>');
@@ -38,10 +41,13 @@ export function abrirDemo() {
   const preset = PRESETS.includes(q) ? q : 'entrar';
 
   const perfiles = new Map();             // id → perfil
+  const consentimientos = new Map();      // id → { version, en } (el lector de la demo aun no acepto)
   const oyentes = new Set();
   let sesion = null;
 
   const personas = {
+    lector: { id: 'u-lector', correo: 'sofia@ejemplo.com', nombre: 'Sofía', estado: 'lector', esAdmin: false },
+    ahorano: { id: 'u-ahorano', correo: 'sofia@ejemplo.com', nombre: 'Sofía', estado: 'lector', esAdmin: false, decidido_en: new Date(Date.now() - 2 * 864e5).toISOString() },
     pendiente: { id: 'u-pendiente', correo: 'ana@ejemplo.com', nombre: 'Ana', estado: 'pendiente', esAdmin: false },
     rechazado: { id: 'u-rechazado', correo: 'rosa@ejemplo.com', nombre: 'Rosa', estado: 'rechazado', esAdmin: false },
     miembro: { id: 'u-miembro', correo: 'mario@ejemplo.com', nombre: 'Mario', estado: 'aprobado', esAdmin: false },
@@ -65,7 +71,11 @@ export function abrirDemo() {
   const gente = [
     { id: 'g1', correo: 'lucia@ejemplo.com', nombre: 'Lucía', motivo: 'Vi tu video y quiero seguir leyéndote.', estado: 'pendiente', creado: '2026-10-22T15:00:00Z', decidido_en: null },
     { id: 'g2', correo: 'pedro@ejemplo.com', nombre: 'Pedro', motivo: '', estado: 'pendiente', creado: '2026-10-20T09:30:00Z', decidido_en: null },
-    { id: 'g3', correo: 'marta@ejemplo.com', nombre: 'Marta', motivo: 'Me recomendó un amigo.', estado: 'aprobado', creado: '2026-10-10T18:10:00Z', decidido_en: '2026-10-11T08:00:00Z' }
+    { id: 'g3', correo: 'marta@ejemplo.com', nombre: 'Marta', motivo: 'Me recomendó un amigo.', estado: 'aprobado', creado: '2026-10-10T18:10:00Z', decidido_en: '2026-10-11T08:00:00Z' },
+    { id: 'g6', correo: 'bruno@ejemplo.com', nombre: 'Bruno', motivo: '', estado: 'rechazado', creado: '2026-11-02T12:00:00Z', decidido_en: '2026-11-03T08:00:00Z' },
+    /* Lectores (018): entraron con Google y no piden nada; solo se cuentan */
+    { id: 'g4', correo: 'tomas@ejemplo.com', nombre: 'Tomás', motivo: '', estado: 'lector', creado: '2026-11-28T09:00:00Z', decidido_en: null },
+    { id: 'g5', correo: 'elena@ejemplo.com', nombre: 'Elena', motivo: '', estado: 'lector', creado: '2026-11-27T19:40:00Z', decidido_en: null }
   ];
   const invitaciones = [
     { correo: 'camila@ejemplo.com', creada: '2026-10-18T10:00:00Z', caduca: '2026-12-17T10:00:00Z', usada_en: null }
@@ -128,7 +138,7 @@ export function abrirDemo() {
     },
     async reclamarInvitacion() {
       const p = sesion && perfiles.get(sesion.id);
-      return p ? p.estado : 'pendiente';
+      return p ? p.estado : null;
     },
 
     async entrar(correo, clave) {
@@ -139,7 +149,7 @@ export function abrirDemo() {
       if (c.startsWith('error@')) return { error: 'credenciales' };
       if (c.startsWith('lento@')) await espera(3000);
       const cual = c.startsWith('admin@') ? 'admin' : c.startsWith('miembro@') ? 'miembro'
-        : c.startsWith('rechazado@') ? 'rechazado' : 'pendiente';
+        : c.startsWith('rechazado@') ? 'rechazado' : c.startsWith('pendiente@') ? 'pendiente' : 'lector';
       poner({ ...personas[cual], correo: c });
       avisar('SIGNED_IN');
       return { ok: true };
@@ -156,7 +166,7 @@ export function abrirDemo() {
 
     async google() {
       await espera();
-      poner(personas.pendiente);
+      poner(personas.lector);
       avisar('SIGNED_IN');
       return { ok: true };
     },
@@ -226,11 +236,17 @@ export function abrirDemo() {
       async listarPerfiles() {
         await espera(200);
         const cuenta = (e) => gente.filter((g) => g.estado === e).length;
+        /* Como el de verdad: los lectores no vienen en la lista, solo en la cuenta */
         return {
           ok: true,
-          filas: gente.map((g) => ({ ...g })),
-          totales: { pendiente: cuenta('pendiente'), aprobado: cuenta('aprobado'), rechazado: cuenta('rechazado') }
+          filas: gente.filter((g) => g.estado !== 'lector').map((g) => ({ ...g })),
+          totales: { pendiente: cuenta('pendiente'), aprobado: cuenta('aprobado'), rechazado: cuenta('rechazado'), lector: cuenta('lector') }
         };
+      },
+      async listarLectores(busqueda = '') {
+        await espera(200);
+        const b = busquedaCorreo(busqueda);
+        return { ok: true, filas: gente.filter((g) => g.estado === 'lector' && (!b || g.correo.includes(b))).map((g) => ({ ...g })) };
       },
       async decidir(id, estado) {
         await espera(200);
@@ -256,6 +272,42 @@ export function abrirDemo() {
         const i = invitaciones.findIndex((x) => x.correo === correo);
         if (i >= 0) invitaciones.splice(i, 1);
         return { ok: true };
+      }
+    },
+
+    /* La cuenta (Perfil), como la de verdad (real.js → cuenta): solo la persona de la sesion */
+    cuenta: {
+      async consentimiento(id) {
+        await espera(200);
+        if (!sesion || id !== sesion.id) return undefined;
+        return consentimientos.get(id) || { version: null, en: null };
+      },
+      async aceptar() {
+        await espera();
+        if (!sesion) return { error: 'generico' };
+        const previo = consentimientos.get(sesion.id);
+        const c = previo && previo.version === CONSENTIMIENTO ? previo : { version: CONSENTIMIENTO, en: new Date().toISOString() };
+        consentimientos.set(sesion.id, c);
+        return { ok: true, ...c };
+      },
+      async guardarNombre(id, nombre) {
+        await espera();
+        const n = limpiar(nombre, NOMBRE_MAX).replace(/[<>]/g, '');
+        if (!n) return { error: 'nombreVacio' };
+        const p = sesion && id === sesion.id && perfiles.get(id);
+        if (!p) return { error: 'generico' };
+        p.nombre = n;
+        return { ok: true, nombre: n };
+      },
+      async pedirSerMiembro(motivo) {
+        await espera();
+        const p = sesion && perfiles.get(sesion.id);
+        if (!p) return { error: 'generico' };
+        /* Como la base: tras un «ahora no» (lector con decision), 7 dias de espera */
+        const desde = p.estado === 'lector' && p.decidido_en ? Date.now() - new Date(p.decidido_en).getTime() : Infinity;
+        if (desde < 7 * 864e5) return { error: 'esperaMiembro', dias: Math.max(1, Math.ceil((7 * 864e5 - desde) / 864e5)) };
+        if (p.estado === 'lector') { p.estado = 'pendiente'; p.motivo = limpiar(motivo, MOTIVO_MAX).replace(/[<>]/g, ''); }
+        return { ok: true, estado: p.estado };
       }
     },
 

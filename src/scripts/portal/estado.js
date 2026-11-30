@@ -27,7 +27,16 @@ const tiene = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
    Quien no ha entrado ve «entrar» (o la que haya elegido: pedir, recuperar…;
    eso lo lleva entrar.js). Quien ha entrado y aun no sabe en que estado esta,
-   «cargando». Un perfil que no es uno de los tres estados no abre nada. */
+   «cargando». Un perfil que no es uno de los cuatro estados no abre nada.
+
+   LOS CUATRO ESTADOS (supabase/018_lectores.sql): una cuenta nueva nace «lector»
+   (entra a su panel: Mis libros, Perfil, Mis compras); si pide ser miembro queda
+   «pendiente» (sigue entrando como lector) hasta que el fundador la apruebe
+   («aprobado», miembro) o la rechace («rechazado», no entra). «lector» y
+   «pendiente» dan la pantalla «lector»: de camino al panel. */
+export const ESTADOS = ['lector', 'pendiente', 'aprobado', 'rechazado'];
+export const esEstado = (e) => typeof e === 'string' && ESTADOS.includes(e);
+
 export function pantallaPara({ modo, sesion, perfil, conexion = true }) {
   if (modo !== 'real' && modo !== 'demo') return 'apagado';
   if (!conexion) return 'problema';
@@ -35,19 +44,51 @@ export function pantallaPara({ modo, sesion, perfil, conexion = true }) {
   if (perfil === undefined) return 'cargando';
   const estado = perfil && perfil.estado;
   if (estado === 'aprobado') return 'aprobado';
-  if (estado === 'pendiente') return 'pendiente';
+  if (estado === 'lector' || estado === 'pendiente') return 'lector';
   if (estado === 'rechazado') return 'rechazado';
-  return 'pendiente';              // sin perfil o con un estado raro: no se abre nada
+  return 'pendiente';              // sin perfil o con un estado raro: no se abre nada (la pantalla de espera, con «Salir»)
 }
 
+/* EL PAPEL en el panel (data/portal/secciones.js → idsPara): 'admin' (aprobado y en la tabla de admins),
+   'miembro' (aprobado), 'lector' (lector o pendiente) o null (no entra: rechazado, sin perfil o un estado raro).
+   Es comodidad: lo que protege los datos son las reglas de la base. */
+export function rolDe(perfil) {
+  const estado = perfil && perfil.estado;
+  if (estado === 'aprobado') return perfil.esAdmin === true ? 'admin' : 'miembro';
+  if (estado === 'lector' || estado === 'pendiente') return 'lector';
+  return null;
+}
+
+/* La version de la Politica de privacidad y los Terminos que se acepta hoy (la fecha de las paginas
+   legales, data/legal.js). La base solo acepta las de su lista (018 → guardar_consentimiento): si
+   cambia aqui, cambia alli en un archivo nuevo. */
+export const CONSENTIMIENTO = '2026-11-28';
+export const NOMBRE_MAX = 80;
+export const MOTIVO_MAX = 300;
+
+/* Un trozo de correo para buscar lectores (Compartir → «Ver lectores»): minusculas y solo letras de correo
+   (a-z, 0-9, @ . + -), 60 como mucho. Lo demas se quita: asi no entran comodines (% _ *) ni comas que cambien la consulta. */
+export const busquedaCorreo = (t) => (typeof t === 'string' ? t.trim().toLowerCase().replace(/[^a-z0-9@.+-]/g, '').slice(0, 60) : '');
+
 /* ---- Validar lo que se escribe (el servidor vuelve a comprobarlo todo) ------ */
+/* Lo que limpiar() quita: los controles (menos el tabulador, el salto de linea y el retorno) y lo que no se ve o da la
+   vuelta al texto, que sirve para que un nombre parezca otro cuando lo lee el admin. Son LAS MISMAS que quita la base
+   (018 → pedir_ser_miembro). Van como numeros, no como caracteres: asi este archivo no lleva ninguno invisible.
+     00AD guion suave · 061C marca arabe · 115F y 3164 rellenos de Hangul · 180E separador mongol
+     200B–200F espacios de ancho cero y marcas de direccion · 2028–202E separadores de linea y parrafo, incrustaciones
+     2060–2064 y 2066–2069 unidores y aislamientos · FEFF · FFF9–FFFB anotaciones · E0000–E007F etiquetas */
+export const INVISIBLES = [
+  [0x0, 0x8], [0xB, 0xC], [0xE, 0x1F], [0x7F, 0x7F], [0xAD, 0xAD], [0x61C, 0x61C], [0x115F, 0x115F], [0x180E, 0x180E],
+  [0x200B, 0x200F], [0x2028, 0x202E], [0x2060, 0x2064], [0x2066, 0x2069], [0x3164, 0x3164], [0xFEFF, 0xFEFF],
+  [0xFFF9, 0xFFFB], [0xE0000, 0xE007F]
+];
+const hex = (n) => '\\u{' + n.toString(16) + '}';
+const RE_INVISIBLES = new RegExp('[' + INVISIBLES.map(([a, b]) => (a === b ? hex(a) : hex(a) + '-' + hex(b))).join('') + ']', 'gu');
+
+/* Corta por letras de verdad (puntos de codigo), no por mitades de un emoji. */
 export function limpiar(texto, max) {
   if (typeof texto !== 'string') return '';
-  /* Fuera los controles y tambien lo que no se ve o da la vuelta al texto (U+200B–200F,
-     202A–202E, 2066–2069, FEFF): sirve para que un nombre parezca otro cuando lo lee el admin. */
-  return texto
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '')
-    .trim().slice(0, max);
+  return Array.from(texto.replace(RE_INVISIBLES, '').trim()).slice(0, max).join('');
 }
 
 export function correoValido(texto) {

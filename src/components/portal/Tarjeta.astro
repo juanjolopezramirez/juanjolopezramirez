@@ -111,10 +111,14 @@ const aTerminos = `/${lang}/terminos/`;
             <button class="portal__boton" type="submit">{x.entrar.boton}</button>
           </form>
         </>)}
-        <p class="portal__enlaces">
-          {!SOLO_GOOGLE && <button class="portal__enlace" type="button" data-ir="recuperar">{x.entrar.olvide}</button>}
-          <button class="portal__enlace" type="button" data-ir="pedir">{x.entrar.pedir}</button>
-        </p>
+        {/* Con SOLO_GOOGLE no hay «Pedir acceso»: entrar con Google ya da la cuenta (lector, supabase/018). La pantalla
+            «pedir» sigue en el codigo para cuando vuelva el correo. */}
+        {!SOLO_GOOGLE && (
+          <p class="portal__enlaces">
+            <button class="portal__enlace" type="button" data-ir="recuperar">{x.entrar.olvide}</button>
+            <button class="portal__enlace" type="button" data-ir="pedir">{x.entrar.pedir}</button>
+          </p>
+        )}
       </section>
 
       <!-- PEDIR ACCESO -->

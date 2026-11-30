@@ -9,7 +9,9 @@
      modo                        'real' | 'demo'
      sesion()                    null | { id, correo } | undefined (no se pudo saber: red)
      perfil(id)                  undefined (error de red) | null | { estado, nombre, motivo, correo, esAdmin }
-     reclamarInvitacion()        'pendiente' | 'aprobado' | …  (la funcion SQL del mismo nombre)
+                                 (estado: 'lector' | 'pendiente' | 'aprobado' | 'rechazado', o 'desconocido' si la
+                                 base trae uno que esta pagina no conoce: no abre nada)
+     reclamarInvitacion()        'lector' | 'pendiente' | 'aprobado' | … | null  (la funcion SQL del mismo nombre)
      entrar(correo, clave)       { ok } | { error }
      registrar({ nombre, correo, clave, motivo })   { ok, necesitaCorreo } | { error }
      google()                    { ok } | { error }   (el navegador se va a Google)
@@ -29,8 +31,14 @@
      cerrarOtras()               { ok } | { error }   (cierra la cuenta en los demas navegadores)
 
    y, para el panel (components/portal/Panel.astro), `accesos`:
-     listarPerfiles() · decidir(id, estado) · listarInvitaciones() · invitar(correo)
-     · borrarInvitacion(correo) · leer(tabla)
+     listarPerfiles() (sin los lectores: esos solo en `totales.lector`) · listarLectores() · decidir(id, estado)
+     · listarInvitaciones() · invitar(correo) · borrarInvitacion(correo) · leer(tabla)
+
+   y `cuenta`, el «Perfil» del lector (panel/Perfil.js; supabase/018_lectores.sql; solo la fila propia):
+     consentimiento(id)          undefined (no se pudo saber) | { version, en }  (los dos null: aun no acepto)
+     aceptar()                   { ok, version, en } | { error }   (la version de hoy: estado.js → CONSENTIMIENTO)
+     guardarNombre(id, nombre)   { ok, nombre } | { error }
+     pedirSerMiembro(motivo)     { ok, estado } | { error }   (de lector a pendiente; si no era lector, no cambia)
 
    y `taller`, Developer-Mode → Taller (panel/dev/Taller.js; la forma esta en contenido/taller/Repositorio.js,
    mas subir(ruta, archivo) y bajar(ruta) del cajon privado, y archivos(obraId) → { archivos: [{ ruta, peso }] }

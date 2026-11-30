@@ -11,7 +11,7 @@
    LO QUE ENTRA Y LO QUE SALE: al pegar, solo texto (nunca el HTML del portapapeles). Al
    leer, el DOM de lo escrito se convierte en TROZOS ({ t, b, i, href }) y nada mas: lo que
    no es texto, negrita, cursiva o un enlace seguro se pierde. Al pintar, los trozos se
-   vuelven nodos con createElement/textContent. Nunca innerHTML.
+   vuelven nodos con createElement/textContent. Nunca HTML escrito a mano.
 
    Las columnas llevan dentro otro EditorBloques (sin columnas: no caben unas en otras).
    Las imagenes elegidas no se suben aqui: se avisan (`alElegirImagen`) y las sube el

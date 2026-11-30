@@ -38,9 +38,11 @@ export const PORTAL_TEXTOS = {
        La frase entera a la vista (lo pidio el fundador: «Inicio» solo no se entendia). */
     inicio: { texto: 'Volver al inicio', nombre: 'Volver al inicio' },
 
+    /* La tarjeta de entrar (B1, 2026-11-29: palabras del fundador). Con SOLO_GOOGLE no se habla de revisar solicitudes:
+       entrar con Google ya da una cuenta (lector). */
     entrar: {
-      titulo: 'Entrar',
-      linea: 'Para seguir caminando.',
+      titulo: 'Entra con Google',
+      linea: 'Para guardar tus libros, tus marcadores y tus compras.',
       google: 'Continuar con Google',
       o: 'o con tu correo',
       correo: 'Correo',
@@ -141,12 +143,17 @@ export const PORTAL_TEXTOS = {
       /* Los nombres de las dos casas los puso el fundador, en ingles y asi se quedan */
       grupos: {
         miembros: 'Tú',
+        lector: 'Tu cuenta',
         self: 'Self-Mode',
         dev: 'Developer-Mode',
         acceso: 'Acceso'
       },
       secciones: {
         inicio: { titulo: 'Inicio', linea: 'Esto es lo que puedes hacer aquí.' },
+        /* Lo del lector (supabase/018): quien entra con Google */
+        mislibros: { titulo: 'Mis libros', linea: 'Los libros que tienes.' },
+        perfil: { titulo: 'Perfil', linea: 'Tus datos y tu cuenta.' },
+        compras: { titulo: 'Mis compras', linea: 'Lo que has comprado.' },
         hoy: { titulo: 'Álef', linea: 'Mi vida personal y profesional, en un solo lugar.' },
         diario: { titulo: 'Mi Día', linea: 'Lo que escribo para mí, cada día.' },
         tablero: { titulo: 'Tablero', linea: 'Cómo va cada parte de mi vida.' },
@@ -815,10 +822,44 @@ export const PORTAL_TEXTOS = {
         primerPaso: { titulo: 'Dar el primer paso', linea: 'Cuéntame dónde estás.' },
         cuadremos: { titulo: 'Cuadremos un rato', linea: 'Una conversación, sin afán.' }
       },
+      /* El panel del lector (panel/Perfil.js y Panel.astro). La tienda aun no existe: lo que habla de
+         comprar dice «pronto», nunca que ya se puede. */
+      lector: {
+        librosVacio: 'Aún no tienes libros.',
+        librosLinea: 'Pronto podrás desbloquearlos aquí. Mientras, lee los que están abiertos en Recursos.',
+        irRecursos: 'Ir a Recursos',
+        comprasVacio: 'Aún no has comprado nada.',
+        comprasLinea: 'La tienda abre pronto. Lo que compres saldrá aquí.'
+      },
+      perfil: {
+        nombre: 'Tu nombre',
+        nombreAyuda: 'Así te veo cuando entras. Máximo 80 letras.',
+        guardar: 'Guardar',
+        guardado: 'Guardado.',
+        correo: 'Tu correo',
+        correoLinea: 'Entras con Google. Este correo no se cambia aquí.',
+        privacidad: 'Privacidad',
+        aceptada: 'Aceptaste la Política de privacidad y los Términos el {fecha}.',
+        sinAceptar: 'Aún no has aceptado la Política de privacidad y los Términos.',
+        aceptar: 'Acepto',
+        aceptado: 'Listo. Quedó guardado.',
+        verPrivacidad: 'Ver Privacidad',
+        verTerminos: 'Ver Términos',
+        noCarga: 'No pude traer esto. Intenta otra vez.',
+        miembro: 'Ser miembro',
+        miembroLinea: 'Como miembro, das el primer paso conmigo y podemos cuadrar un rato.',
+        motivo: 'Cuéntame para qué (opcional)',
+        pedir: 'Quiero ser miembro',
+        pedido: 'Listo. Tu solicitud llegó.',
+        esperando: 'Tu solicitud llegó. Cuando la apruebe, aquí estará todo.',
+        yaMiembro: 'Ya eres miembro.',
+        esperaDias: 'Podrás volver a pedirlo en {n} días.',
+        esperaUnDia: 'Podrás volver a pedirlo en 1 día.'
+      },
       accesos: {
         pendientes: 'Esperando',
         aprobados: 'Con acceso',
-        rechazados: 'Sin acceso',
+        rechazados: 'Bloqueados',
         invitar: 'Invitar',
         invitarLinea: 'Escribe su correo. Cuando entre con Google con ese correo, queda aprobado solo.',
         invitarCorreo: 'Correo',
@@ -829,20 +870,37 @@ export const PORTAL_TEXTOS = {
         nadieAprobados: 'Nadie todavía.',
         nadieRechazados: 'Nadie.',
         nadieInvitaciones: 'Ninguna.',
+        /* Los lectores (018) solo se cuentan; la lista sale al pedirla */
+        lectores: 'Lectores',
+        lectoresLinea: 'Entraron con Google. Pueden leer y no piden nada.',
+        verLectores: 'Ver lectores',
+        nadieLectores: 'Nadie todavía.',
+        buscarCorreo: 'Buscar por correo',
+        buscar: 'Buscar',
+        ahoraNo: 'Ahora no',
+        listoLector: 'Listo. Sigue como lector.',
         aprobar: 'Aprobar',
-        rechazar: 'Rechazar',
+        /* «Quitar acceso» a un miembro lo devuelve a lector (conserva su cuenta, sus libros y sus compras).
+           «Bloquear» es otra cosa, y pide confirmarlo: no entra a nada (supabase/018 → decidir_acceso 'rechazado'). */
         quitar: 'Quitar acceso',
+        bloquear: 'Bloquear',
+        bloquearAviso: 'No podrá entrar a nada, ni a sus libros.',
+        bloquearSi: 'Sí, bloquear',
+        cancelar: 'Cancelar',
+        desbloquear: 'Desbloquear',
         quitarInvitacion: 'Quitar',
         sinMotivo: 'No dejó motivo.',
         sinNombre: 'Sin nombre',
         tu: 'Eres tú',
         pedido: 'Pidió',
+        entro: 'Entró',
         usada: 'Usada',
         caducada: 'Caducada',
         esperando: 'Esperando',
         hasta: 'hasta',
         listoAprobado: 'Aprobado.',
-        listoRechazado: 'Rechazado.',
+        listoBloqueado: 'Bloqueado. No puede entrar.',
+        listoDesbloqueado: 'Listo. Vuelve a ser lector.',
         listoInvitado: 'Invitación lista.',
         listoQuitado: 'Quitada.',
         cargando: 'Un momento…'

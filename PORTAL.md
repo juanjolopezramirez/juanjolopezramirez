@@ -11,7 +11,7 @@ Todo se hace en el **navegador** (Chrome, Edge…) salvo los pasos marcados con 
 | # | Dónde (aplicación o página) | Qué haces | Cómo sabes que quedó bien |
 |---|---|---|---|
 | 1 | **Supabase** — supabase.com → proyecto **alef-code** → menú izquierdo **Authentication** → **URL Configuration** | En **Site URL** pones `https://juanjolopezramirez.com`. En **Redirect URLs** añades, una por una: `https://juanjolopezramirez.com/es/portal/`, `/en/portal/`, `/pt/portal/`, `/fr/portal/` y `/it/portal/` (cada una con el `https://juanjolopezramirez.com` delante). **Save**. | En tu web, «Continuar con Google» te devuelve al portal y no a `localhost:3000`. |
-| 2 | **Supabase** — mismo proyecto → **Authentication** → **Sign In / Providers** (o **Settings**, según la versión) | Encendido: **Confirm email**, **Secure email change** y **Secure password change**. Apagado: **Allow anonymous sign-ins**. | Los interruptores quedan como dice aquí. |
+| 2 | **Supabase** — mismo proyecto → **Authentication** → **Sign In / Providers** (o **Settings**, según la versión) | Encendido: **Confirm email**, **Secure email change** y **Secure password change**. **Allow anonymous sign-ins: ENCENDIDO** (lo usa el juego «Un mismo sentir»; sus invitados no tienen perfil ni ven nada del portal: `018_lectores.sql`). Desde B1, el proveedor **Email: APAGADO** (solo Google). | Los interruptores quedan como dice aquí. |
 | 3 | **Tu cuenta de Google** — myaccount.google.com → **Seguridad** | Activa la **Verificación en 2 pasos** y, si te lo ofrece, una **llave de acceso** (passkey). Guarda los códigos de respaldo en papel. | Google te pide el segundo paso al entrar en otro equipo. |
 | 4 | **Supabase** — tu foto (arriba a la derecha) → **Account preferences** → **Security** / **Multi-factor authentication** | Activa la verificación en 2 pasos de **tu cuenta de Supabase** (es la llave maestra de todo). | Supabase te pide un código al entrar. |
 | 5 | **GitHub** — github.com → tu foto → **Settings** → **Password and authentication** | Activa **Two-factor authentication**. | GitHub te pide un código al entrar. |
@@ -35,7 +35,8 @@ Si un menú de Supabase, Google o GitHub cambió de nombre, busca la palabra en 
 ```
 Caminemos ──► Álef (portal)
                  ├─ Entrar con Google, o con correo y contraseña
-                 ├─ Pedir acceso  → queda «esperando» hasta que tú lo apruebes
+                 ├─ La primera vez con Google → queda como LECTOR (Mis libros, Perfil, Mis compras)
+                 ├─ «Quiero ser miembro» (en Perfil) → queda «esperando» hasta que tú lo apruebes
                  └─ ¿Prefieres escribirme?  → WhatsApp y correo, siempre visibles
               ya aprobado ──► Panel (/es/portal/panel/)
                  ├─ Inicio: «Dar el primer paso» (el test) y «Cuadremos un rato»
@@ -72,13 +73,14 @@ Y abres, en el navegador (con `?demo=` no se toca ninguna base; **nada se guarda
 | Para ver… | Dirección |
 |---|---|
 | La tarjeta de entrada | `http://localhost:4321/es/portal/?demo=entrar` |
-| Ya pediste acceso (esperando) | `http://localhost:4321/es/portal/?demo=pendiente` |
+| Entraste con Google (lector) | `http://localhost:4321/es/portal/panel/?demo=lector` |
+| Pediste ser miembro (esperando) | `http://localhost:4321/es/portal/panel/?demo=pendiente` |
 | Te dije que no | `http://localhost:4321/es/portal/?demo=rechazado` |
 | Eres miembro aprobado | `http://localhost:4321/es/portal/panel/?demo=miembro` |
 | Eres tú, el admin | `http://localhost:4321/es/portal/panel/?demo=admin#accesos` |
 | El test, ya aprobado | `http://localhost:4321/es/contact/?demo=miembro` |
 
-En el formulario de entrar, el correo decide quién eres: `admin@…` entra como admin, `miembro@…` como miembro, `rechazado@…` como rechazado, `error@…` falla, `lento@…` tarda 3 segundos. «Continuar con Google» entra como pendiente.
+En el formulario de entrar, el correo decide quién eres: `admin@…` entra como admin, `miembro@…` como miembro, `rechazado@…` como rechazado, `pendiente@…` como pendiente, `error@…` falla, `lento@…` tarda 3 segundos; cualquier otro, como lector. «Continuar con Google» entra como lector (una cuenta nueva).
 
 En la publicación de verdad **no existe la demo**: sin Supabase conectado, el portal dice «Pronto» y el test sigue abierto (para no encerrarlo detrás de una puerta que nadie puede abrir todavía).
 
@@ -114,7 +116,8 @@ Cada uno se puede volver a pegar sin romper nada. Si alguno da error, **no sigas
 En el panel de Supabase, sección **Authentication**:
 
 - **Providers → Email → «Confirm email»: ENCENDIDO.** Es lo que impide que alguien se registre con un correo ajeno.
-- **«Allow anonymous sign-ins»: APAGADO.**
+- **«Allow anonymous sign-ins»: ENCENDIDO.** Lo usa el juego «Un mismo sentir» (mismo proyecto). Sus invitados no tienen perfil, no leen ningún perfil y no pueden usar las funciones del portal (`018_lectores.sql`). No actives el captcha: bloquearía el juego.
+- **Providers → Email: APAGADO** desde B1 (solo Google). Esconder el botón no cierra la puerta.
 - **URL Configuration:**
   - **Site URL:** `https://juanjolopezramirez.com`
   - **Redirect URLs** (la lista de direcciones permitidas), **las cinco exactas, una por línea** (Supabase recomienda dirección exacta en producción, no comodines: con `**` un sitio clonado podría recibir el código de entrada):
@@ -150,7 +153,7 @@ Con los datos básicos (correo y perfil) Google **no pide verificación**. Mient
 5. **La compilación se para sola** si pones algo mal en estas dos variables (la clave secreta por error, una URL con otra forma, o solo una de las dos). Te dice qué pasa en una frase, sin repetir la clave. Es a propósito: todo lo que empieza por `PUBLIC_` viaja dentro del archivo publicado, y una clave secreta ahí se podría leer aunque el portal la ignore. Si te pasa con la secreta: genera una nueva en Supabase y borra la vieja.
 
 ### F. Hacerte admin (la única forma que existe)
-1. Abre `http://localhost:4321/es/portal/` y pulsa **Continuar con Google** con la cuenta de Google que va a ser la de admin. Vas a ver «Tu solicitud llegó»: **es lo esperado**.
+1. Abre `http://localhost:4321/es/portal/` y pulsa **Continuar con Google** con la cuenta de Google que va a ser la de admin. Llegas a tu panel de lector («Mis libros»): **es lo esperado** (desde `018_lectores.sql` toda cuenta nueva es lectora).
 2. En `supabase/` copia `900_semilla_admin.ejemplo.sql` a `900_semilla_admin.sql` (esa copia queda fuera de GitHub), cambia `TU_CORREO_AQUI` por tu correo, pégala en el SQL Editor y pulsa **Run**. Al final debe decir **admins = 1**.
 3. Recarga el portal: ya entras al panel y ves «Compartir».
 4. Pega `990_comprobar_rls.sql` en el SQL Editor y córrelo consulta por consulta (selecciona una y Run). Los resultados dicen cómo leerlos (arriba del archivo). Si algo sale distinto a lo que dice, me lo cuentas.
@@ -181,7 +184,8 @@ Cómo se configura: Supabase → **Authentication** → SMTP (guía oficial: sup
 
 ## 6. Cómo se da el acceso
 
-- **Alguien pide acceso** (Google o correo) → queda **esperando** → lo ves en *Compartir* con su nombre, correo y motivo → **Aprobar** o **Rechazar**.
+- **Alguien entra con Google** → queda como **lector** (puede leer; lo ves contado en *Compartir → Lectores*, y la lista con «Ver lectores»).
+- **Un lector pide ser miembro** (Perfil → «Quiero ser miembro») → queda **esperando** → lo ves en *Compartir* con su nombre, correo y motivo → **Aprobar**, **Ahora no** (vuelve a lector; puede volver a pedirlo pasados 7 días) o **Rechazar**.
 - **Tú invitas** (*Compartir → Invitar*): escribes su correo. Cuando esa persona entre **con Google con ese mismo correo**, queda aprobada sola. (Con correo y contraseña **no** se aprueba sola, aunque esté invitada: la apruebas tú. Es a propósito: es la única forma de que nadie robe una invitación.)
 - Solo existe **un** admin y se crea **solo por SQL** (paso F). Desde la web nadie puede hacerse admin ni cambiar su propio estado.
 - Si rechazas a alguien, ve «Por ahora no puedo abrirte» y tu contacto.
