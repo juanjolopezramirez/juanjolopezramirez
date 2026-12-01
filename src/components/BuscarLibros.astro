@@ -10,10 +10,12 @@ import '../styles/hero-extra.css';
 
 /* LA BUSQUEDA Y LA CUENTA, debajo del lead de Recursos (aprobadas el 2026-10-26).
 
-   La pregunta «¿Qué quieres leer hoy?» es el cuadro de busqueda. No busca por su
-   cuenta: al enviarla, pasa lo escrito a la busqueda de Destacados (la misma que
-   ya filtra las filas) y baja hasta alli (site.js, `initBuscarHero`). Sin
-   JavaScript, el formulario lleva a #destacados.
+   La pregunta «¿Qué quieres leer hoy?» es el cuadro de busqueda. Al enviarla, busca
+   lo escrito en los lomos de la estanteria de «Libros» (cada uno lleva su indice,
+   `data-buscar`), baja hasta alli, trae la bahia del primero que encaja y le da el
+   foco; enviarla otra vez con lo mismo pasa al siguiente (site.js, `initBuscarHero`).
+   Si ninguno encaja, lo dice aqui debajo. Sin JavaScript, el formulario lleva a
+   #biblioteca.
 
    La cuenta sale de la lista: los libros de LIBROS que se pueden abrir en el
    idioma de la pagina (los mismos que pinta la biblioteca). No se escribe a mano. */
@@ -23,13 +25,18 @@ const datos = { BOOKS, TIPOS, TERMS, GLOSS };
 const n = LIBROS.filter((b) => fichaLibro(b, lang, datos, base)).length;
 ---
 <div class="hbusca" data-lift>
-  <form class="hbusca__form" role="search" action="#destacados" data-hero-buscar>
+  <form class="hbusca__form" role="search" action="#biblioteca" data-hero-buscar>
     <label class="sr-only" for="hero-buscar">{t('lib.hero.pregunta')}</label>
     <Icon id="search" />
     <input class="hbusca__campo" id="hero-buscar" type="search" placeholder={t('lib.hero.pregunta')}
            maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" />
     <button class="hbusca__boton" type="submit">{t('lib.hero.buscar')}</button>
   </form>
+  {/* Lo que dice la busqueda a quien no ve («1 de 3», o que no hay): ya esta en la pagina,
+      vacio, y solo cambia su texto (initBuscarHero). Va aparte del letrero que se ve. */}
+  <p class="sr-only" role="status" data-hero-estado></p>
+  {/* Cuando lo escrito no encuentra ningun libro: el letrero que se ve. Escondido no ocupa sitio. */}
+  <p class="hbusca__nada" data-hero-nada aria-hidden="true" hidden>{t('lib.search.none')}</p>
   {n > 0 && (
     <p class="hbusca__datos">
       <span><b>{n}</b> {n === 1 ? t('lib.hero.libro') : t('lib.hero.libros')}</span>

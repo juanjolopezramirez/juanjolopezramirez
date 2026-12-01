@@ -57,16 +57,34 @@ import { BOOKS } from './books.js';
 
    «Teologia» es la de los libros de una palabra (Ahava, Emet, Agape, Rhema…).
    «Contrabando teologico» es la de sus libros propios —«Nada que demostrar» y
-   los que vengan—: lo que se cuela de contrabando en la teologia. */
+   los que vengan—: lo que se cuela de contrabando en la teologia.
+
+   CADA TEMA LLEVA SU `lema`: la linea de su placa de laton en la estanteria (debajo
+   del nombre), en español y en ingles (la web solo sale en esos dos). Una sola idea,
+   con palabras de todos los dias (aprobadas el 2026-11-30, frases.md). Sin `lema.es`
+   la compilacion se para (comprobar). Su adorno, en data/adornos.js.
+
+   «Matematicas» (2026-11-30) va despues de Diseño. Como todo tema, no se ve hasta
+   que tenga su primer libro. */
 export const SECCIONES = [
-  { id: 'tecnologia',   nombre: { es: 'Tecnología',   en: 'Technology',  pt: 'Tecnologia',  fr: 'Technologie', it: 'Tecnologia' } },
-  { id: 'teologia',     nombre: { es: 'Teología',     en: 'Theology',    pt: 'Teologia',    fr: 'Théologie',   it: 'Teologia' } },
-  { id: 'contrabando',  nombre: { es: 'Contrabando teológico', en: 'Theological contraband', pt: 'Contrabando teológico', fr: 'Contrebande théologique', it: 'Contrabbando teologico' } },
-  { id: 'diseno',       nombre: { es: 'Diseño',       en: 'Design',      pt: 'Design',      fr: 'Design',      it: 'Design' } },
-  { id: 'musica',       nombre: { es: 'Música',       en: 'Music',       pt: 'Música',      fr: 'Musique',     it: 'Musica' } },
-  { id: 'prompts',      nombre: { es: 'Prompts',      en: 'Prompts',     pt: 'Prompts',     fr: 'Prompts',     it: 'Prompt' } },
-  { id: 'viajes',       nombre: { es: 'Viajes',       en: 'Travel',      pt: 'Viagens',     fr: 'Voyages',     it: 'Viaggi' } },
-  { id: 'experiencias', nombre: { es: 'Experiencias', en: 'Experiences', pt: 'Experiências', fr: 'Expériences', it: 'Esperienze' } }
+  { id: 'tecnologia',   nombre: { es: 'Tecnología',   en: 'Technology',  pt: 'Tecnologia',  fr: 'Technologie', it: 'Tecnologia' },
+    lema: { es: 'Cómo funcionan los computadores y sus programas.', en: 'How computers and their programs work.' } },
+  { id: 'teologia',     nombre: { es: 'Teología',     en: 'Theology',    pt: 'Teologia',    fr: 'Théologie',   it: 'Teologia' },
+    lema: { es: 'Quién es Dios, palabra por palabra.', en: 'Who God is, word by word.' } },
+  { id: 'contrabando',  nombre: { es: 'Contrabando teológico', en: 'Theological contraband', pt: 'Contrabando teológico', fr: 'Contrebande théologique', it: 'Contrabbando teologico' },
+    lema: { es: 'Lo que se coló en la fe sin que lo notáramos.', en: 'What slipped into faith without us noticing.' } },
+  { id: 'diseno',       nombre: { es: 'Diseño',       en: 'Design',      pt: 'Design',      fr: 'Design',      it: 'Design' },
+    lema: { es: 'Hacer cosas que se vean bien y se entiendan.', en: 'Making things that look good and make sense.' } },
+  { id: 'matematicas',  nombre: { es: 'Matemáticas',  en: 'Mathematics', pt: 'Matemática',  fr: 'Mathématiques', it: 'Matematica' },
+    lema: { es: 'Los números y cómo pensar con ellos.', en: 'Numbers, and how to think with them.' } },
+  { id: 'musica',       nombre: { es: 'Música',       en: 'Music',       pt: 'Música',      fr: 'Musique',     it: 'Musica' },
+    lema: { es: 'Cómo nace una canción.', en: 'How a song is born.' } },
+  { id: 'prompts',      nombre: { es: 'Prompts',      en: 'Prompts',     pt: 'Prompts',     fr: 'Prompts',     it: 'Prompt' },
+    lema: { es: 'Cómo pedirle las cosas bien a la inteligencia artificial.', en: 'How to ask artificial intelligence for things well.' } },
+  { id: 'viajes',       nombre: { es: 'Viajes',       en: 'Travel',      pt: 'Viagens',     fr: 'Voyages',     it: 'Viaggi' },
+    lema: { es: 'Lo que se aprende al salir de casa.', en: 'What you learn when you leave home.' } },
+  { id: 'experiencias', nombre: { es: 'Experiencias', en: 'Experiences', pt: 'Experiências', fr: 'Expériences', it: 'Esperienze' },
+    lema: { es: 'Lo que he vivido, contado tal como pasó.', en: 'What I have lived, told just as it happened.' } }
 ];
 
 /* Como es cada clase de libro.

@@ -35,9 +35,9 @@ const hechos = (id, idiomas, pages = 12, ratio = 0.7143) => ({ [id]: Object.from
 
 console.log('datos de verdad');
 ok('la comprobacion pasa con los libros de hoy', () => comprobar(real));
-ok('hay 8 temas (con «Contrabando teologico») y los 4 libros de palabra son revistas', () => {
-  assert.equal(SECCIONES.length, 8);
-  assert.deepEqual(SECCIONES.map((x) => x.id).slice(0, 3), ['tecnologia', 'teologia', 'contrabando']);
+ok('hay 9 temas (con «Contrabando teologico» y «Matematicas» despues de Diseño) y los 4 libros de palabra son revistas', () => {
+  assert.equal(SECCIONES.length, 9);
+  assert.deepEqual(SECCIONES.map((x) => x.id), ['tecnologia', 'teologia', 'contrabando', 'diseno', 'matematicas', 'musica', 'prompts', 'viajes', 'experiencias']);
   assert.deepEqual(LIBROS.filter((l) => l.glosario).map((l) => [l.id, l.tipo]), [['ahava', 'revista'], ['emet', 'revista'], ['agape', 'revista'], ['rhema', 'revista']]);
 });
 
@@ -353,6 +353,248 @@ ok('un PDF que se aleja de su tipo AVISA, no para', () => {
 ok('un PDF convertido que no esta en LIBROS AVISA', () => {
   assert.ok(bien({ BOOKS: { ...BOOKS, ...hechos('huerfano', ['es']) } }).some((a) => /huerfano/.test(a)));
 });
+
+/* =====================================================================
+   LA ESTANTERIA DE «LIBROS» (2026-11-30): el lema de cada placa, el adorno de cada
+   tema, el reparto en dos tablas y, si hay dist/, la pagina compilada.
+   ===================================================================== */
+const { repartirEnTablas, repartirBahias, cabeEnUnaTabla, filaPara, FILA_MIN, FILA_MAX, goma, cercano, proyectar, velocidad, decidirGesto, ruedaSeSuelta, pasoMuelle, asentada, temasDeLaEstanteria } = await cargar('src/scripts/biblioteca.js');
+const { DEFS: DEFS_ADORNOS, DIBUJOS, ADORNOS, ADORNO_RESPALDO, adornoDe } = await cargar('src/data/adornos.js');
+
+console.log('estanteria: el lema de cada placa');
+ok('cada tema tiene su lema en español e ingles (una linea, sin saltos)', () => {
+  for (const s of SECCIONES) for (const l of ['es', 'en']) {
+    assert.equal(typeof s.lema?.[l], 'string', `${s.id} ${l}`);
+    assert.ok(s.lema[l].trim().length > 3 && !/[\n\r]/.test(s.lema[l]), `${s.id} ${l}`);
+  }
+});
+ok('los lemas son los aprobados (frases.md) y «Matematicas» va despues de Diseño', () => {
+  const lema = (id) => SECCIONES.find((x) => x.id === id).lema.es;
+  assert.equal(lema('teologia'), 'Quién es Dios, palabra por palabra.');
+  assert.equal(lema('matematicas'), 'Los números y cómo pensar con ellos.');
+  const ids = SECCIONES.map((x) => x.id);
+  assert.equal(ids.indexOf('matematicas'), ids.indexOf('diseno') + 1);
+});
+para('un tema sin lema', { SECCIONES: [{ ...SECCIONES[0], lema: undefined }] }, /lema\.es/);
+para('un tema con lema pero sin español', { SECCIONES: [{ ...SECCIONES[0], lema: { en: 'Only English' } }] }, /lema\.es/);
+para('un tema con el lema en español vacio', { SECCIONES: [{ ...SECCIONES[0], lema: { es: '   ', en: 'x' } }] }, /lema\.es/);
+para('un lema que no es texto', { SECCIONES: [{ ...SECCIONES[0], lema: { es: 'Bien.', en: 5 } }] }, /no es un texto/);
+ok('un lema muy largo AVISA, no para', () => {
+  const avisos = bien({ SECCIONES: [{ ...SECCIONES[0], lema: { es: 'x'.repeat(90), en: 'y' } }, ...SECCIONES.slice(1)] });
+  assert.ok(avisos.some((a) => /lema/.test(a)));
+});
+
+console.log('estanteria: el adorno de cada tema');
+ok('cada tema de SECCIONES tiene SU adorno (no el de respaldo), y su dibujo existe', () => {
+  for (const s of SECCIONES) {
+    const a = adornoDe(s.id);
+    assert.notEqual(a.clave, ADORNO_RESPALDO, s.id);
+    assert.ok(DIBUJOS[a.clave] && a.ancho > 0 && a.cuerpo.length > 50, s.id);
+  }
+  assert.deepEqual(Object.entries(ADORNOS).map(([k, v]) => k + ':' + v), ['tecnologia:computador', 'teologia:cruz', 'contrabando:pez', 'diseno:paleta', 'matematicas:abaco', 'musica:gramofono', 'prompts:maquina', 'viajes:globo', 'experiencias:camara']);
+});
+ok('un tema sin adorno (o un id raro) cae a la pila de libros, sin lanzar', () => {
+  for (const id of ['cocina', '', null, undefined, 5, 'constructor', '__proto__', 'toString']) {
+    const a = adornoDe(id);
+    assert.equal(a.clave, ADORNO_RESPALDO, String(id)); assert.ok(a.cuerpo.includes('<rect'), String(id));
+  }
+});
+ok('los dibujos son SVG quietos: sin guiones, sin enlaces, sin nada de fuera; cada url(#…) existe en DEFS', () => {
+  const ids = new Set([...DEFS_ADORNOS.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  for (const [k, { cuerpo }] of Object.entries(DIBUJOS)) {
+    assert.ok(!/<script|<foreignObject|<image|\son\w+\s*=|href|javascript:|<style/i.test(cuerpo), k);
+    for (const m of cuerpo.matchAll(/url\(([^)]*)\)/g)) assert.ok(m[1].startsWith('#') && ids.has(m[1].slice(1)), `${k}: ${m[1]}`);
+  }
+  assert.ok(!/<script|\son\w+\s*=|href/i.test(DEFS_ADORNOS));
+  assert.ok([...ids].every((i) => i.startsWith('ad-')), 'los ids llevan ad- para no chocar');
+});
+ok('el pez (Contrabando) tiene la cabeza ARRIBA: el arco se cierra en lo alto (y=8) y la cola abre abajo', () => {
+  assert.match(DIBUJOS.pez.cuerpo, /M46 8 C12 32, 14 74, 74 106 M46 8 C80 32, 78 74, 18 106/);
+});
+
+console.log('estanteria: repartir en dos tablas');
+ok('lo que cabe en dos tablas queda en una bahia', () => assert.deepEqual(repartirEnTablas([100, 50, 50, 50], 200), [[0, 1, 2, 3]]));
+ok('lo que no cabe sigue en otra bahia, que empieza despues de su placa', () => {
+  assert.deepEqual(repartirEnTablas([100, 100, 100, 100, 100, 100], 200, 120), [[0, 1, 2, 3], [4, 5]]);
+  assert.deepEqual(repartirEnTablas([100, 100, 100, 100, 90, 90, 90], 200, 120), [[0, 1, 2, 3], [4, 5], [6]], 'junto a la placa no cabe: empieza abajo');
+  assert.deepEqual(repartirEnTablas([100, 100, 100, 100, 60, 60, 60], 200, 120), [[0, 1, 2, 3], [4, 5, 6]], 'junto a la placa si cabe uno');
+});
+ok('nada se pierde ni se repite, con anchos raros', () => {
+  const anchos = Array.from({ length: 40 }, (_, i) => [30, 45, 60, 250, NaN, -5, undefined][i % 7]);
+  const p = repartirEnTablas(anchos, 200, 90);
+  assert.deepEqual(p.flat(), anchos.map((_, i) => i));
+  assert.deepEqual(repartirEnTablas('no', 200), [[]]);
+  assert.deepEqual(repartirEnTablas([10, 10], 0), [[0, 1]]);
+});
+
+console.log('estanteria: la cuenta del carrusel (pura)');
+ok('una bahia que cabe en una tabla es de UNA tabla; si no, de dos; la continuacion, igual', () => {
+  assert.deepEqual(repartirBahias([100, 50, 40], 200), [{ indices: [0, 1, 2], tablas: 1 }]);
+  assert.deepEqual(repartirBahias([100, 50, 60], 200), [{ indices: [0, 1, 2], tablas: 2 }]);
+  assert.deepEqual(repartirBahias([100, 100, 100, 100, 60, 60, 60], 200, 120), [{ indices: [0, 1, 2, 3], tablas: 2 }, { indices: [4, 5, 6], tablas: 2 }]);
+  assert.deepEqual(repartirBahias([100, 100, 100, 100, 60], 200, 120), [{ indices: [0, 1, 2, 3], tablas: 2 }, { indices: [4], tablas: 1 }]);
+  assert.deepEqual(repartirBahias([100, 100, 100, 100, 90], 200, 120), [{ indices: [0, 1, 2, 3], tablas: 2 }, { indices: [4], tablas: 2 }], 'junto a la placa no cabe: empieza abajo, son dos');
+});
+ok('cabeEnUnaTabla: la misma regla (una pieza sola siempre cabe)', () => {
+  assert.equal(cabeEnUnaTabla([250], 200), true);
+  assert.equal(cabeEnUnaTabla([150, 60], 200), false);
+  assert.equal(cabeEnUnaTabla([60], 200, 150), false);
+  assert.equal(cabeEnUnaTabla([], 200), true);
+  assert.equal(cabeEnUnaTabla('no', 200), true);
+});
+ok('un tema sin libros (la placa y el letrero «Pronto») cabe en una tabla', () => {
+  const temas = temasDeLaEstanteria(SECCIONES, [{ id: 'a', seccion: 'teologia' }]);
+  assert.equal(temas.length, SECCIONES.length);
+  assert.deepEqual(temas.filter((t) => !t.vacio).map((t) => t.id), ['teologia']);
+  assert.ok(temas.every((t) => Array.isArray(t.libros)));
+  assert.deepEqual(repartirBahias([276, 136], 580), [{ indices: [0, 1], tablas: 1 }]);
+  assert.deepEqual(temasDeLaEstanteria(null, null), []);
+});
+ok('filaPara: pixeles enteros entre FILA_MIN y FILA_MAX, para una o dos tablas', () => {
+  assert.equal(filaPara(600, 160, 2), 220);
+  assert.equal(filaPara(600, 160, 1), FILA_MAX);
+  assert.equal(filaPara(200, 160, 2), FILA_MIN, 'zoom: no baja del minimo (la seccion crece)');
+  assert.equal(filaPara(NaN, 160, 2), FILA_MIN);
+  assert.ok(Number.isInteger(filaPara(601.7, 160.3, 2)));
+});
+ok('goma: dentro no cambia; pasado el primero o el ultimo se resiste (30%)', () => {
+  assert.equal(goma(-50, 0, -800), -50);
+  assert.equal(goma(100, 0, -800), 30);
+  assert.equal(goma(-900, 0, -800), -830);
+  assert.equal(goma(NaN, 0, -800), 0);
+});
+ok('cercano: la bahia cuyo centro queda mas cerca del centro de la ventana', () => {
+  const pos = [320, 1006, 1692];
+  assert.equal(cercano(pos, 640, 0), 0);
+  assert.equal(cercano(pos, 640, -366 - 10), 1);
+  assert.equal(cercano(pos, 640, -1052), 2);
+  assert.equal(cercano([], 640, 0), 0);
+});
+ok('la inercia: proyectar el impulso decide hasta donde llega', () => {
+  assert.equal(proyectar(-100, -2000), -500);
+  assert.equal(proyectar(-100, 0), -100);
+  assert.equal(proyectar(-100, NaN), -100);
+});
+ok('velocidad: con las muestras de los ultimos 90 ms, en px/s', () => {
+  assert.equal(velocidad([[0, 0], [50, 50], [100, 100]]), 1000);
+  assert.equal(velocidad([[0, 0], [200, 500], [250, 550]]), 1000, 'lo viejo no cuenta');
+  assert.equal(velocidad([[0, 0]]), 0);
+  assert.equal(velocidad('no'), 0);
+});
+ok('decidirGesto: poco de lado es nada; de arriba abajo, la pagina; de lado, arrastre', () => {
+  assert.equal(decidirGesto(3, 2), 'nada');
+  assert.equal(decidirGesto(2, 12), 'pagina');
+  assert.equal(decidirGesto(8, 20), 'pagina');
+  assert.equal(decidirGesto(-14, 4), 'arrastre');
+});
+ok('la rueda de lado se suelta a la pagina solo en los extremos (y con una sola bahia)', () => {
+  assert.equal(ruedaSeSuelta(-30, 0, 9, 320, 320, -5000), true);
+  assert.equal(ruedaSeSuelta(30, 0, 9, 320, 320, -5000), false);
+  assert.equal(ruedaSeSuelta(30, 8, 9, -5000, 320, -5000), true);
+  assert.equal(ruedaSeSuelta(-30, 8, 9, -5000, 320, -5000), false);
+  assert.equal(ruedaSeSuelta(-30, 0, 9, 200, 320, -5000), false, 'aun estirada: no se suelta');
+  assert.equal(ruedaSeSuelta(30, 0, 1, 0, 0, 0), true);
+  assert.equal(ruedaSeSuelta(0, 3, 9, 0, 0, 0), true);
+});
+ok('el muelle llega y se asienta, sin pasarse mucho (un paso de bahia)', () => {
+  let x = 0, v = 0, max = 0, t = 0;
+  for (; t < 300 && !asentada(x, v, -686); t++) { [x, v] = pasoMuelle(x, v, -686, 1 / 60); max = Math.min(max, x); }
+  assert.ok(asentada(x, v, -686), 'se asienta');
+  assert.ok(t < 150, 'en menos de 2.5 s: ' + t);
+  assert.ok(max > -686 * 1.12, 'rebota poco: ' + max);
+});
+ok('un arrastre de puntero (la secuencia de verdad): hacia la izquierda con impulso pasa a la siguiente', () => {
+  /* el carril: tres bahias de 686 px de paso, centradas en una ventana de 1280 */
+  const pos = [320, 1006, 1692], centro = 640, dest = (i) => centro - pos[i];
+  const eventos = [[0, 900], [16, 896], [32, 880], [48, 850], [64, 810], [80, 770], [96, 740]];
+  let base = null, x = dest(0); const muestras = []; let estado = 'nada';
+  for (const [tt, cx] of eventos) {
+    const dx = cx - eventos[0][1];
+    if (estado === 'nada') { estado = decidirGesto(dx, 0) === 'arrastre' ? 'arrastre' : 'nada'; if (estado === 'arrastre') base = x - dx; else continue; }
+    x = goma(base + dx, dest(0), dest(2));
+    muestras.push([tt, cx]);
+  }
+  const v = velocidad(muestras);
+  assert.ok(v < -1000, 'va hacia la izquierda: ' + v);
+  assert.equal(cercano(pos, centro, x), 0, 'sin impulso se quedaria');
+  assert.equal(cercano(pos, centro, proyectar(x, v)), 1, 'con el impulso llega a la siguiente');
+});
+
+console.log('estanteria: la fuente');
+ok('site.js baja el carrusel con import() antes de la biblioteca, y la rueda de arriba abajo es de la pagina', () => {
+  const s = fs.readFileSync(path.join(raiz, 'src/scripts/site.js'), 'utf8');
+  assert.match(s, /import \{ estanteria \} from '\.\/estanteria-puente\.js';/);
+  assert.ok(!/from '\.\/estanteria\.js'/.test(s), 'el carrusel no va en el paquete de todas las paginas');
+  assert.ok(s.indexOf("import('./estanteria.js')") > 0 && s.indexOf("import('./estanteria.js')") < s.indexOf('\ninitGlossary();'));
+  const e = fs.readFileSync(path.join(raiz, 'src/scripts/estanteria.js'), 'utf8');
+  assert.match(e, /if \(!deLado && !e\.shiftKey\) return;/);
+  assert.match(e, /if \(arrastre \|\| !e\.isPrimary/);
+  assert.match(e, /matches\(':focus-visible'\)/);
+  assert.match(e, /prefers-reduced-motion: reduce/);
+  assert.match(e, /visibilitychange/);
+  assert.ok(!/innerHTML/.test(e), 'la bahia de continuacion sale de un <template>, no de innerHTML');
+  assert.ok(!/\.disabled\s*=/.test(e), 'las flechas usan aria-disabled (disabled tira el foco)');
+});
+
+console.log('estanteria: la pagina compilada (dist/)');
+const distDe = (l) => path.join(raiz, 'dist', l, 'writing', 'index.html');
+if (!fs.existsSync(distDe('es'))) {
+  console.log('      (sin dist/: se salta; corre despues de `astro build`)');
+} else {
+  const { useT } = await cargar('src/i18n/utils.js');
+  for (const l of ['es', 'en']) {
+    const html = fs.readFileSync(distDe(l), 'utf8');
+    const sinPlantilla = html.replace(/<template[\s\S]*?<\/template>/g, '');
+    const say = (o) => o[l] ?? o.es;
+    const t = useT(l);
+    const conLibros = SECCIONES.filter((s) => LIBROS.some((b) => b.seccion === s.id && fichaLibro(b, l, datos, '/')));
+    ok(`/${l}/writing/: una bahia por CADA tema (${SECCIONES.length}), con su h3, su lema y su adorno; «Pronto» en los ${SECCIONES.length - conLibros.length} sin libros`, () => {
+      const bahias = [...sinPlantilla.matchAll(/<div class="estante bahia"[^>]*>/g)].map((m) => m[0]);
+      assert.equal(bahias.length, SECCIONES.length);
+      SECCIONES.forEach((s, i) => {
+        assert.match(bahias[i], new RegExp(`data-tema="${s.id}"`));
+        assert.match(bahias[i], /role="group"/);
+        assert.ok(!/data-tags/.test(bahias[i]), 'sin data-tags (ya no hay filtro)');
+        assert.ok(bahias[i].includes(`aria-roledescription="${t('lib.shelf.role')}"`));
+        assert.ok(bahias[i].includes(`aria-label="${t('lib.shelf.of').replace('{i}', i + 1).replace('{n}', SECCIONES.length).replace('{tema}', say(s.nombre))}"`), bahias[i]);
+        assert.equal(/data-vacio/.test(bahias[i]), !conLibros.includes(s), s.id + ' vacio');
+        assert.ok(sinPlantilla.includes(`id="tema-${s.id}">${say(s.nombre)}</h3>`), s.id + ' h3');
+        assert.ok(sinPlantilla.includes(`class="placa__linea">${say(s.lema)}</p>`), s.id + ' lema');
+        assert.match(sinPlantilla, new RegExp(`data-adorno="${adornoDe(s.id).clave}"`));
+      });
+      assert.equal((sinPlantilla.match(/class="bahia__pronto"/g) || []).length, SECCIONES.length - conLibros.length);
+      assert.ok(sinPlantilla.includes(`<span class="letrero__carta">${t('soon.badge')}</span>`));
+    });
+    ok(`/${l}/writing/: el carrusel dice lo que es (region con nombre y foco, grupos sin lista, flechas con nombre, aviso, plantilla)`, () => {
+      assert.match(html, new RegExp(`class="estanteria__ventana" role="region" aria-roledescription="${t('lib.shelf.carousel')}" aria-label="${t('lib.shelf.region')}" tabindex="0"`));
+      assert.match(html, /<div class="estanteria__carril">/);
+      assert.ok(!/<ul class="estanteria__carril"/.test(html));
+      assert.ok(html.includes(`data-ir="-1" aria-label="${t('lib.shelf.prev')}" aria-disabled="true"`) && html.includes(`data-ir="1" aria-label="${t('lib.shelf.next')}"`));
+      assert.match(html, /role="status" aria-live="polite" data-anuncio/);
+      assert.match(html, /<template data-sigue-plantilla>\s*<div class="estante bahia bahia--sigue"[\s\S]*<\/template>/);
+      assert.ok(html.includes(t('lib.shelf.more')));
+      assert.match(html, /data-estanteria-mandos hidden/, 'las flechas nacen escondidas: sin JavaScript no sirven');
+      assert.match(html, /data-estanteria-temas hidden/, 'las fichas tambien');
+      assert.equal((sinPlantilla.match(/class="biblio__chip"/g) || []).length, SECCIONES.length);
+      const estante = sinPlantilla.slice(sinPlantilla.indexOf('id="biblioteca"'), sinPlantilla.indexOf('id="destacados"'));
+      assert.ok(estante.length > 1000 && !new RegExp(`>${t('lib.book')}: <`).test(estante), 'sin «Libro:» delante de cada lomo (el grupo ya lo dice)');
+    });
+    ok(`/${l}/writing/: Destacados ya no tiene filas por tema ni buscador (cartelera y «Pronto», si hay)`, () => {
+      const dest = html.slice(html.indexOf('id="destacados"'));
+      assert.ok(html.includes('id="destacados"'));
+      assert.ok(!/data-dest-buscar|data-dest-campo|data-dest-vacio|data-dest-filas/.test(html));
+      assert.ok(!/<a class="dest__tarjeta"/.test(dest), 'ninguna tarjeta de libro en filas');
+      assert.ok((dest.match(/data-fila/g) || []).length <= 1);
+      assert.match(dest, /class="cartelera"/);
+    });
+    ok(`/${l}/writing/: la busqueda de la cabecera lleva a la estanteria y su aviso ya esta en la pagina`, () => {
+      assert.match(html, /action="#biblioteca" data-hero-buscar/);
+      assert.match(html, /<p class="sr-only" role="status" data-hero-estado><\/p>/);
+      assert.match(html, /data-hero-nada aria-hidden="true" hidden/);
+      assert.ok((sinPlantilla.match(/class="libro-item"[^>]*data-buscar="/g) || []).length > 0);
+    });
+  }
+}
 
 console.log('libros del panel (Developer-Mode): en el idioma en que se escribieron');
 const delPanel = (extra) => generico({ id: 'liberdade', panel: true, idiomas: ['pt'], idiomaOriginal: 'pt', titulo: { pt: 'Liberdade' }, ...extra });

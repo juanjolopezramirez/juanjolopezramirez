@@ -327,6 +327,143 @@ const GROSORES = ['fino', 'medio', 'grueso'];
 const IDIOMAS_WEB = ['es', 'en', 'pt', 'fr', 'it'];
 /* Mas letras que estas no caben, en dos columnas, en el lomo automatico mas fino */
 const TITULO_LARGO = 44;
+/* Mas letras que estas no caben en dos lineas de la placa de laton */
+const LEMA_LARGO = 70;
+
+/* ---- La estanteria: repartir los libros de un tema en bahias de DOS tablas ----
+   (scripts/estanteria.js lo llama al medir). `anchos` es lo que ocupa cada pieza de
+   la fila, en orden (la cabecera del tema, los lomos, el revistero); `util`, el ancho
+   de una tabla; `sigue`, lo que ocupa la placa sin adorno al principio de una bahia
+   de continuacion. Devuelve las bahias como listas de indices: la primera es la del
+   tema y las demas, las de «Más libros de este tema.». Una pieza que no cabe ni sola
+   en una tabla va sola en la suya (nunca se pierde ni se repite), y la que no cabe
+   junto a la placa de una bahia de continuacion empieza en la tabla de abajo. */
+export function repartirEnTablas(anchos, util, sigue = 0, tablas = 2) {
+  const lista = Array.isArray(anchos) ? anchos.map((w) => (Number.isFinite(w) && w > 0 ? w : 0)) : [];
+  const ancho = Number.isFinite(util) && util > 0 ? util : Infinity;
+  const margen = Number.isFinite(sigue) && sigue > 0 ? sigue : 0;
+  const paginas = [[]];
+  let tabla = 0, ocupado = 0;
+  lista.forEach((w, i) => {
+    if (ocupado > 0 && ocupado + w > ancho) { tabla++; ocupado = 0; }
+    if (tabla >= tablas) {
+      paginas.push([]); tabla = 0; ocupado = margen;
+      /* Si junto a la placa no cabe, empieza en la tabla de abajo */
+      if (ocupado > 0 && ocupado + w > ancho) { tabla = 1; ocupado = 0; }
+    }
+    paginas[paginas.length - 1].push(i);
+    ocupado += w;
+  });
+  return paginas;
+}
+
+/* ---- La estanteria: el resto de su cuenta, pura y con prueba (tools/test-biblioteca.mjs).
+   scripts/estanteria.js solo mide, llama a esto y pinta. ---- */
+
+const numero = (v, si = 0) => (Number.isFinite(v) ? v : si);
+
+/* Si unas piezas caben en UNA tabla de `util`, empezando con `inicio` ocupado (la placa
+   sin adorno de una bahia de continuacion). La misma regla que repartirEnTablas: una
+   pieza sola en una tabla vacia siempre «cabe». */
+export function cabeEnUnaTabla(anchos, util, inicio = 0) {
+  const lista = Array.isArray(anchos) ? anchos.map((w) => (Number.isFinite(w) && w > 0 ? w : 0)) : [];
+  const ancho = Number.isFinite(util) && util > 0 ? util : Infinity;
+  let ocupado = Number.isFinite(inicio) && inicio > 0 ? inicio : 0;
+  for (const w of lista) {
+    if (ocupado > 0 && ocupado + w > ancho) return false;
+    ocupado += w;
+  }
+  return true;
+}
+
+/* Las bahias de un tema: cuales piezas lleva cada una y si le basta UNA tabla (un mueble
+   mas bajo, sin la tabla de abajo vacia) o necesita DOS. La primera es la del tema; las
+   demas, las de «Más libros de este tema.». */
+export function repartirBahias(anchos, util, sigue = 0) {
+  const lista = Array.isArray(anchos) ? anchos : [];
+  return repartirEnTablas(lista, util, sigue, 2).map((indices, p) => ({
+    indices,
+    tablas: cabeEnUnaTabla(indices.map((i) => lista[i]), util, p > 0 ? sigue : 0) ? 1 : 2
+  }));
+}
+
+/* El alto de una tabla (px ENTEROS: la tabla se repite cada --fila) para que `tablas`
+   tablas y las piezas fijas del mueble (`fijo`) quepan en `disponible`. */
+export const FILA_MIN = 150;
+export const FILA_MAX = 262;
+export function filaPara(disponible, fijo, tablas = 2) {
+  const n = Math.max(1, Math.round(numero(tablas, 2)));
+  const f = Math.floor((numero(disponible) - numero(fijo)) / n);
+  return Math.max(FILA_MIN, Math.min(FILA_MAX, Number.isFinite(f) ? f : FILA_MIN));
+}
+
+/* Pasado el primero (`max`) o el ultimo (`min`), la estanteria se resiste como una goma */
+export function goma(x, max, min, k = 0.3) {
+  if (!Number.isFinite(x)) return numero(max);
+  if (x > max) return max + (x - max) * k;
+  if (x < min) return min + (x - min) * k;
+  return x;
+}
+
+/* La bahia cuyo centro queda mas cerca del centro de la ventana con el carril en `x` */
+export function cercano(posiciones, centro, x) {
+  let mejor = 0, dist = Infinity;
+  (Array.isArray(posiciones) ? posiciones : []).forEach((p, i) => {
+    const e = Math.abs(centro - p - x);
+    if (e < dist) { dist = e; mejor = i; }
+  });
+  return mejor;
+}
+
+/* La inercia: hasta donde llegaria el carril con la velocidad `v` (px/s) al soltarlo */
+export const proyectar = (x, v, t = 0.2) => numero(x) + numero(v) * t;
+
+/* La velocidad del arrastre con las ultimas muestras [[tiempo ms, x px], …] (las de los
+   ultimos 90 ms): px por segundo, o 0 */
+export function velocidad(muestras, ventana = 90) {
+  const m = (Array.isArray(muestras) ? muestras : []).filter((s) => Array.isArray(s) && Number.isFinite(s[0]) && Number.isFinite(s[1]));
+  if (m.length < 2) return 0;
+  const [tf, xf] = m[m.length - 1];
+  const desde = m.find((s) => tf - s[0] <= ventana) || m[0];
+  const dt = tf - desde[0];
+  return dt > 0 ? ((xf - desde[1]) / dt) * 1000 : 0;
+}
+
+/* Que es un gesto que empieza: aun nada (menos de `umbral` px de lado), la pagina (va
+   mas de arriba abajo que de lado) o un arrastre de la estanteria */
+export function decidirGesto(dx, dy, umbral = 6) {
+  const ax = Math.abs(numero(dx)), ay = Math.abs(numero(dy));
+  if (ax < umbral) return ay > umbral ? 'pagina' : 'nada';
+  return ay > ax ? 'pagina' : 'arrastre';
+}
+
+/* La rueda de lado se suelta (es de la pagina) en el primero hacia atras o en el ultimo
+   hacia delante, cuando el carril ya esta ahi */
+export function ruedaSeSuelta(d, idx, n, x, xPrimero, xUltimo) {
+  if (!d || n < 2) return true;
+  return (d < 0 && idx <= 0 && x >= xPrimero - 1) || (d > 0 && idx >= n - 1 && x <= xUltimo + 1);
+}
+
+/* Un paso del muelle (Euler en pasos de 8 ms): devuelve [x, v] */
+export function pasoMuelle(x, v, objetivo, dt, rigidez = 190, roce = 2 * Math.sqrt(190) * 0.66) {
+  const t = Math.min(0.034, Math.max(0.001, numero(dt, 0.016)));
+  let n = Math.ceil(t / 0.008); const h = t / n;
+  let px = numero(x), pv = numero(v);
+  while (n--) { const a = rigidez * (objetivo - px) - roce * pv; pv += a * h; px += pv * h; }
+  return [px, pv];
+}
+export const asentada = (x, v, objetivo) => Math.abs(objetivo - x) < 0.25 && Math.abs(v) < 3;
+
+/* Los temas de la estanteria: TODOS los de SECCIONES, en su orden, cada uno con sus
+   libros (los que se abren en esta pagina) y `vacio` si aun no tiene ninguno (su bahia
+   lleva el letrero «Pronto»). `libros` son fichas (fichaLibro) con su `seccion`. */
+export function temasDeLaEstanteria(secciones, libros) {
+  const todos = Array.isArray(libros) ? libros.filter(Boolean) : [];
+  return (Array.isArray(secciones) ? secciones : []).map((s) => {
+    const suyos = todos.filter((l) => l.seccion === s.id);
+    return { ...s, libros: suyos, vacio: suyos.length === 0 };
+  });
+}
 
 export function comprobar(datos) {
   const { SECCIONES, TIPOS, LIBROS, BOOKS, TERMS, GLOSS, CARDS, DEEP, PORTADAS, CARTELERA } = datos;
@@ -344,6 +481,13 @@ export function comprobar(datos) {
     }
     for (const l of IDIOMAS_WEB) {
       if (!s.nombre || !s.nombre[l]) throw new Error(`biblioteca.js: la seccion «${s.id}» no tiene nombre en «${l}».`);
+    }
+    /* La linea de su placa en la estanteria (Biblioteca.astro): sin ella la placa quedaria a medias.
+       El ingles cae al español si falta; una linea larga no cabe en la placa y avisa. */
+    if (!s.lema || typeof s.lema.es !== 'string' || !s.lema.es.trim()) throw new Error(`biblioteca.js: la seccion «${s.id}» no tiene su linea (lema.es) para la placa de la estanteria.`);
+    for (const [l, linea] of Object.entries(s.lema)) {
+      if (typeof linea !== 'string') throw new Error(`biblioteca.js: el lema de «${s.id}» en «${l}» no es un texto.`);
+      if (linea.length > LEMA_LARGO) avisos.push(`El lema de «${s.id}» en «${l}» tiene mas de ${LEMA_LARGO} letras: en la placa del telefono no cabe en dos lineas.`);
     }
   }
 

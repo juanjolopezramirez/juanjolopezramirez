@@ -1,30 +1,44 @@
 ---
 import { enElIdioma } from '../i18n/origen.js';
 import { SECCIONES, LIBROS, TIPOS, PORTADAS, CARTELERA } from '../data/biblioteca.js';
+import { DEFS, adornoDe } from '../data/adornos.js';
 import { TERMS } from '../i18n/terms.js';
 import { GLOSS, CARDS } from '../i18n/term-cards.js';
 import { DEEP } from '../i18n/term-book.js';
 import { BOOKS } from '../data/books.js';
-import { fichaLibro, comprobar } from '../scripts/biblioteca.js';
+import { fichaLibro, comprobar, indexar, temasDeLaEstanteria } from '../scripts/biblioteca.js';
 import { lomoDe } from '../data/lomos.js';
+import '../styles/nogal.css';
 import '../styles/biblioteca.css';
 
-/* La biblioteca de Recursos: estanterias con los libros de canto.
+/* «LIBROS» EN RECURSOS: UNA ESTANTERIA DE NOGAL QUE SE PASA DE LADO (aprobada el
+   2026-11-30: pendientes/recursos-estanteria/, prototipo v2).
+
+   Una BAHIA por tema con libros, en el orden de SECCIONES, en fila: la del centro
+   se ve de frente y las de los lados asoman en penumbra, un poco giradas. Cada
+   bahia empieza por su CABECERA —la placa de laton con el nombre del tema y su
+   linea (`lema`) y, de pie en la tabla, el adorno del tema (data/adornos.js)— y
+   sigue con los lomos en una o dos tablas. Las revistas (pasta blanda) van al final, de
+   pie en su revistero. Si un tema no cabe en dos tablas, sigue en la bahia de al
+   lado («Más libros de este tema.»): eso lo reparte el script, que es quien sabe
+   cuanto mide la pantalla.
+
+   TODA LA SECCION CABE EN UNA PANTALLA: el alto de las tablas sale del alto que
+   queda (scripts/estanteria.js). Se pasa con el dedo o el raton (con inercia y un
+   muelle), las flechas, el teclado (← →, Inicio, Fin), la rueda de lado, las
+   fichas de los temas y el Tab (el libro que recibe el foco trae su bahia).
 
    Los datos y por que son asi, en data/biblioteca.js y scripts/biblioteca.js;
-   el comportamiento (abrir el libro, la direccion de cada uno, la ola, el
-   ultimo leido), en site.js → initBiblioteca().
+   abrir el libro, la ola, el ultimo leido y la direccion, en site.js →
+   initBiblioteca(); el carrusel, en scripts/estanteria.js.
 
-   CADA TEMA CON LIBROS ES UN MUEBLE. Los temas sin libros no se dibujan: ni
-   «pronto» ni su nombre (data/biblioteca.js). Los libros se ven por el lomo,
-   sobre su tabla; el lomo es el que dibujo a mano quien hizo el libro
-   (public/assets/lomos/) o, si no, uno que se dibuja solo con el tono del
-   libro (`tono`; o el color de su carton, o el pino), la palabra y el titulo. Un libro de pasta blanda (revista, comic) es
-   mas fino y lleva grapa.
+   TODOS LOS TEMAS SE DIBUJAN (2026-11-30): el que aun no tiene libros lleva su placa,
+   su adorno y, apoyado en la tabla, un letrero «Pronto». Una bahia cuyos libros caben
+   en una tabla es un mueble de UNA tabla; dos, solo si hacen falta (el script decide).
 
-   SIN JAVASCRIPT sigue siendo una pagina: cada libro es un enlace de verdad a
-   su ancla (#ahava), que lleva a su lomo, y todos los muebles se ven. El
-   script solo añade abrirlo, la ola, filtrar y recordar.
+   SIN JAVASCRIPT sigue siendo una pagina: cada libro es un enlace de verdad a su
+   ancla (#ahava), las bahias se deslizan con la barra de la fila y todas sus
+   tablas se ven.
 
    EL IDIOMA. Los libros que no son de una palabra solo estan en español e
    ingles; en una pagina que no es de su idioma se ven igual, con una marca ES
@@ -35,7 +49,7 @@ const say = (o) => (o ? (o[lang] ?? o.es) : '');
 const base = import.meta.env.BASE_URL;
 
 /* La comprobacion de los datos para la compilacion, una sola vez por cambio
-   de datos (esta pagina se pinta cinco veces y en desarrollo cada vez que se
+   de datos (esta pagina se pinta una vez por idioma y en desarrollo cada vez que se
    recarga). Un libro mal puesto para aqui; lo que no es grave, avisa. */
 const firma = JSON.stringify([LIBROS, PORTADAS, CARTELERA, SECCIONES, Object.keys(BOOKS)]);
 if (globalThis.__bibliotecaFirma !== firma) {
@@ -56,72 +70,156 @@ const libros = LIBROS.map((b) => {
   return f && { ...f, lomo: lomoDe(f.id, f.idioma, f.grosor, base) };
 }).filter(Boolean);
 
-/* Los muebles: solo los temas que tienen algun libro, en el orden de SECCIONES. */
-const muebles = SECCIONES.map((s) => ({ ...s, libros: libros.filter((l) => l.seccion === s.id) })).filter((m) => m.libros.length);
-/* Con un solo mueble no hay nada que filtrar. */
-const conFiltro = muebles.length >= 2;
+/* Las bahias: TODOS los temas de SECCIONES, en su orden (decidido el 2026-11-30). El
+   que aun no tiene libros lleva su placa, su adorno y, en la tabla, un letrero «Pronto».
+   Cada libro lleva su indice para la busqueda de la cabecera (initBuscarHero): el
+   titulo, la linea, la palabra en su alfabeto, su id y el nombre de su tema, ya
+   sin acentos ni mayusculas. */
+const muebles = temasDeLaEstanteria(SECCIONES, libros).map((s) => {
+  const suyos = s.libros.map((l) => ({ ...l, indice: indexar([l.titulo, l.glosa, l.guion, l.id, say(s.nombre), s.nombre.es]) }));
+  return { ...s, adorno: adornoDe(s.id), duros: suyos.filter((l) => !l.blando), blandos: suyos.filter((l) => l.blando) };
+});
+/* Con un solo tema no hay a donde saltar: sin fichas. */
+const conTemas = muebles.length >= 2;
+/* El nombre de un lomo: el titulo (y su linea); si esta en otro idioma, lo dice. El
+   grupo de la bahia ya dice que es un estante de libros: sin «Libro:» delante de cada uno. */
+const enOtro = (b) => (b.marca ? ` (${enElIdioma(lang, b.idioma, t)})` : '');
+const etiqueta = (i, m) => t('lib.shelf.of').replace('{i}', String(i + 1)).replace('{n}', String(muebles.length)).replace('{tema}', say(m.nombre));
 ---
 {muebles.length > 0 && (
-<section class="biblio" id="biblioteca" aria-labelledby="biblio-titulo" data-biblioteca data-filtrable data-libre data-sigue-tema>
-  <div class="biblio__shell">
-    <h2 class="biblio__title" id="biblio-titulo" data-lift>{t('lib.title')}</h2>
-    <p class="biblio__lead" data-lift>{t('lib.lead')}</p>
+<section class="biblio" id="biblioteca" aria-labelledby="biblio-titulo" data-biblioteca data-libre data-sigue-tema>
+  {/* Los degradados de los adornos (laton, hueso, nogal…), una sola vez */}
+  <svg class="biblio__defs" width="0" height="0" aria-hidden="true" focusable="false"><defs set:html={DEFS}></defs></svg>
 
-    {/* Se pinta en el navegador, solo si hay un libro leido (initBiblioteca). */}
-    <a class="seguir" href="#biblioteca" data-seguir hidden>
-      <span class="seguir__marca">{t('lib.continue')}</span>
-      <span class="seguir__titulo" data-seguir-titulo></span>
-    </a>
-
-    {conFiltro && (
-      <div class="cards__filter biblio__filtro" data-filter-bar>
-        <div class="faxis" role="group" aria-label={t('lib.topic')} data-axis="tema">
-          <span class="faxis__label">{t('lib.topic')}</span>
-          <span class="faxis__chips">
-            {muebles.map((m) => (
-              <button class="chip" type="button" data-filter={m.id} aria-pressed="false">{say(m.nombre)}</button>
-            ))}
-          </span>
-        </div>
-        <button class="cards__clear" type="button" data-filter-clear aria-label={t('lib.clear')} hidden>{t('filter.clear')}</button>
+  <div class="biblio__cabeza">
+    <div class="biblio__texto">
+      <h2 class="biblio__title" id="biblio-titulo">{t('lib.title')}</h2>
+      <p class="biblio__lead">{t('lib.lead')}</p>
+      {/* Se pinta en el navegador, solo si hay un libro leido (initBiblioteca). */}
+      <a class="seguir" href="#biblioteca" data-seguir hidden>
+        <span class="seguir__marca">{t('lib.continue')}</span>
+        <span class="seguir__titulo" data-seguir-titulo></span>
+      </a>
+    </div>
+    {conTemas && (
+      /* Las fichas solo sirven con JavaScript: nacen escondidas y las enseña scripts/estanteria.js */
+      <div class="biblio__temas" role="group" aria-label={t('lib.shelf.goto')} data-estanteria-temas hidden>
+        <span class="biblio__temas-rotulo" aria-hidden="true">{t('lib.topic')}</span>
+        {muebles.map((m) => (
+          <button class="biblio__chip" type="button" data-tema-id={m.id} aria-current="false">{say(m.nombre)}</button>
+        ))}
       </div>
     )}
-    {/* Lo que queda tras filtrar, para quien no lo ve (initBiblioteca). */}
-    <p class="sr-only" role="status" data-biblio-estado></p>
+  </div>
 
-    <ul class="biblio__lista" role="list" data-filtrable-lista>
-      {muebles.map((m) => (
-        <li class="estante" data-tags={m.id}>
-          <h3 class="estante__nombre">{say(m.nombre)}</h3>
-          <div class="estante__mueble">
-          <ul class="estante__libros" role="list">
-            {m.libros.map((b, i) => (
-              <li class="libro-item" id={b.id} style={`--i:${i}`} data-grosor={b.grosor} data-tipo={b.blando ? 'blando' : 'duro'}>
-                <a class="libro" href={`#${b.id}`} data-libro={b.id} data-portada={b.portada} data-titulo={b.glosa ? `${b.titulo} · ${b.glosa}` : b.titulo} aria-haspopup="dialog">
-                  {/* El lomo es lo que se ve; el nombre accesible va aparte (abajo) */}
-                  <span class:list={['libro__lomo', { 'libro__lomo--hecho': b.lomo }]} aria-hidden="true"
-                        style={b.lomo ? undefined : `--fondo:${b.color.fondo};--tinta:${b.color.tinta}`}>
-                    {b.lomo ? (
-                      <img class="libro__foto" src={b.lomo} alt="" decoding="async" loading="lazy" />
-                    ) : (
-                      <>
-                        {b.guion && <span class="lomo__guion" lang={b.lengua}>{b.guion}</span>}
-                        <span class="lomo__titulo" lang={b.idioma}>{b.titulo}</span>
-                        {b.blando && <span class="lomo__grapa"></span>}
-                      </>
-                    )}
-                    {b.marca && <span class="lomo__marca">{b.marca}</span>}
-                  </span>
-                  {/* El nombre accesible: «Libro (en ingles):» va en el idioma de la PAGINA; solo el titulo y el subtitulo, en el del libro (y solo si es otro) */}
-                  <span class="sr-only">{t('lib.book')}{b.marca ? ` (${enElIdioma(lang, b.idioma, t)})` : ''}: <span lang={b.marca ? b.idioma : undefined}>{b.titulo}.{b.glosa ? ` ${b.glosa}` : ''}</span></span>
-                </a>
-              </li>
-            ))}
-          </ul>
+  <div class="estanteria" data-estanteria data-etiqueta={t('lib.shelf.of')} data-etiqueta-mas={t('lib.shelf.moreLabel')}>
+    <div class="estanteria__ventana" role="region" aria-roledescription={t('lib.shelf.carousel')} aria-label={t('lib.shelf.region')} tabindex="0" data-estanteria-ventana>
+      <div class="estanteria__lampara" aria-hidden="true"><span class="estanteria__foco"></span></div>
+      <div class="estanteria__carril">
+        {muebles.map((m, n) => (
+          <div class="estante bahia" id={`estante-${m.id}`} data-tema={m.id} data-nombre={say(m.nombre)} data-tablas="2" data-vacio={m.vacio ? '' : undefined}
+              role="group" aria-roledescription={t('lib.shelf.role')} aria-label={etiqueta(n, m)}>
+            <div class="bahia__mueble">
+              <ul class="estante__libros bahia__fila" role="list">
+                {/* La cabecera: la placa y el adorno del tema, juntos, al principio */}
+                <li class="bahia__cabecera">
+                  <div class="placa">
+                    <div class="placa__carta">
+                      <h3 class="estante__nombre placa__nombre" id={`tema-${m.id}`}>{say(m.nombre)}</h3>
+                      <p class="placa__linea">{say(m.lema)}</p>
+                    </div>
+                  </div>
+                  <div class="adorno" aria-hidden="true" data-adorno={m.adorno.clave} style={`--ar:${(m.adorno.ancho / 140).toFixed(4)}`}>
+                    <svg viewBox={`0 0 ${m.adorno.ancho} 140`} focusable="false" set:html={m.adorno.cuerpo}></svg>
+                  </div>
+                </li>
+                {/* Un tema sin libros: un letrero «Pronto» apoyado en la tabla */}
+                {m.vacio && (
+                  <li class="bahia__pronto"><span class="letrero"><span class="letrero__carta">{t('soon.badge')}</span></span></li>
+                )}
+                {[...m.duros, ...(m.blandos.length ? [null] : [])].map((b, i) => b ? (
+                  <li class="libro-item" id={b.id} data-grosor={b.grosor} data-tipo="duro" data-buscar={b.indice}>
+                    <a class="libro" href={`#${b.id}`} data-libro={b.id} data-portada={b.portada} data-titulo={b.glosa ? `${b.titulo} · ${b.glosa}` : b.titulo} aria-haspopup="dialog">
+                      {/* El lomo es lo que se ve; el nombre accesible va aparte (abajo) */}
+                      <span class:list={['libro__lomo', { 'libro__lomo--hecho': b.lomo }]} aria-hidden="true"
+                            style={b.lomo ? undefined : `--fondo:${b.color.fondo};--tinta:${b.color.tinta}`}>
+                        {b.lomo ? (
+                          <img class="libro__foto" src={b.lomo} alt="" decoding="async" loading="lazy" />
+                        ) : (
+                          <>
+                            {b.guion && <span class="lomo__guion" lang={b.lengua}>{b.guion}</span>}
+                            <span class="lomo__titulo" lang={b.idioma}>{b.titulo}</span>
+                          </>
+                        )}
+                        {b.marca && <span class="lomo__marca">{b.marca}</span>}
+                      </span>
+                      {/* El titulo y el subtitulo, en el idioma del libro (si es otro); «(en ingles)», en el de la PAGINA */}
+                      <span class="sr-only"><span lang={b.marca ? b.idioma : undefined}>{b.titulo}.{b.glosa ? ` ${b.glosa}` : ''}</span>{enOtro(b)}</span>
+                    </a>
+                  </li>
+                ) : (
+                  /* El revistero: una caja baja de nogal con las revistas de pie, al final de la fila */
+                  <li class="revistero">
+                    <ul class="revistero__libros" role="list" aria-label={t('lib.magazines')}>
+                      {m.blandos.map((b) => (
+                        <li class="libro-item" id={b.id} data-grosor="fino" data-tipo="blando" data-buscar={b.indice}>
+                          <a class="libro" href={`#${b.id}`} data-libro={b.id} data-portada={b.portada} data-titulo={b.glosa ? `${b.titulo} · ${b.glosa}` : b.titulo} aria-haspopup="dialog">
+                            <span class:list={['libro__lomo', { 'libro__lomo--hecho': b.lomo }]} aria-hidden="true"
+                                  style={b.lomo ? undefined : `--fondo:${b.color.fondo};--tinta:${b.color.tinta}`}>
+                              {b.lomo ? (
+                                <img class="libro__foto" src={b.lomo} alt="" decoding="async" loading="lazy" />
+                              ) : (
+                                <>
+                                  {b.guion && <span class="lomo__guion" lang={b.lengua}>{b.guion}</span>}
+                                  <span class="lomo__titulo" lang={b.idioma}>{b.titulo}</span>
+                                  <span class="lomo__grapa"></span>
+                                </>
+                              )}
+                              {b.marca && <span class="lomo__marca">{b.marca}</span>}
+                            </span>
+                            <span class="sr-only"><span lang={b.marca ? b.idioma : undefined}>{b.titulo}.{b.glosa ? ` ${b.glosa}` : ''}</span>{enOtro(b)}</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+              {/* La bahia que no esta en el centro queda en penumbra (el script mueve la opacidad); la placa queda por encima */}
+              <span class="bahia__velo" aria-hidden="true"></span>
+            </div>
           </div>
-        </li>
-      ))}
-    </ul>
+        ))}
+      </div>
+      <div class="estanteria__luz" aria-hidden="true"></div>
+    </div>
+
+    {/* Las flechas y la cuenta: solo con JavaScript y con dos bahias o mas (scripts/estanteria.js) */}
+    <div class="estanteria__mandos" data-estanteria-mandos hidden>
+      <button class="estanteria__flecha" type="button" data-ir="-1" aria-label={t('lib.shelf.prev')} aria-disabled="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <p class="estanteria__contador" aria-hidden="true"><span data-pos>1</span> <span class="estanteria__de">/ <span data-total>{muebles.length}</span></span></p>
+      <button class="estanteria__flecha" type="button" data-ir="1" aria-label={t('lib.shelf.next')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+    {/* Al llegar a una bahia, para quien no la ve: «2 de 9: Teología» */}
+    <p class="sr-only" role="status" aria-live="polite" data-anuncio></p>
+
+    {/* La bahia de continuacion, cuando un tema no cabe en dos tablas: su placa sin adorno */}
+    <template data-sigue-plantilla>
+      <div class="estante bahia bahia--sigue" role="group" aria-roledescription={t('lib.shelf.role')} data-tablas="2">
+        <div class="bahia__mueble">
+          <ul class="estante__libros bahia__fila" role="list">
+            <li class="bahia__cabecera bahia__cabecera--sigue" aria-hidden="true">
+              <div class="placa"><div class="placa__carta"><span class="placa__nombre" data-sigue-nombre></span><span class="placa__linea">{t('lib.shelf.more')}</span></div></div>
+            </li>
+          </ul>
+          <span class="bahia__velo" aria-hidden="true"></span>
+        </div>
+      </div>
+    </template>
   </div>
 </section>
 )}

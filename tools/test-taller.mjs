@@ -2630,7 +2630,7 @@ await ok('Recursos: el titulo mide 120 como mucho (se recorta y se avisa), y la 
   assert.equal(R.tipoDeEdicion(true), 'revista');
   assert.equal(R.tipoDeEdicion(false), 'tapa-dura');
   assert.equal(R.tipoDeEdicion(undefined), 'revista');
-  assert.deepEqual(R.TEMAS.map((t) => t.id), ['tecnologia', 'teologia', 'contrabando', 'diseno', 'musica', 'prompts', 'viajes', 'experiencias']);
+  assert.deepEqual(R.TEMAS.map((t) => t.id), ['tecnologia', 'teologia', 'contrabando', 'diseno', 'matematicas', 'musica', 'prompts', 'viajes', 'experiencias']);
 });
 await ok('Recursos: un titulo de 120 letras con un emoji en el borde no se parte (ni lo corta el modelo del libro)', () => {
   const emoji = String.fromCodePoint(0x1F600);

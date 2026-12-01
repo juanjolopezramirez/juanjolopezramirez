@@ -1,56 +1,747 @@
 /* =============================================================
-   LA BIBLIOTECA de Recursos (components/Biblioteca.astro)
+   «LIBROS» EN RECURSOS: LA ESTANTERIA DE NOGAL (components/Biblioteca.astro)
+   Aprobada el 2026-11-30 (pendientes/recursos-estanteria/, prototipo v2).
 
-   Una sala clara con repisas, no tarjetas: un MUEBLE por tema, con los libros
-   de pie y de canto —se ve el lomo— sobre repisas vistas de frente. Solo se
-   dibujan los temas que tienen libros (ni «pronto» ni nombres vacios).
+   Una fila de BAHIAS de nogal —el mueble de la sala de la cabecera: marco,
+   fondo oscuro, tablas, la luz calida de la lampara, la sombra en la pared—
+   sobre la pared dorada, que se pasan de lado como un carrusel. Una bahia por
+   tema; cada una empieza por su cabecera (la placa de laton y el adorno del
+   tema) y sigue con los lomos en DOS tablas. Las revistas, en su revistero.
 
-   LA PALETA ES LA DEL ORO Y EL HUESO DE LA CASA, nunca el verde: la pared es el
-   oro (--ring-300) muy rebajado sobre el papel, las repisas son el mismo oro
-   mas hondo y las sombras son oro hondo (--ring-700) con poca fuerza. Nada de
-   pino ni de celtic en el fondo (lo pidio el fundador); los lomos si llevan
-   sus colores (data/biblioteca.js → `tono`). De noche es la misma sala con la
-   luz baja: carbon calido, no verde.
+   TODA LA SECCION CABE EN UNA PANTALLA. El alto de una tabla (--fila) lo pone
+   scripts/estanteria.js segun el alto que queda, en pixeles ENTEROS (la tabla se
+   repite cada --fila hacia abajo: un valor fraccionario la desalinea). Lo demas
+   son las piezas fijas del mueble. Sin JavaScript la fila de bahias se desliza
+   con su barra y cada bahia crece lo que haga falta.
 
-   EL VOLUMEN sale de tres cosas, todas de CSS:
-     · cada repisa tiene su CARA de arriba (clara, con luz), su CANTO de
-       frente (el oro hondo) y un filo; y bajo el canto cae una SOMBRA sobre la
-       pared;
-     · la luz entra por arriba a la derecha, asi que cada libro es mas claro por
-       la derecha y su sombra cae a la izquierda;
-     · todo el mueble proyecta su SOMBRA LARGA en la pared, abajo a la
-       izquierda (`drop-shadow` sin desenfoque: es una copia desplazada, y por
-       eso lleva la silueta de los libros y de las repisas).
-
-   EL LOMO es lo que se ve. Si quien hizo el libro lo dibujo
-   (public/assets/lomos/, ficha en data/lomos.js), es una imagen; si no, se
-   dibuja solo: el color del libro, la palabra en su alfabeto y el titulo
-   girado. Los de pasta blanda (revista, comic) son finos y llevan grapa.
-
-   LAS MEDIDAS son las de la ficha de lomos. El alto del lomo es el mismo para
-   todos (224 / 256 / 288 px segun la pantalla) y el ancho, el de su grosor
-   (fino / medio / grueso). Cada fila mide lo mismo (--fila, en pixeles
-   ENTEROS: un valor fraccionario desalinearia la repisa que se repite en
-   vertical) y eso permite repetir la repisa y su sombra, una por fila.
+   LA PALETA. La pared y la madera son las de la sala (nogal.css, --s-*); el
+   fondo de cada bahia es mas hondo de noche. La placa es una ficha de hueso con
+   su tinta fija (siempre es papel claro). Fuera de la madera, los botones y las
+   fichas siguen el tema de la casa (--slate, --paper). Nada de verde.
 
    LA OLA. El libro sube por --ola (0 a 1): con el raton, site.js la calcula
    para cada lomo segun lo lejos que esta del puntero (initBiblioteca); sin
-   JavaScript, o con el teclado, lo hace este CSS (:hover y :focus-visible
-   suben el lomo y, menos, a sus vecinos). Todo el movimiento es `translate` y
-   `rotate`, que no obligan al navegador a recolocar nada. Con movimiento
-   reducido no hay ola: solo sube un poco el lomo que se toca.
+   JavaScript, o con el teclado, lo hace este CSS. Todo el movimiento es
+   `translate`, `rotate` y `transform`, que no obligan a recolocar nada.
 
-   OJO CON EL FONDO. initTema (site.js, `fondoEn`) mira el primer elemento
-   ancho que hay bajo la mitad de la pantalla para saber si el boton del tema
-   se muestra en el telefono: si lleva una imagen de fondo que no sea el grano
-   del papel, se esconde. Esta sala SI cambia con el tema, y por eso la
-   seccion lleva `data-sigue-tema`: asi se cuenta como papel aunque su color
-   no sea el del papel. Dentro de la sala, `.estante`, `.estante__mueble` y
-   `.estante__libros` siguen SIN fondo propio; la repisa y las sombras viven
-   en pseudoelementos.
+   OJO CON EL FONDO. initTema (site.js, `fondoEn`) mira lo que hay bajo la mitad
+   de la pantalla para saber si el boton del tema se muestra en el telefono: la
+   seccion lleva `data-sigue-tema` y por eso se cuenta como papel.
    ============================================================= */
 
-.biblio,
+.biblio {
+  /* el fondo de cada bahia: de noche, mas hondo */
+  --e-hueco: var(--s-fondo);
+  --e-hueco-claro: var(--s-fondo-claro);
+  --e-canto-bajo: #5c3818;
+  --e-zocalo: #3f2611;
+  --e-placa-tinta: #2B3A43;
+  --e-placa-tinta-2: #46555d;
+  /* el aro de foco de los lomos: hueso por fuera y casi negro por dentro (la madera es oscura de dia y de noche) */
+  --e-aro-ext: #F1EFE9;
+  --e-aro-int: #1a0f06;
+  --e-chip: color-mix(in srgb, var(--slate) 8%, transparent);
+  --e-chip-encima: color-mix(in srgb, var(--slate) 15%, transparent);
+
+  position: relative;
+  box-sizing: border-box;
+  /* Una pantalla si cabe; si no (zoom, telefono tumbado, ventana baja), crece y la pagina
+     se desplaza: nada se recorta. La seccion lleva `data-libre` (initDiapositivas no la salta). */
+  min-height: max(520px, 100vh); min-height: max(520px, 100svh);
+  display: grid; grid-template-rows: auto minmax(min-content, 1fr); grid-template-columns: minmax(0, 1fr);
+  /* Arriba libra la cabecera flotante del sitio */
+  padding-top: var(--header-h);
+  background-color: var(--s-pared);
+  background-image:
+    radial-gradient(ellipse 80% 40rem at 82% 0%, var(--s-luz), transparent 70%),
+    var(--grano), var(--fibra);
+  background-size: 100% 100%, var(--grano-tam) var(--grano-tam), var(--fibra-tam) var(--fibra-tam);
+  background-repeat: no-repeat, repeat, repeat;
+  color: var(--slate);
+  /* El gris de segundo orden sobre la pared: el slate 400 a secas da 4.3:1; el «hundido», 5.8 de dia y 8.4 de noche */
+  --slate-400: var(--slate-400-hundido);
+  /* Las bahias de los lados y sus sombras se salen: que no creen desplazamiento lateral */
+  overflow-x: clip;
+  /* La costura con la cabecera de arriba: una sombra suave que cae sobre la pared */
+  box-shadow: inset 0 14px 18px -14px color-mix(in srgb, var(--ring-700) 40%, transparent);
+}
+html[data-tema="oscuro"] .biblio { --e-hueco: #321e0e; --e-hueco-claro: #482c14; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-tema="claro"]) .biblio { --e-hueco: #321e0e; --e-hueco-claro: #482c14; }
+}
+.biblio ::selection { background: color-mix(in srgb, var(--ring-300) 70%, transparent); color: #2B3A43; }
+.biblio__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ---- La cabecera de la seccion: el titulo, la linea y los temas ---- */
+.biblio__cabeza {
+  display: grid; justify-items: center; gap: .3rem;
+  padding: 14px 16px 0;
+  text-align: center;
+}
+.biblio__texto { display: grid; justify-items: center; gap: .3rem; }
+.biblio__title {
+  margin: 0;
+  font-family: var(--serif); font-weight: 400;
+  font-size: 2.35rem; line-height: 1; letter-spacing: -.02em;
+  color: var(--slate);
+  text-wrap: balance;
+}
+.biblio__lead { margin: 0; font-size: .95rem; color: var(--slate-400-hundido); }
+.biblio__temas {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 6px; margin-top: .55rem;
+}
+.biblio__temas-rotulo {
+  margin-right: .15rem;
+  font-size: .64rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--slate-400-hundido);
+}
+.biblio__temas[hidden] { display: none; }
+.biblio__chip {
+  /* con borde, en alto contraste sigue siendo un boton; el relleno pierde ese pixel para que las fichas midan lo del prototipo */
+  min-height: 32px; padding: calc(.3rem - 1px) calc(.72rem - 1px) calc(.34rem - 1px);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--e-chip); color: var(--slate-400-hundido);
+  font: 600 .78rem/1.2 var(--sans);
+  cursor: pointer;
+  transition: background-color .2s var(--ease), color .2s var(--ease);
+}
+.biblio__chip:hover { background: var(--e-chip-encima); color: var(--slate); }
+.biblio__chip[aria-current="true"] { background: var(--slate); color: var(--paper); }
+.biblio__chip:focus-visible, .estanteria__flecha:focus-visible { outline: 2px solid var(--slate); outline-offset: 2px; }
+
+/* ---- Seguir leyendo: una ficha pequeña bajo la linea, sin robar alto ---- */
+.seguir {
+  display: inline-flex; align-items: baseline; gap: .5rem;
+  max-width: 100%;
+  margin-top: .3rem;
+  padding: .32rem .8rem .36rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ring-700) 35%, transparent);
+  background-color: var(--papel-alto);
+  color: var(--slate);
+  text-decoration: none;
+  box-shadow: 0 6px 12px -8px var(--s-sombra);
+  transition: translate .25s var(--ease), border-color .2s var(--ease);
+}
+.seguir[hidden] { display: none; }
+.seguir:hover { translate: 0 -2px; border-color: color-mix(in srgb, var(--ring-700) 70%, transparent); }
+.seguir:focus-visible { outline: 2px solid var(--slate); outline-offset: 2px; }
+.seguir__marca {
+  font-size: .62rem; font-weight: 700;
+  letter-spacing: .1em; text-transform: uppercase;
+  color: var(--slate-400-hundido);
+}
+.seguir__titulo { font-family: var(--serif); font-size: .98rem; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (min-width: 700px) {
+  .biblio__cabeza {
+    grid-template-columns: auto 1fr; align-items: end; justify-items: start;
+    column-gap: 3rem;
+    width: 100%; max-width: 78rem; margin: 0 auto;
+    box-sizing: border-box;
+    padding: 22px 40px 0;
+    text-align: start;
+  }
+  .biblio__texto { justify-items: start; gap: .25rem; }
+  .biblio__title { font-size: 3rem; }
+  .biblio__lead { font-size: 1rem; }
+  .biblio__temas { justify-content: flex-end; justify-self: stretch; margin: 0; }
+  .biblio__chip { min-height: 34px; font-size: .8rem; padding: calc(.34rem - 1px) calc(.8rem - 1px) calc(.38rem - 1px); }
+}
+
+/* ---- El carrusel: medidas ----
+   --fila la pone el script segun el alto que queda. Lo demas son las piezas
+   fijas del mueble (el script las lee para medir). */
+.estanteria {
+  /* Antes del script, un alto aproximado (el script lo deja en pixeles enteros) */
+  --fila: clamp(150px, calc((100svh - var(--header-h) - 22rem) / 2), 262px);
+  --tablas-max: 2;
+  --holgura: 24px;            /* el aire sobre los lomos: mas que lo que suben en la ola */
+  --cara: 6px;
+  --pie: 22px;                /* cara + canto */
+  --lomo-h: calc(var(--fila) - var(--holgura) - var(--pie));
+  --w-fino: calc(var(--lomo-h) * .2);
+  --w-medio: calc(var(--lomo-h) * .245);
+  --w-grueso: calc(var(--lomo-h) * .3);
+  --w-revista: calc(var(--lomo-h) * .17);
+  --sube: 14px;
+  /* telefono */
+  --lampara-h: 34px;
+  --cornisa: 12px;
+  --marco-w: 9px;
+  --marco-top: 9px;
+  --cabeza-h: 84px;
+  --zocalo-h: 18px;
+  --aire-bajo: 4px;
+  --pad: 9px;
+  --bahia-w: calc(100vw - 56px);
+  --entre: 12px;
+  --obj-h: calc(var(--lomo-h) * .66);
+  --cabecera-sigue-w: 0px;
+
+  position: relative;
+  display: grid; grid-template-rows: minmax(min-content, 1fr) auto; grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+@media (min-width: 700px) {
+  .estanteria {
+    --holgura: 28px;
+    --sube: 18px;
+    --lampara-h: 46px;
+    --cornisa: 16px;
+    --marco-w: 14px;
+    --marco-top: 12px;
+    --cabeza-h: 0px;
+    --zocalo-h: 24px;
+    --aire-bajo: 10px;
+    --pad: 16px;
+    --bahia-w: clamp(500px, 50vw, 660px);
+    --entre: 46px;
+    --cabecera-w: 262px;
+    --cabecera-sigue-w: 276px;     /* la cabecera y su margen */
+    --obj-h: calc(var(--lomo-h) * .74);
+  }
+}
+
+/* La ventana: lo que se ve del carrusel (sin JavaScript, se desliza con su barra) */
+.estanteria__ventana {
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+  /* Su alto minimo: el mueble mas alto entero. Asi la tabla de abajo nunca se recorta. */
+  min-height: calc(var(--lampara-h) + var(--cornisa) + var(--marco-top) + var(--cabeza-h) + var(--zocalo-h) + var(--aire-bajo) + var(--tablas-max) * var(--fila));
+  display: flex; flex-direction: column; justify-content: center;
+  overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  padding-top: var(--lampara-h);
+  padding-bottom: var(--aire-bajo);
+}
+.estanteria__ventana:focus-visible { outline: none; }
+/* El aro de la ventana, encima de las bahias (un outline hacia dentro quedaba debajo) */
+.estanteria__ventana:focus-visible::after {
+  content: ""; position: absolute; z-index: 20; inset: 3px; pointer-events: none;
+  border: 2px solid var(--slate); border-radius: 4px;
+}
+.estanteria__carril {
+  list-style: none; margin: 0; padding-block: 0;
+  /* todas las bahias, de una o dos tablas, se apoyan en la misma linea del suelo */
+  display: flex; align-items: flex-end; gap: var(--entre);
+  width: max-content;
+  padding-inline: calc((100% - var(--bahia-w)) / 2);
+}
+.estanteria.is-js .estanteria__ventana {
+  overflow: clip;
+  scroll-snap-type: none;
+  touch-action: pan-y;
+  user-select: none; -webkit-user-select: none;
+  cursor: grab;
+}
+.estanteria.is-arrastrando .estanteria__ventana { cursor: grabbing; }
+.estanteria.is-js .estanteria__carril { padding-inline: 0; will-change: transform; }
+
+/* La lampara y su luz: siempre sobre la bahia del centro, que es la que esta a la vista */
+.estanteria__lampara {
+  /* --tope-centro: donde empieza la bahia del centro en la ventana (el script); antes del script, arriba */
+  position: absolute; z-index: 6; top: calc(var(--tope-centro, var(--lampara-h)) - 30px); left: calc(50% + var(--bahia-w) * .2);
+  transition: top .45s var(--ease);
+  width: 3.2rem; height: 1.7rem; translate: -50% 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--slate) 80%, #fff) 0, var(--slate) 55%);
+  border-radius: 1.6rem 1.6rem .25rem .25rem;
+  box-shadow: 0 6px 10px -4px rgb(0 0 0 / .35);
+  pointer-events: none;
+}
+.estanteria__lampara::before {             /* el cable */
+  content: ""; position: absolute; left: 50%; bottom: 100%;
+  width: 2px; height: 3rem; translate: -50% 0;
+  background: linear-gradient(0deg, var(--slate) 45%, transparent);
+}
+.estanteria__foco {                        /* la bombilla y su halo */
+  position: absolute; left: 50%; top: 100%;
+  width: 1rem; height: .5rem; translate: -50% -2px;
+  border-radius: 0 0 1rem 1rem;
+  background: #FFF3D6;
+  box-shadow: 0 0 22px 10px rgb(255 226 160 / .65), 0 0 80px 36px rgb(255 226 160 / .3);
+  /* Respira dos veces y se queda (2.2.2: nada se mueve solo sin fin) */
+  animation: estanteria-respira 9s ease-in-out 2;
+}
+.estanteria__luz {
+  position: absolute; z-index: 5; pointer-events: none;
+  top: var(--tope-centro, var(--lampara-h)); left: 50%; translate: -50% 0;
+  width: calc(var(--bahia-w) * 1.1); height: calc(var(--alto-centro, 400px) * .8);
+  background: radial-gradient(ellipse 55% 60% at 66% 2%, var(--s-calida), transparent 72%);
+  mix-blend-mode: soft-light;
+  animation: estanteria-respira 9s ease-in-out 2;
+  transition: top .45s var(--ease), height .45s var(--ease);
+}
+/* Mientras se mueve, o fuera de la vista, la lampara no respira */
+.estanteria.is-moviendo .estanteria__foco, .estanteria.is-moviendo .estanteria__luz,
+.estanteria.is-fuera .estanteria__foco, .estanteria.is-fuera .estanteria__luz { animation-play-state: paused; }
+/* En el telefono la capa de luz (una mezcla a pantalla entera) no compensa lo que cuesta */
+@media (max-width: 699px) { .estanteria__luz { display: none; } }
+@keyframes estanteria-respira { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+
+/* ---- Una bahia: un mueble de nogal con su cornisa, su zocalo y dos tablas ---- */
+.bahia {
+  position: relative; flex: none;
+  box-sizing: border-box;
+  width: var(--bahia-w);
+  padding-top: var(--cornisa);
+  padding-bottom: var(--zocalo-h);
+  scroll-snap-align: center;
+  transform-origin: 50% 55%;
+  backface-visibility: hidden;
+}
+.bahia__mueble {
+  position: relative;
+  /* Su propio apilado: las tablas (z -1) por encima del fondo, el velo (8) por encima de
+     los libros y la placa (9) por encima del velo, para que se siga leyendo */
+  isolation: isolate;
+  padding-top: var(--cabeza-h);
+  border: var(--marco-w) solid var(--s-marco);
+  border-top-width: var(--marco-top);
+  border-bottom-width: 0;
+  border-image: linear-gradient(90deg, var(--s-marco), var(--s-marco-claro) 50%, var(--s-marco)) 1;
+  background-color: var(--e-hueco);
+  background-image:
+    radial-gradient(ellipse 60% 55% at 86% 0%, rgb(255 210 150 / .14), transparent 72%),
+    var(--grano),
+    linear-gradient(180deg, var(--e-hueco) 0, var(--e-hueco-claro) 100%);
+  background-size: 100% 100%, var(--grano-tam) var(--grano-tam), 100% 100%;
+  box-shadow:
+    inset 0 16px 16px -10px rgb(0 0 0 / .55),
+    -22px 26px 40px -14px var(--s-sombra);
+}
+/* la cornisa: una tabla mas ancha que corona la bahia */
+.bahia::before {
+  content: ""; position: absolute; z-index: 2;
+  left: -6px; right: -6px; top: 0;
+  height: var(--cornisa);
+  background:
+    linear-gradient(180deg, rgb(255 235 200 / .3) 0, transparent 2px),
+    linear-gradient(180deg, var(--s-tabla) 0, var(--s-marco-claro) 40%, var(--s-marco) 100%);
+  border-radius: 2px 2px 0 0;
+  box-shadow: 0 6px 8px -5px rgb(0 0 0 / .5);
+}
+/* el zocalo */
+.bahia::after {
+  content: ""; position: absolute; z-index: 2;
+  left: 0; right: 0; bottom: 0;
+  height: var(--zocalo-h);
+  background:
+    linear-gradient(180deg, rgb(0 0 0 / .45) 0, transparent 6px),
+    linear-gradient(90deg, var(--e-zocalo), var(--s-marco) 50%, var(--e-zocalo));
+  box-shadow: -16px 14px 20px -12px var(--s-sombra);
+}
+/* la bahia que no esta en el centro queda en penumbra (el script mueve la opacidad) */
+.bahia__velo {
+  position: absolute; inset: calc(-1 * var(--marco-top)) calc(-1 * var(--marco-w)) 0;
+  z-index: 8; pointer-events: none;
+  background: #140b04;
+  opacity: 0;
+  will-change: opacity;
+}
+
+/* ---- Las tablas: dos por bahia ---- */
+.bahia__fila {
+  --y: calc(var(--fila) - var(--pie));
+  position: relative;
+  list-style: none; margin: 0;
+  padding: 0 var(--pad);
+  display: flex; flex-wrap: wrap; align-items: flex-end; align-content: flex-start;
+  min-height: calc(var(--fila) * 2);
+}
+.estanteria.is-js .bahia__fila { height: calc(var(--fila) * 2); }
+/* Un mueble de UNA tabla: los libros caben en una (el script lo decide) */
+.estanteria.is-js .bahia[data-tablas="1"] .bahia__fila { height: var(--fila); min-height: var(--fila); }
+.bahia__fila::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(180deg,
+    transparent var(--y),
+    #8e5c2e var(--y),
+    var(--s-tabla) calc(var(--y) + var(--cara)),
+    rgb(255 226 180 / .55) calc(var(--y) + var(--cara)),
+    rgb(255 226 180 / .55) calc(var(--y) + var(--cara) + 1px),
+    var(--s-tabla-canto) calc(var(--y) + var(--cara) + 1px),
+    var(--e-canto-bajo) calc(var(--fila) - 1px),
+    #2e1a0a calc(var(--fila) - 1px));
+  background-size: 100% var(--fila);
+  background-repeat: repeat-y;
+}
+.bahia__fila::after {
+  content: ""; position: absolute; left: 0; right: 0; top: var(--fila); bottom: 0; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(180deg, rgb(0 0 0 / .5) 0, transparent 16px);
+  background-size: 100% var(--fila);
+  background-repeat: repeat-y;
+}
+
+/* ---- La cabecera de cada bahia: la placa y el adorno, juntos, al principio ---- */
+.bahia__cabecera {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  height: var(--fila);
+  margin-inline-end: 10px;
+  display: flex; align-items: flex-end;
+  padding-bottom: calc(var(--pie) - var(--cara) / 2 - 3px);
+}
+/* En el telefono la placa va encima de las tablas, alineada con el adorno */
+.bahia__cabecera .placa {
+  position: absolute; left: 0; bottom: calc(100% + 9px);
+  width: max-content; max-width: calc(var(--bahia-w) - 2 * var(--marco-w) - 2 * var(--pad));
+  box-sizing: border-box;
+}
+.bahia__cabecera--sigue { width: 0; margin: 0; }
+.adorno { display: flex; align-items: flex-end; justify-content: center; height: var(--obj-h); pointer-events: none; }
+.adorno svg { display: block; height: 100%; width: auto; aspect-ratio: var(--ar); overflow: visible; }
+
+@media (min-width: 700px) {
+  .bahia__cabecera {
+    width: var(--cabecera-w);
+    margin-inline-end: 14px;
+    display: grid; grid-template-rows: auto minmax(0, 1fr);
+    align-items: stretch;
+    padding-top: 12px;
+  }
+  .bahia__cabecera .placa { position: relative; left: auto; bottom: auto; width: auto; max-width: none; justify-self: stretch; }
+  .bahia__cabecera--sigue { width: var(--cabecera-w); margin-inline-end: 14px; }
+  .adorno { height: 100%; min-height: 0; padding-top: 10px; box-sizing: border-box; }
+  .adorno svg { height: auto; max-height: var(--obj-h); width: auto; max-width: 100%; }
+}
+
+/* La placa: un marco de laton con dos tornillos y una ficha de hueso dentro */
+.placa {
+  position: relative; z-index: 9;
+  display: block;
+  padding: 6px 15px;
+  border-radius: 3px;
+  background: linear-gradient(160deg, var(--ring-300) 0%, var(--ring) 28%, var(--ring-700) 60%, var(--ring) 84%, #ecd29c 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 244 214 / .7),
+    inset 0 -1px 0 rgb(70 42 6 / .55),
+    -7px 9px 12px -6px rgb(0 0 0 / .65);
+}
+.placa::before, .placa::after {             /* los dos tornillos */
+  content: ""; position: absolute; top: 50%;
+  width: 6px; height: 6px; margin-top: -3px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 65% 35%, #F7E8C2, #9A6A1F 62%, #5e400f);
+  box-shadow: 0 0 0 .5px rgb(60 35 5 / .6);
+}
+.placa::before { left: 5px; }
+.placa::after { right: 5px; }
+.placa__carta {
+  display: block;
+  padding: .36rem .7rem .44rem;
+  background-color: #F1EFE9;
+  background-image: var(--grano);
+  background-size: var(--grano-tam) var(--grano-tam);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / .35), inset 0 0 0 1px rgb(90 60 20 / .3);
+  text-align: start;
+  /* su texto se puede seleccionar (la ventana no deja, por el arrastre) */
+  user-select: text; -webkit-user-select: text;
+}
+.placa__nombre {
+  display: block; margin: 0;
+  font-family: var(--serif); font-weight: 400;
+  font-size: 1.06rem; line-height: 1.15; letter-spacing: -.01em;
+  color: var(--e-placa-tinta);
+  text-wrap: balance;
+}
+.placa__linea {
+  display: block; margin: .14rem 0 0;
+  font-size: .78rem; line-height: 1.3;
+  color: var(--e-placa-tinta-2);
+  text-wrap: pretty;
+}
+
+/* ---- «Pronto»: un tema que aun no tiene libros. Una tarjeta de laton y hueso, como la
+   placa pero pequeña, apoyada de pie en la tabla y un poco inclinada contra el fondo ---- */
+.bahia__pronto {
+  position: relative; flex: none;
+  box-sizing: border-box;
+  width: 8.5rem; height: var(--fila);
+  margin-inline: auto;
+  display: flex; align-items: flex-end; justify-content: center;
+  padding-bottom: calc(var(--pie) - var(--cara) / 2);
+}
+.bahia__pronto::before {                    /* su sombra en la tabla, a la izquierda */
+  content: ""; position: absolute; left: 10%; right: 22%;
+  bottom: calc(var(--pie) - var(--cara) / 2 - 4px); height: 8px;
+  background: radial-gradient(closest-side, rgb(0 0 0 / .55), transparent);
+  pointer-events: none;
+}
+.letrero {
+  position: relative; z-index: 9;
+  display: block;
+  padding: 4px 8px;
+  border-radius: 2px;
+  background: linear-gradient(160deg, var(--ring-300) 0%, var(--ring) 30%, var(--ring-700) 62%, var(--ring) 86%, #ecd29c 100%);
+  box-shadow: inset 0 1px 0 rgb(255 244 214 / .7), inset 0 -1px 0 rgb(70 42 6 / .55), -6px 6px 10px -5px rgb(0 0 0 / .6);
+  transform-origin: 50% 100%;
+  rotate: -4deg;
+}
+.letrero__carta {
+  display: block;
+  padding: .3rem .85rem .36rem;
+  background-color: #F1EFE9;
+  background-image: var(--grano);
+  background-size: var(--grano-tam) var(--grano-tam);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / .3), inset 0 0 0 1px rgb(90 60 20 / .3);
+  font-family: var(--serif); font-size: .95rem; line-height: 1.1; letter-spacing: .01em;
+  color: var(--e-placa-tinta);
+  white-space: nowrap;
+}
+
+/* ---- Cada libro: un hueco de una fila de alto, con su lomo apoyado en la tabla ---- */
+.libro-item {
+  --w: var(--w-medio);
+  --ola: 0;
+  position: relative; z-index: 1;
+  flex: none;
+  display: flex; align-items: flex-end;
+  box-sizing: border-box;
+  /* 24px por lo menos: el blanco de un toque (2.5.8); el reparto lo mide asi */
+  width: max(var(--w), 24px); height: var(--fila);
+  margin-inline: 1px;
+  padding: var(--holgura) 0 calc(var(--pie) - var(--cara) / 2);
+  /* La ancla (#ahava) deja el libro bajo la cabecera fija */
+  scroll-margin-top: calc(var(--header-h) + 1rem);
+}
+.libro-item[data-grosor="fino"]   { --w: var(--w-fino); }
+.libro-item[data-grosor="grueso"] { --w: var(--w-grueso); }
+/* NO TODOS LOS LIBROS MIDEN LO MISMO: unos pocos puntos por debajo (hasta un 7%),
+   siempre los mismos y siempre apoyados en la tabla. `--k` solo cambia el alto del lomo. */
+.libro-item:nth-child(4n + 2) { --k: .95; }
+.libro-item:nth-child(4n + 3) { --k: .98; }
+.libro-item:nth-child(4n + 4) { --k: .93; }
+/* Su sombra sobre la tabla: cae a la izquierda, y se achica y se aclara cuando el libro sube */
+.libro-item::before {
+  content: ""; position: absolute; left: -16%; right: 4%;
+  bottom: calc(var(--pie) - var(--cara) / 2 - 4px); height: 8px;
+  background: radial-gradient(closest-side, rgb(0 0 0 / .6), transparent);
+  opacity: calc(1 - var(--ola) * .55);
+  scale: calc(1 - var(--ola) * .16) 1;
+  transition: opacity .18s var(--ease), scale .18s var(--ease);
+  pointer-events: none;
+}
+.libro {
+  position: relative; display: block;
+  width: 100%; height: calc(var(--lomo-h) * var(--k, 1));
+  color: inherit; text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-drag: none;
+  transform-origin: 50% 100%;
+  translate: 0 calc(var(--ola) * var(--sube) * -1);
+  /* la ola inclina un poco a los vecinos (--giro, initBiblioteca) y la estanteria al
+     moverse mece los libros (--inclina, scripts/estanteria.js) */
+  rotate: calc(var(--giro, 0deg) + var(--inclina, 0deg));
+  transition: translate .18s var(--ease), rotate .18s var(--ease);
+}
+/* LA COLA. El <a> sube con la ola pero el hueco del <li> no: la cola cubre el hueco
+   que deja, para que el clic en la parte de abajo del lomo siga abriendo el libro. */
+.libro::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: calc(var(--ola) * var(--sube)); }
+/* El aro de foco, en DOS tonos: una raya de un solo color se perdia contra el lomo de al lado (1.4.11) */
+.libro:focus-visible {
+  outline: 2px solid var(--e-aro-ext); outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--e-aro-int);
+  border-radius: 2px;
+}
+
+/* ---- El lomo ---- */
+.libro__lomo {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center;
+  box-sizing: border-box;
+  width: 100%; height: 100%;
+  padding: 8px 3px 7px;
+  overflow: hidden;
+  border-radius: 2px 2px 1px 1px;
+  background-color: var(--fondo, var(--pine));
+  color: var(--tinta, var(--bone));
+  /* El volumen: la sombra cae a la izquierda (la luz viene de la derecha) */
+  box-shadow: -4px 0 7px -3px rgb(0 0 0 / .55), 1px 0 0 rgb(0 0 0 / .14);
+}
+/* La luz sobre el lomo: un hilo claro por arriba, y de lado mas oscuro a la izquierda y
+   mas claro a la derecha, pasado el titulo (encima del texto bajaba su contraste). */
+.libro__lomo::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / .3) 0, rgb(255 255 255 / .3) 1px, transparent 3px),
+    linear-gradient(90deg, rgb(0 0 0 / .3), rgb(0 0 0 / .08) 16%, transparent 40%, transparent 72%, rgb(255 255 255 / .2) 94%, rgb(0 0 0 / .16));
+}
+.libro__lomo--hecho::after { opacity: .55; }
+.libro__foto { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill; }
+/* El lomo que se dibuja solo: la palabra arriba, el titulo girado debajo */
+.lomo__guion {
+  flex: none; margin-bottom: 6px;
+  font-size: min(calc(var(--w) * .34), 1.05rem); line-height: 1.2;
+  white-space: nowrap; direction: ltr;
+}
+.lomo__titulo {
+  flex: 1; min-height: 0;
+  writing-mode: vertical-rl;
+  overflow: hidden; overflow-wrap: anywhere;
+  font-family: var(--serif);
+  font-size: calc(var(--w) * .3); line-height: 1.12; letter-spacing: .01em;
+  text-align: start;
+}
+.libro-item[data-grosor="fino"] .lomo__titulo { font-size: calc(var(--w) * .34); }
+/* Si lleva pastilla de idioma, el titulo termina antes de ella y no por debajo */
+.libro__lomo:has(.lomo__marca) { padding-bottom: 27px; }
+/* Pasta blanda: la grapa, dos marcas cortas pegadas al canto de la izquierda */
+.lomo__grapa { position: absolute; inset: 0; pointer-events: none; }
+.lomo__grapa::before, .lomo__grapa::after {
+  content: ""; position: absolute; left: 4px; width: 6px; height: 2px;
+  border-radius: 1px; background: currentColor; opacity: .55;
+}
+.lomo__grapa::before { top: 30%; }
+.lomo__grapa::after { bottom: 30%; }
+.libro-item[data-tipo="blando"] .libro__lomo { border-radius: 1px; }
+/* La marca de idioma: ES / EN, cuando el libro esta en otro idioma que la pagina */
+.lomo__marca {
+  position: absolute; left: 50%; bottom: 6px; translate: -50% 0;
+  padding: 3px 4px 2px; border-radius: 2px;
+  background: var(--tinta, var(--bone)); color: var(--fondo, var(--pine));
+  font: 700 .66rem/1 var(--sans); letter-spacing: .06em;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / .25);
+}
+/* El ultimo libro que se leyo: un marcapaginas de papel que asoma por arriba, con su
+   orilla de tinta. Va en el <a>, que sube con el libro, y no en el lomo, que recorta. */
+.libro-item.is-ultimo .libro::before {
+  content: "";
+  position: absolute; z-index: 1; top: -13px; left: 50%; translate: -50% 0;
+  width: 11px; height: 20px;
+  background: #F7F4EB;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ring-700) 60%, #000);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
+  pointer-events: none;
+}
+
+/* ---- El revistero: una caja baja de nogal con las revistas de pie ---- */
+.revistero {
+  position: relative; flex: none;
+  box-sizing: border-box;
+  height: var(--fila);
+  margin-inline-start: auto;
+  padding: var(--holgura) 6px calc(var(--pie) - var(--cara) / 2);
+}
+.revistero__libros {
+  position: relative; z-index: 1;
+  display: flex; align-items: flex-end; gap: 2px;
+  height: 100%; margin: 0; padding: 0; list-style: none;
+}
+.revistero .libro-item { --w: var(--w-revista); --k: .97; width: max(var(--w), 24px); height: 100%; padding: 0; margin: 0; }
+.revistero .libro-item:nth-child(2) { --k: .95; }
+.revistero .libro-item:nth-child(3) { --k: .98; }
+.revistero .libro-item:nth-child(4) { --k: .96; }
+.revistero .libro-item::before { display: none; }
+.revistero::before {                        /* el fondo de la caja */
+  content: ""; position: absolute; z-index: 0; pointer-events: none;
+  left: 3px; right: 3px; bottom: calc(var(--pie) - var(--cara) / 2);
+  height: calc(var(--lomo-h) * .52);
+  background: linear-gradient(90deg, #2a180a, #4a2c14 60%, #5c3a1c);
+  border-radius: 2px 2px 0 0;
+}
+.revistero::after {                         /* el frente, con su filo de laton */
+  content: ""; position: absolute; z-index: 2; pointer-events: none;
+  left: 0; right: 0; bottom: calc(var(--pie) - var(--cara) / 2);
+  height: calc(var(--lomo-h) * .4);
+  background:
+    linear-gradient(180deg, #F4E2B6 0, var(--ring) 1.5px, var(--ring-700) 4px, transparent 4px),
+    linear-gradient(90deg, #4a2c14, var(--s-marco) 35%, var(--s-marco-claro) 82%, #a5703c 94%, var(--s-marco));
+  border-radius: 2px 2px 0 0;
+  box-shadow: -8px 4px 10px -5px rgb(0 0 0 / .6), inset 0 -3px 4px -2px rgb(0 0 0 / .4);
+}
+
+/* ---- La ola, sin JavaScript: el libro que se toca sube y los vecinos, menos.
+   (initBiblioteca la sustituye por la de verdad y pone .con-ola.) ---- */
+@media (hover: hover) and (pointer: fine) {
+  .biblio:not(.con-ola) .libro-item:hover { --ola: 1; z-index: 3; }
+  .biblio:not(.con-ola) .libro-item:hover + .libro-item,
+  .biblio:not(.con-ola) .libro-item:has(+ .libro-item:hover) { --ola: .4; }
+}
+.libro-item:has(:focus-visible) { --ola: 1; z-index: 3; }
+.libro-item:has(:focus-visible) + .libro-item,
+.libro-item:has(+ .libro-item :focus-visible) { --ola: .35; }
+/* El toque en el telefono: el lomo se asoma un instante */
+.libro-item:active { --ola: .27; }
+.estanteria.is-arrastrando .libro-item { --ola: 0 !important; }
+.estanteria.is-moviendo .libro { transition: translate .18s var(--ease); }
+
+/* Antes de que llegue el script (js-curtain lo pone la cabecera de la pagina), la primera
+   pagina ya se parece a la de despues: las de los lados giradas y en penumbra. Si el
+   carrusel no llega, `sin-carrusel` lo deshace y la fila se desliza con su barra. */
+.js-curtain .estanteria:not(.is-js):not(.sin-carrusel) .bahia + .bahia {
+  transform: perspective(1400px) rotateY(-11deg) translateZ(-60px) scale(.95);
+}
+.js-curtain .estanteria:not(.is-js):not(.sin-carrusel) .bahia + .bahia .bahia__velo { opacity: .5; }
+
+/* ---- Los mandos: flechas y posicion ---- */
+.estanteria__mandos {
+  position: relative;
+  display: flex; align-items: center; justify-content: center; gap: .9rem;
+  padding: 6px 16px 12px;
+}
+.estanteria__mandos[hidden] { display: none; }
+.estanteria__flecha {
+  display: grid; place-items: center;
+  width: 44px; height: 44px; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--slate) 24%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--paper) 70%, transparent); color: var(--slate);
+  cursor: pointer;
+  transition: background-color .2s var(--ease), opacity .2s var(--ease);
+}
+.estanteria__flecha:hover:not([aria-disabled="true"]) { background: var(--paper); }
+/* Al llegar al final no se apaga (el foco se caeria): dice que no hay mas */
+.estanteria__flecha[aria-disabled="true"] { opacity: .4; cursor: default; }
+.estanteria__flecha svg { width: 18px; height: 18px; }
+.estanteria__contador {
+  min-width: 5.2ch; margin: 0; text-align: center;
+  font-family: var(--serif); font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--slate);
+}
+.estanteria__de { color: var(--slate-400-hundido); }
+
+@media (prefers-reduced-motion: reduce) {
+  .estanteria__luz, .estanteria__foco { animation: none; }
+  .estanteria__lampara, .estanteria__luz { transition: none; }
+  .js-curtain .estanteria:not(.is-js):not(.sin-carrusel) .bahia + .bahia { transform: none; }
+  .libro, .libro-item::before, .biblio__chip, .estanteria__flecha, .seguir { transition: none; }
+  .libro { rotate: none; }
+  /* Sin ola ni giro: solo el que se toca, y poco */
+  .libro-item:has(:focus-visible) + .libro-item,
+  .libro-item:has(+ .libro-item :focus-visible) { --ola: 0; }
+  .libro-item:has(:focus-visible) { --ola: .36; }
+}
+@media (prefers-reduced-motion: reduce) and (hover: hover) and (pointer: fine) {
+  .libro-item:hover { --ola: .36; }
+  .biblio:not(.con-ola) .libro-item:hover + .libro-item,
+  .biblio:not(.con-ola) .libro-item:has(+ .libro-item:hover) { --ola: 0; }
+}
+/* ALTO CONTRASTE (Windows, forced-colors). Los fondos se quitan: cada tabla se dibuja
+   como una linea con el color del texto, la luz y el velo no se pintan y cada lomo y
+   cada placa llevan su borde. El aro de foco toma el color del sistema. */
+@media (forced-colors: active) {
+  .estanteria__luz, .estanteria__foco, .bahia__fila::after, .bahia__velo { display: none; }
+  .bahia__mueble { border-color: CanvasText; border-image: none; background-image: none; }
+  .libro__lomo::after, .placa, .placa__carta, .letrero, .letrero__carta { background-image: none; }
+  .libro__lomo, .placa, .letrero, .biblio__chip, .seguir { border: 1px solid CanvasText; }
+  .estanteria__flecha[aria-disabled="true"] { color: GrayText; border-color: GrayText; }
+  .biblio__chip[aria-current="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .bahia__fila::before { forced-color-adjust: none; background-image: linear-gradient(180deg, transparent calc(var(--fila) - 3px), CanvasText calc(var(--fila) - 3px)); }
+  .libro-item.is-ultimo .libro::before { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 2px CanvasText; }
+  .libro:focus-visible { outline-color: Highlight; box-shadow: none; }
+}
+
+/* =============================================================
+   LA PALETA DE LA SALA para Destacados y las portadas de la cabecera
+   (RepisaLibros): oro y hueso de la casa, sin verde. La estanteria de «Libros»
+   (arriba) usa el nogal de nogal.css.
+   ============================================================= */
 .destacados,
 .hrepisa {
   /* La paleta de la sala: oro y hueso de la casa, sin verde. Todo sale de los
@@ -78,25 +769,8 @@
   --r-dx: -26px;
   --r-dy: 20px;
 }
-.biblio {
-  padding: calc(var(--header-h) + 1.6rem) var(--gutter) 3.4rem;
-  background-color: var(--r-pared);
-  background-image:
-    radial-gradient(ellipse 80% 60% at 82% 0%, var(--r-luz), transparent 70%),
-    var(--grano), var(--fibra);
-  background-size: 100% 100%, var(--grano-tam) var(--grano-tam), var(--fibra-tam) var(--fibra-tam);
-  color: var(--slate);
-  /* El gris de segundo orden sobre la pared: el slate 400 a secas da 4.3:1;
-     el «hundido» (base.css), 5.8 de dia y 8.4 de noche */
-  --slate-400: var(--slate-400-hundido);
-  /* La sombra larga se sale un poco por la izquierda: que no cree desplazamiento lateral */
-  overflow-x: clip;
-  /* La costura con la cabecera de arriba: una sombra suave que cae sobre la pared */
-  box-shadow: inset 0 14px 18px -14px color-mix(in srgb, var(--ring-700) 40%, transparent);
-}
 /* De noche, la misma sala con la luz baja: carbon con un fondo de oro hondo,
    nunca verde. */
-html[data-tema="oscuro"] .biblio,
 html[data-tema="oscuro"] .destacados,
 html[data-tema="oscuro"] .hrepisa {
   --r-pared: color-mix(in srgb, var(--ring-700) 17%, var(--paper));
@@ -117,7 +791,6 @@ html[data-tema="oscuro"] .hrepisa {
   --d-mezcla: 28%;
 }
 @media (prefers-color-scheme: dark) {
-  html:not([data-tema="claro"]) .biblio,
   html:not([data-tema="claro"]) .destacados,
   html:not([data-tema="claro"]) .hrepisa {
     --r-pared: color-mix(in srgb, var(--ring-700) 17%, var(--paper));
@@ -139,367 +812,6 @@ html[data-tema="oscuro"] .hrepisa {
   }
 }
 
-.biblio__shell {
-  display: grid; justify-items: center;
-  gap: .9rem;
-  text-align: center;
-  max-width: var(--shell, 84rem);
-  margin: 0 auto;
-}
-
-.biblio__title {
-  margin: 0;
-  font-size: .68rem; font-weight: 700;
-  letter-spacing: .14em; text-transform: uppercase;
-  color: var(--slate);
-}
-.biblio__lead {
-  margin: 0;
-  font-family: var(--serif); font-weight: 400;
-  font-size: clamp(1.5rem, 5.4vw, 2.3rem);
-  line-height: 1.12; letter-spacing: -.015em;
-  max-width: 20ch;
-  color: var(--slate);
-  text-wrap: balance;
-}
-
-/* ---- Seguir leyendo ---- */
-/* Una ficha de biblioteca: la hoja que flota (--papel-alto: papel de dia, carbon
-   levantado de noche; con --slate se lee en los dos) sobre la pared, con su sombra. */
-.seguir {
-  display: grid; gap: .1rem;
-  width: fit-content; max-width: 100%;
-  padding: .65rem 1rem .72rem;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--ring-700) 35%, transparent);
-  background-color: var(--papel-alto);
-  color: var(--slate);
-  text-align: start;
-  text-decoration: none;
-  box-shadow: 0 8px 14px -8px var(--r-sombra);
-  transition: translate .25s var(--ease), border-color .2s var(--ease);
-}
-.seguir:hover { translate: 0 -2px; border-color: color-mix(in srgb, var(--ring-700) 70%, transparent); }
-.seguir__marca {
-  font-size: .62rem; font-weight: 700;
-  letter-spacing: .1em; text-transform: uppercase;
-  color: var(--slate-400-hundido);
-}
-.seguir__titulo { font-family: var(--serif); font-size: 1.12rem; letter-spacing: -.01em; }
-
-/* ---- El filtro: las fichas son las de las casas (base.css) ---- */
-.biblio__filtro { margin-top: .15rem; justify-self: center; }
-/* La ficha pulsada: en pizarra, no en pino (el verde no entra en esta sala) */
-.biblio .chip.is-on { background: var(--slate); color: var(--papel); }
-
-/* La ficha pulsada se distingue tambien sin color (1.4.1). */
-.biblio .chip.is-on::before {
-  content: "✓";
-  content: "✓" / "";             /* sin texto alternativo: no entra en el nombre accesible */
-  margin-right: .35em;
-}
-
-/* Las fichas se reparten en varias lineas si no caben, en vez de deslizar en
-   una sola (base.css las hace deslizar, y con el scroll escondido nada decia
-   que habia mas: 1.4.10, reflow a 320px). Y sin `overflow`, el aro de foco ya
-   no se recorta. */
-.biblio .faxis__chips { flex-wrap: wrap; overflow: visible; justify-content: center; }
-
-
-/* ---- Las medidas ----
-   --lomo-h     el alto de todos los lomos
-   --w-*        el ancho segun el grosor
-   --holgura    el aire de arriba de la fila. Siempre mas que lo que sube un
-                lomo en la ola (--sube)
-   --cara       lo que se ve de la repisa por arriba (siempre par: se parte en dos)
-   --canto-h    el canto de frente
-   --sombra     lo que cae bajo la repisa, sobre la pared
-   --pie        todo lo que va bajo el lomo: el sitio de la repisa y su sombra.
-                El libro se apoya a mitad de la cara.
-   --fila       una fila entera, en pixeles ENTEROS. Una repisa por fila. */
-.biblio {
-  --lomo-h: 224px;
-  --w-fino: 45px; --w-medio: 56px; --w-grueso: 70px;
-  --sube: 22px;
-  --holgura: 30px;
-  --cara: 8px; --canto-h: 12px; --sombra: 22px;
-  --vuelo: 14px;                                  /* lo que la repisa sobresale por cada lado */
-}
-@media (min-width: 600px) {
-  .biblio { --lomo-h: 256px; --w-fino: 51px; --w-medio: 64px; --w-grueso: 80px; --sube: 14px; --holgura: 26px; --cara: 10px; --canto-h: 14px; --sombra: 24px; --vuelo: 18px; }
-}
-@media (min-width: 1024px) {
-  .biblio { --lomo-h: 288px; --w-fino: 58px; --w-medio: 72px; --w-grueso: 90px; --sube: 22px; --holgura: 34px; --cara: 12px; --canto-h: 16px; --sombra: 28px; --vuelo: 22px; }
-}
-.biblio {
-  --pie: calc(var(--sombra) + var(--canto-h) + var(--cara) / 2);
-  --fila: calc(var(--holgura) + var(--lomo-h) + var(--pie));
-}
-
-/* ---- Los muebles ---- */
-.biblio__lista {
-  list-style: none; margin: .7rem 0 0; padding: 0;
-  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center;
-  gap: 1.4rem 2.2rem;
-  width: 100%;
-}
-/* Un mueble mide lo que miden sus libros: cuatro libros no flotan en una
-   pared vacia. Si no caben en una fila, bajan a otra repisa. */
-.estante { min-width: 0; max-width: 100%; width: fit-content; }
-.estante__nombre {
-  margin: 0 0 .5rem;
-  font-family: var(--serif); font-weight: 400;
-  font-size: 1.3rem; letter-spacing: -.012em;
-  color: var(--slate);
-}
-
-.estante__mueble {
-  position: relative;
-  /* LA SOMBRA LARGA: una copia de toda la silueta (libros y repisas) corrida
-     abajo a la izquierda, sin desenfoque. */
-  filter: drop-shadow(var(--r-dx) var(--r-dy) 0 var(--r-larga));
-}
-
-.estante__libros {
-  position: relative; isolation: isolate;
-  list-style: none; margin: 0;
-  padding: 0 clamp(.7rem, 2.4vw, 1.3rem);
-  display: flex; flex-wrap: wrap; align-items: flex-end;
-}
-/* LA REPISA, una por fila: se repite cada --fila hacia abajo. De arriba a
-   abajo, dentro de cada fila: nada (el aire y los libros), la cara de la
-   repisa, el hilo de luz y el canto de frente, su filo, y la sombra que cae
-   sobre la pared. Sobresale --vuelo por cada lado.
-   (La posicion de cada franja se mide desde el pie de la fila.) */
-.biblio .estante__libros::after {
-  --y-cara: calc(100% - var(--sombra) - var(--canto-h) - var(--cara));
-  --y-canto: calc(100% - var(--sombra) - var(--canto-h));
-  --y-pie: calc(100% - var(--sombra));
-  content: "";
-  position: absolute;
-  inset: 0 calc(var(--vuelo) * -1);
-  z-index: -1;
-  pointer-events: none;
-  background-image:
-    linear-gradient(180deg, transparent var(--y-pie), var(--r-sombra) var(--y-pie), transparent 100%),
-    linear-gradient(180deg,
-      transparent var(--y-cara),
-      var(--r-cara-fondo) var(--y-cara),
-      var(--r-cara) var(--y-canto),
-      var(--r-brillo) var(--y-canto),
-      var(--r-brillo) calc(var(--y-canto) + 1.5px),
-      var(--r-canto) calc(var(--y-canto) + 1.5px),
-      var(--r-canto-bajo) calc(var(--y-pie) - 1.5px),
-      var(--r-filo) calc(var(--y-pie) - 1.5px),
-      var(--r-filo) var(--y-pie),
-      transparent var(--y-pie));
-  background-size: 100% var(--fila);
-  background-repeat: repeat-y;
-}
-
-/* ---- Cada libro: un hueco de una fila de alto, con su lomo apoyado en la repisa ---- */
-.libro-item {
-  --w: var(--w-medio);
-  --ola: 0;
-  position: relative; z-index: 1;
-  width: var(--w); height: var(--fila);
-  margin-inline: 1px;
-  padding: var(--holgura) 0 var(--pie);
-  box-sizing: border-box;
-  /* La ancla (#ahava, o Shift+Tab) deja el libro bajo la cabecera fija */
-  scroll-margin-top: calc(var(--header-h) + 1rem);
-}
-.libro-item[data-grosor="fino"]   { --w: var(--w-fino); }
-.libro-item[data-grosor="grueso"] { --w: var(--w-grueso); }
-
-/* NO TODOS LOS LIBROS MIDEN LO MISMO. Una fila de lomos clavados al mismo alto
-   parece una regla, no una estanteria: se dejan unos pocos puntos por debajo
-   (hasta un 7%), siempre los mismos y siempre apoyados en la repisa. Se repite
-   cada cuatro, asi vale para los libros que vengan. `--k` solo cambia el alto
-   del lomo; el hueco del <li> no se mueve (la ola lo mide). */
-.libro-item { display: flex; align-items: flex-end; }
-.libro-item:nth-child(4n + 2) { --k: .95; }
-.libro-item:nth-child(4n + 3) { --k: .98; }
-.libro-item:nth-child(4n + 4) { --k: .93; }
-
-/* Su sombra sobre la repisa: cae a la izquierda, y se achica y se aclara
-   cuando el libro sube */
-.libro-item::before {
-  content: "";
-  position: absolute; left: -14%; right: 2%; bottom: calc(var(--pie) - 4px);
-  height: 9px;
-  background: radial-gradient(closest-side, var(--r-libro), transparent);
-  opacity: calc(1 - var(--ola) * .55);
-  scale: calc(1 - var(--ola) * .16) 1;
-  transition: opacity .18s var(--ease), scale .18s var(--ease);
-  pointer-events: none;
-}
-
-.libro {
-  display: block;
-  width: 100%; height: calc(var(--lomo-h) * var(--k, 1));
-  text-decoration: none; color: inherit;
-  -webkit-tap-highlight-color: transparent;
-  transform-origin: 50% 100%;
-  translate: 0 calc(var(--ola) * var(--sube) * -1);
-  rotate: var(--giro, 0deg);
-  transition: translate .18s var(--ease), rotate .18s var(--ease);
-}
-/* LA COLA. El <a> sube con la ola pero el hueco del <li> (donde el raton se
-   queda) no. Sin esto, el clic en la parte de abajo del lomo caia en el hueco,
-   fuera del enlace, y no abria nada. La cola mide lo que ha subido el libro
-   (--ola x --sube) y baja con el: justo el hueco que deja. */
-.libro::after {
-  content: "";
-  position: absolute; left: 0; right: 0; top: 100%;
-  height: calc(var(--ola) * var(--sube));
-}
-
-/* El aro de foco, en DOS tonos (claro por dentro, oscuro por fuera): una raya
-   de un solo color se perdia contra el lomo de al lado (1.4.11). */
-.libro:focus-visible {
-  outline: 2px solid var(--r-aro-ext); outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--r-aro-int);
-  border-radius: 2px;
-  /* Con Shift+Tab, la cabecera flotante no tapa el lomo: el hueco de arriba */
-  scroll-margin-top: calc(var(--header-h) + 1rem + var(--holgura));
-}
-
-/* ---- El lomo ---- */
-.libro__lomo {
-  position: relative;
-  display: flex; flex-direction: column; align-items: center;
-  width: 100%; height: 100%; box-sizing: border-box;
-  padding: 9px 3px 8px;
-  overflow: hidden;
-  border-radius: 2px 2px 1px 1px;
-  background-color: var(--fondo, var(--pine));
-  color: var(--tinta, var(--bone));
-  /* El volumen: la sombra cae a la izquierda (la luz viene de la derecha) */
-  box-shadow: -4px 0 7px -3px var(--r-libro), 1px 0 0 rgb(0 0 0 / .14);
-}
-/* La luz sobre el lomo: un hilo claro por arriba, y de lado mas oscuro a la
-   izquierda y mas claro a la derecha. Va por encima de todo, tambien de un
-   lomo dibujado a mano. */
-.libro__lomo::after {
-  content: "";
-  position: absolute; inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / .3) 0, rgb(255 255 255 / .3) 1px, transparent 3px),
-    /* El brillo de la derecha empieza pasado el titulo (que va en el 35-65% del ancho):
-       encima del texto bajaba su contraste por debajo de 4.5:1. */
-    linear-gradient(90deg, rgb(0 0 0 / .3), rgb(0 0 0 / .08) 16%, transparent 40%, transparent 72%, rgb(255 255 255 / .2) 94%, rgb(0 0 0 / .16));
-}
-.libro__lomo--hecho::after { opacity: .55; }
-.libro__foto { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill; }
-
-/* El lomo que se dibuja solo: la palabra arriba, el titulo girado debajo */
-.lomo__guion {
-  flex: none;
-  margin-bottom: 7px;
-  font-size: min(calc(var(--w) * .3), 1.05rem); line-height: 1.2;
-  white-space: nowrap; direction: ltr;
-}
-.lomo__titulo {
-  flex: 1; min-height: 0;
-  writing-mode: vertical-rl;
-  overflow: hidden; overflow-wrap: anywhere;
-  font-family: var(--serif);
-  font-size: calc(var(--w) * .3); line-height: 1.12; letter-spacing: .01em;
-  text-align: start;
-}
-.libro-item[data-grosor="fino"] .lomo__titulo { font-size: calc(var(--w) * .34); }
-/* Si lleva pastilla de idioma, el titulo termina antes de ella y no por debajo */
-.libro__lomo:has(.lomo__marca) { padding-bottom: 29px; }
-
-/* Pasta blanda: la grapa, dos marcas cortas pegadas al canto de la izquierda,
-   donde se dobla la hoja: asi no cruzan el titulo, que va en el centro. */
-.lomo__grapa { position: absolute; inset: 0; pointer-events: none; }
-.lomo__grapa::before, .lomo__grapa::after {
-  content: "";
-  position: absolute; left: 4px; width: 7px; height: 2px;
-  border-radius: 1px;
-  background: currentColor; opacity: .55;
-}
-.lomo__grapa::before { top: 30%; }
-.lomo__grapa::after  { bottom: 30%; }
-.libro-item[data-tipo="blando"] .libro__lomo { border-radius: 1px; }
-
-/* La marca de idioma: ES / EN, cuando el libro esta en otro idioma que la
-   pagina. Dos letras sobre una pastilla, no solo un color. */
-.lomo__marca {
-  position: absolute; left: 50%; bottom: 7px; translate: -50% 0;
-  padding: 3px 4px 2px;
-  border-radius: 2px;
-  background: var(--tinta, var(--bone)); color: var(--fondo, var(--pine));
-  font: 700 .7rem/1 var(--sans, system-ui, sans-serif); letter-spacing: .06em;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / .25);
-}
-
-/* El ultimo libro que se leyo: un marcapaginas de papel que asoma por arriba,
-   con su orilla de tinta (sin oro: el oro es solo de la correccion). Va en el
-   <a>, que sube con el libro, y no en el lomo, que recorta lo que se sale. */
-.libro-item.is-ultimo .libro::before {
-  content: "";
-  position: absolute; top: -13px; left: 50%; translate: -50% 0;
-  width: 11px; height: 20px;
-  background: var(--papel-copia);
-  /* La orilla, en oro hondo oscurecido: se ve igual de dia y de noche (--slate se invierte) */
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ring-700) 60%, #000);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
-  pointer-events: none;
-}
-.libro { position: relative; }
-
-/* ---- La ola, sin JavaScript: el libro que se toca sube y los vecinos, menos.
-   (initBiblioteca la sustituye por la de verdad, que depende de la distancia al
-   puntero: lo que escribe en linea gana a esto.) El raton se queda sobre el
-   HUECO del libro —el <li>, que no se mueve— y no sobre el lomo, que sube: si
-   no, al subir, el puntero quedaria fuera y el libro bajaria y subiria sin
-   parar. ---- */
-@media (hover: hover) and (pointer: fine) {
-  /* Cuando la hace el JS (initBiblioteca pone .con-ola) esto sobra: ademas de
-     pelearse con el, cruzaba de fila (el ultimo de una fila subia al primero
-     de la de abajo) y, tras apagar la ola al desplazar la pagina, la volvia a
-     encender solo en tres lomos hasta mover el raton. */
-  .biblio:not(.con-ola) .libro-item:hover { --ola: 1; z-index: 3; }
-  .biblio:not(.con-ola) .libro-item:hover + .libro-item,
-  .biblio:not(.con-ola) .libro-item:has(+ .libro-item:hover) { --ola: .4; }
-}
-.libro-item:has(:focus-visible) { --ola: 1; z-index: 3; }
-.libro-item:has(:focus-visible) + .libro-item,
-.libro-item:has(+ .libro-item :focus-visible) { --ola: .35; }
-/* El toque en el telefono: el lomo se asoma un instante */
-.libro-item:active { --ola: .27; }
-
-@media (prefers-reduced-motion: reduce) {
-  .libro, .libro-item::before, .seguir { transition: none; }
-  /* Sin ola ni giro: solo el que se toca, y poco */
-  .libro-item:has(:focus-visible) + .libro-item,
-  .libro-item:has(+ .libro-item :focus-visible) { --ola: 0; }
-  .libro-item:has(:focus-visible) { --ola: .36; }
-  .libro { rotate: none; }
-}
-/* ...y con el raton, solo el lomo bajo el puntero. Con el dedo no hay «pasar por
-   encima»: un :hover pegado dejaria el lomo tocado arriba al cerrar el libro. */
-@media (prefers-reduced-motion: reduce) and (hover: hover) and (pointer: fine) {
-  .libro-item:hover { --ola: .36; }
-}
-
-/* ALTO CONTRASTE (Windows, forced-colors). Los fondos se quitan: la repisa
-   (que es un fondo) se dibuja como una linea con el color del texto, la sombra
-   larga no se pinta y cada lomo lleva su borde. El aro de foco no hace falta
-   tocarlo: el outline toma el color del sistema. */
-@media (forced-colors: active) {
-  .estante__mueble { filter: none; }
-  .libro__lomo { border: 1px solid CanvasText; }
-  .biblio .estante__libros::after {
-    forced-color-adjust: none;
-    background-image: linear-gradient(180deg, transparent calc(var(--y-pie) - 3px), CanvasText calc(var(--y-pie) - 3px), CanvasText var(--y-pie), transparent var(--y-pie));
-  }
-  .libro-item.is-ultimo .libro::before { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 2px CanvasText; }
-}
 
 /* =============================================================
    LA PORTADA QUE SE DIBUJA SOLA (components/Tapa.astro)
@@ -541,13 +853,12 @@ html[data-tema="oscuro"] .hrepisa {
    grano, paper.css); las repisas, las sombras y los aros son los de la sala
    (--r-*, arriba), asi que de noche cambian con ella.
 
-   TRES COSAS, de arriba abajo:
+   DOS COSAS, de arriba abajo (las filas por tema se fueron el 2026-11-30: los
+   temas viven en la estanteria de «Libros», cada uno en su bahia):
      · LA CARTELERA: un libro grande, con su portada de fondo (mas lenta), su
        portada de frente (mas rapida) y su texto quieto;
-     · LAS FILAS: una por tema, con las portadas de frente sobre UNA repisa
-       seguida (un solo trazo de lado a lado, no una por libro: las uniones
-       entre libros se veian como costuras) que se desliza de lado, con flechas;
-     · la fila «Pronto», con la portada de lo que aun se escribe.
+     · la fila «Pronto», con la portada de lo que aun se escribe, sobre UNA
+       repisa seguida que se desliza de lado, con flechas.
 
    EL PARALLAX es de CSS puro (animation-timeline): cada capa se mueve a su
    ritmo mientras la seccion cruza la pantalla. La pared de cada fila tiene
@@ -594,7 +905,6 @@ html[data-tema="oscuro"] .hrepisa {
 .dest__cabeza {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
   gap: 1rem 2rem;
-  min-height: 44px;             /* el cuadro de busqueda aparece con JavaScript: la cabecera ya guarda su alto */
 }
 .dest__title {
   margin: 0;
@@ -604,34 +914,8 @@ html[data-tema="oscuro"] .hrepisa {
   color: var(--slate);
 }
 
-/* ---- El buscador: una pastilla, con su lupa ---- */
-.dest__buscar {
-  display: flex; align-items: center; gap: .55rem;
-  box-sizing: border-box;
-  width: min(100%, 21rem); min-height: 44px;
-  padding: 0 1rem;
-  border-radius: 999px;
-  /* El borde, a 3:1 o mas contra el papel (1.4.11): da 3.3 al 55%; al 62%, con holgura para el grano */
-  border: 1px solid color-mix(in srgb, var(--slate) 62%, transparent);
-  background: var(--papel-2);
-  color: var(--slate);
-}
-.dest__buscar[hidden] { display: none; }
-.dest__buscar .icon { flex: none; width: 1.1rem; height: 1.1rem; }
-.dest__campo {
-  flex: 1; min-width: 0;
-  align-self: stretch;          /* el campo llena los 44px de la pastilla: todo el alto es suyo (2.5.8) */
-  padding: 0;
-  border: 0; background: none; outline: 0;
-  font: inherit;
-  font-size: 1rem;              /* 16px o mas: el iPhone no hace zoom al tocar */
-  color: inherit;
-}
-.dest__campo::placeholder { color: var(--slate-400-hundido); opacity: 1; }
-.dest__buscar:focus-within { outline: 2px solid var(--slate); outline-offset: 2px; }
-
 /* Con Shift+Tab hacia arriba, la cabecera flotante no tapa lo enfocado (2.4.11) */
-.dest__tarjeta, .dest__buscar, .dest__todos, .cartelera__boton, .fila__flecha { scroll-margin-top: calc(var(--header-h) + 1rem); }
+.dest__tarjeta, .cartelera__boton, .fila__flecha { scroll-margin-top: calc(var(--header-h) + 1rem); }
 
 /* ---- La cartelera ---- */
 .cartelera {
@@ -716,8 +1000,6 @@ html[data-tema="oscuro"] .hrepisa {
     linear-gradient(90deg, rgb(0 0 0 / .3) 0, rgb(255 255 255 / .14) 2.2%, rgb(0 0 0 / .12) 5%, transparent 10%),
     linear-gradient(115deg, rgb(255 255 255 / .16), transparent 34%);
 }
-/* Mientras se busca, la cartelera se aparta: solo importan las filas */
-.destacados[data-buscando] .cartelera { display: none; }
 
 /* ---- Las filas ---- */
 .filas { display: grid; gap: 2.4rem; grid-template-columns: minmax(0, 1fr); }
@@ -862,28 +1144,8 @@ html[data-tema="oscuro"] .hrepisa {
   .fila__flecha { display: none; }
 }
 
-/* ---- Si no hay ninguno ---- */
-.dest__vacio {
-  display: grid; justify-items: center; gap: .8rem;
-  padding: 1.6rem 0 .6rem;
-  text-align: center;
-}
-.dest__vacio[hidden] { display: none; }
-.dest__vacio-texto { margin: 0; font-family: var(--serif); font-size: 1.3rem; letter-spacing: -.012em; }
-.dest__todos {
-  min-height: 44px; padding: 0 1.3rem;
-  border: 1px solid transparent; border-radius: 999px;      /* con borde, en alto contraste sigue siendo un boton */
-  background: var(--slate); color: var(--papel);
-  font: inherit; font-size: .9rem;
-  cursor: pointer;
-}
-.dest__todos:focus-visible { outline: 2px solid var(--slate); outline-offset: 3px; }
-
-/* En el telefono, la portada de frente es mas pequeña y baja al pie, y el cuadro de
-   busqueda ocupa todo el ancho (y baja a su propia linea: la cabecera guarda su alto) */
+/* En el telefono, la portada de frente es mas pequeña y baja al pie */
 @media (max-width: 519px) {
-  .dest__cabeza { min-height: calc(1.68rem + 1rem + 44px); }
-  .dest__buscar { width: 100%; }
   .cartelera { align-items: end; min-height: 17rem; }
   .cartelera__libro { width: 6.6rem; }
   .cartelera__velo { background: linear-gradient(90deg, var(--cart-fondo) 0, var(--cart-fondo) 46%, transparent 100%); }
@@ -928,5 +1190,5 @@ html[data-tema="oscuro"] .hrepisa {
   .dest__portada::before, .cartelera__libro::before, .cartelera__velo, .fila__pared { display: none; }
   .fila__pista::after { forced-color-adjust: none; background: CanvasText; height: 2px; top: calc(var(--d-arriba) + var(--h-t)); box-shadow: none; }
   .cartelera, .fila__nicho { border: 1px solid CanvasText; }
-  .dest__buscar, .fila__flecha { border-color: CanvasText; }
+  .fila__flecha { border-color: CanvasText; }
 }

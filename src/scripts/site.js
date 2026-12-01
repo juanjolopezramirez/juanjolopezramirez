@@ -19,6 +19,9 @@ import { LIBROS, TIPOS, SECCIONES } from '../data/biblioteca.js';
 /* Las ayudas para recorrer un libro largo (Volver, la barra, Contenido, RePag/AvPag): una sola cuenta, en scripts/lector/ */
 import { barraDePliego, hojaDelContenido, idiomaDelLector, leerPagina, numeracion, otraEdicion, paginasDe, pliegoALaVuelta, pliegoDe, rotuloDeVuelta } from './lector/pliegos.js';
 import { crearRecorrido } from './lector/recorrido.js';
+/* La estanteria de «Libros» que se pasa de lado (Recursos): lo que se le puede pedir. El
+   carrusel (scripts/estanteria.js) se baja con import() solo donde hay estanteria. */
+import { estanteria } from './estanteria-puente.js';
 import { armarGemelo, botonDeEnlace, caraDibujable, crearPulsador, fuenteDeBoton, GEMELOS_MAX, pareceBoton, rotuloCopiado } from './lector/gemeloBoton.js';
 import { almacenDisponible, claveRecursos, claveValida, crearMarcadores, decirHoja, nombreDeHoja, opcionesDeMarca, rotuloDeCinta } from './lector/marcadores.js';
 import { datosParaCompartir, enlacesParaCompartir } from './lector/compartir.js';
@@ -4163,9 +4166,11 @@ function initBook() {
    · SEGUIR LEYENDO. El ultimo libro abierto —desde donde sea— se guarda en
      el aparato (scripts/biblioteca.js), aqui se ofrece y su lomo lleva un
      marcapaginas. Si no hay almacenamiento, simplemente no se ofrece.
-   · UN AVISO PARA QUIEN NO VE. Al filtrar, un lector de pantalla oiria
-     «pulsado» y nada mas. Una region `role="status"` dice que queda
-     («Teologia: 4 libros») o, al limpiar, «Todos los temas: N libros».
+   · LA BAHIA DEL LIBRO. La estanteria se pasa de lado (scripts/estanteria.js):
+     un libro que se abre por la direccion o desde fuera de ella (la cartelera,
+     las portadas de la cabecera, «Seguir leyendo») trae su bahia al centro, de
+     golpe, mientras el libro la tapa; y al cerrar, el foco vuelve al lomo (o a
+     lo que lo abrio), y el lomo enfocado trae su bahia.
 
    Lo que se abre por la direccion se abre «en silencio» (ver open() en
    initBook): sin un toque no hay golpe ni sonido. */
@@ -4176,7 +4181,6 @@ function initBiblioteca(openBook) {
   const validos = new Set(enlaces.keys());
   if (!validos.size) return;
   const seguir = caja.querySelector('[data-seguir]');
-  const aviso = caja.querySelector('[data-biblio-estado]');
   let abierto = null;      // el libro que la biblioteca abrio y sigue a la vista
   let origen = null;       // el enlace que lo abrio (una portada de la cabecera o de Destacados, el lomo, «seguir leyendo»)
   /* Cada documento se marca en SUS entradas del historial. Si se recarga con
@@ -4214,6 +4218,8 @@ function initBiblioteca(openBook) {
     history.pushState({ libro: id, doc: DOC }, '', location.pathname + location.search + '#' + id);
     abierto = id;
     origen = a;
+    /* Abierto desde fuera de la estanteria: su bahia queda al centro detras del libro */
+    if (!a.closest('[data-estanteria]')) estanteria.irALibro(id, { instante: true });
     openBook(id);
   });
 
@@ -4232,7 +4238,7 @@ function initBiblioteca(openBook) {
   const alHash = () => {
     const id = idDeHash(location.hash, validos);
     if (id) {
-      if (abierto !== id) { abierto = id; openBook(id, { silent: true }); }
+      if (abierto !== id) { abierto = id; estanteria.irALibro(id, { instante: true }); openBook(id, { silent: true }); }
       return;
     }
     if (abierto) {
@@ -4260,33 +4266,6 @@ function initBiblioteca(openBook) {
     pintarSeguir();
   });
 
-  /* El filtro lo hace initFilter; aqui solo se cuenta lo que quedo, cuando
-     ya termino (de ahi el setTimeout). Sin nada marcado no se dice nada. */
-  const barra = caja.querySelector('[data-filter-bar]');
-  if (barra && aviso) {
-    barra.addEventListener('click', (e) => {
-      const limpiar = e.target.closest && e.target.closest('[data-filter-clear]');
-      setTimeout(() => {
-        dispatchEvent(new Event('jl:medir'));   // al filtrar cambia el alto: los saltos de pantalla vuelven a medir
-        /* Al limpiar, el boton se esconde con el foco dentro y el foco caeria
-           a <body>: se lleva a la primera ficha. */
-        if (limpiar) { const f = barra.querySelector('.chip'); if (f) f.focus(); }
-        const hay = barra.querySelector('[data-filter-clear]');
-        const cuenta = (n) => (n === 1 ? t('lib.count.one') : t('lib.count.n').replace('{n}', n));
-        /* Sin nada marcado (se limpio, o se desmarco la ultima ficha): se dice
-           que se ve todo. Si no, lo que queda, tema por tema. */
-        if (!hay || hay.hidden) {
-          if (limpiar || aviso.textContent) aviso.textContent = t('lib.all') + ': ' + cuenta(caja.querySelectorAll('.libro-item').length);
-          return;
-        }
-        aviso.textContent = [...caja.querySelectorAll('.biblio__lista > li')].filter((li) => !li.hidden).map((li) => {
-          const nombre = li.querySelector('.estante__nombre').textContent.trim();
-          return nombre + ': ' + cuenta(li.querySelectorAll('.libro-item').length);
-        }).join('. ');
-      }, 0);
-    });
-  }
-
   /* LA OLA. Con el raton, cada lomo de la fila donde esta el puntero sube segun
      lo cerca que este de el (scripts/biblioteca.js → ola()): el de debajo
      sube del todo, y los vecinos le siguen, cada vez menos, y se inclinan un
@@ -4295,9 +4274,8 @@ function initBiblioteca(openBook) {
      .con-ola apaga la del CSS: las dos juntas se pelean (la del CSS cruzaba
      de fila y volvia a encenderse tras apagar la de aqui al desplazar).
 
-     Un solo escuchador por mueble (pointermove, pasivo) que solo apunta donde
-     esta el puntero; en cada fotograma se hace UNA lectura (donde esta el
-     mueble) y despues solo se escribe --ola y --giro, y solo si cambian: sin
+     Un solo escuchador (pointermove, pasivo) que solo apunta donde esta el
+     puntero; en cada fotograma se hace UNA lectura (donde esta la fila) y despues solo se escribe --ola y --giro, y solo si cambian: sin
      leer y escribir mezclados no hay recolocaciones. El movimiento es
      `translate` y `rotate`, que no recolocan nada. La transicion de 180 ms del
      CSS suaviza los saltos de un fotograma al siguiente (y sostiene el efecto
@@ -4327,114 +4305,105 @@ function initBiblioteca(openBook) {
     img.src = url;
   };
 
-  caja.querySelectorAll('.estante__libros').forEach((mueble) => {
-    const items = [...mueble.querySelectorAll(':scope > .libro-item')];
-    let medidas = null;         // [{ li, cx, fila, ola, giro }] respecto al mueble; se rehace al cambiar el tamaño
-    let alto = 0, ancho = 0;    // el alto de una fila y el ancho medio de un lomo
-    let raton = null;           // donde esta el puntero, o null
-    let cuadro = 0;
+  /* UN SOLO ESCUCHADOR PARA TODA LA ESTANTERIA: las bahias se reparten de nuevo al
+     cambiar el tamaño (scripts/estanteria.js mueve los lomos a una bahia de
+     continuacion), asi que la fila activa se busca en cada movimiento. La ola
+     solo corre con la estanteria QUIETA: mientras se arrastra o se mueve, los
+     libros no estan donde se midieron (y el CSS la apaga al arrastrar). */
+  let mueble = null;          // la fila (las dos tablas de una bahia) donde esta el puntero
+  let items = [];
+  let medidas = null;         // [{ li, cx, fila, ola, giro }] respecto a la fila; se rehace al cambiar algo
+  let alto = 0, ancho = 0;    // el alto de una tabla y el ancho medio de un lomo
+  let raton = null;           // donde esta el puntero, o null
+  let cuadro = 0;
 
-    const medir = () => {
-      const base = mueble.getBoundingClientRect();
-      medidas = items.map((li) => {
-        const r = li.getBoundingClientRect();
-        alto = r.height;
-        return { li, cx: r.left - base.left + r.width / 2, fila: Math.round((r.top - base.top) / r.height), w: r.width, ola: 0, giro: 0 };
-      });
-      ancho = medidas.reduce((a, m) => a + m.w, 0) / (medidas.length || 1);
-    };
-    const escribir = (m, o, g) => {
-      if (Math.abs(m.ola - o) > 0.002) { m.ola = o; m.li.style.setProperty('--ola', o.toFixed(3)); }
-      if (Math.abs(m.giro - g) > 0.002) { m.giro = g; m.li.style.setProperty('--giro', g.toFixed(2) + 'deg'); }
-    };
-    /* Todo a cero. Se recorren los <li> y no `medidas`: al cambiar el tamaño
-       `medidas` se tira, y lo que ya se habia escrito en linea se quedaria
-       puesto (los lomos subidos) hasta salir del mueble. */
-    const apagar = () => {
-      raton = null;
-      if (cuadro) { cancelAnimationFrame(cuadro); cuadro = 0; }
-      items.forEach((li) => { li.style.removeProperty('--ola'); li.style.removeProperty('--giro'); });
-      if (medidas) medidas.forEach((m) => { m.ola = 0; m.giro = 0; });
-    };
-    const pintar = () => {
-      cuadro = 0;
-      if (!raton) return;
-      if (!medidas) medir();
-      const base = mueble.getBoundingClientRect();        // la unica lectura del fotograma
-      const x = raton.x - base.left;
-      const fila = Math.floor((raton.y - base.top) / alto);
-      const alcance = ancho * 2.4;
-      medidas.forEach((m) => {
-        if (m.fila !== fila) { escribir(m, 0, 0); return; }
-        const w = ola(x, m.cx, alcance);
-        escribir(m, w.ola, w.giro);
-      });
-    };
+  const medir = () => {
+    const base = mueble.getBoundingClientRect();
+    alto = parseFloat(getComputedStyle(mueble).getPropertyValue('--fila')) || (items[0] ? items[0].getBoundingClientRect().height : 1) || 1;
+    medidas = items.map((li) => {
+      const r = li.getBoundingClientRect();
+      return { li, cx: r.left - base.left + r.width / 2, fila: Math.floor((r.bottom - base.top - 1) / alto), w: r.width, ola: 0, giro: 0 };
+    });
+    ancho = medidas.reduce((a, m) => a + m.w, 0) / (medidas.length || 1);
+  };
+  const escribir = (m, o, g) => {
+    if (Math.abs(m.ola - o) > 0.002) { m.ola = o; m.li.style.setProperty('--ola', o.toFixed(3)); }
+    if (Math.abs(m.giro - g) > 0.002) { m.giro = g; m.li.style.setProperty('--giro', g.toFixed(2) + 'deg'); }
+  };
+  /* Todo a cero. Se recorren los <li> y no `medidas`: al cambiar el tamaño
+     `medidas` se tira, y lo que ya se habia escrito en linea se quedaria
+     puesto (los lomos subidos) hasta salir de la fila. */
+  const apagar = () => {
+    raton = null;
+    if (cuadro) { cancelAnimationFrame(cuadro); cuadro = 0; }
+    items.forEach((li) => { li.style.removeProperty('--ola'); li.style.removeProperty('--giro'); });
+    if (medidas) medidas.forEach((m) => { m.ola = 0; m.giro = 0; });
+  };
+  const pintar = () => {
+    cuadro = 0;
+    if (!raton || !mueble) return;
+    if (!estanteria.quieta()) { const r = raton; apagar(); raton = r; medidas = null; return; }
+    if (!medidas) medir();
+    const base = mueble.getBoundingClientRect();        // la unica lectura del fotograma
+    const x = raton.x - base.left;
+    const fila = Math.floor((raton.y - base.top) / alto);
+    const alcance = ancho * 2.4;
+    medidas.forEach((m) => {
+      if (m.fila !== fila) { escribir(m, 0, 0); return; }
+      const w = ola(x, m.cx, alcance);
+      escribir(m, w.ola, w.giro);
+    });
+  };
 
-    mueble.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'mouse' || calma.matches) return;
-      raton = { x: e.clientX, y: e.clientY };
-      if (!cuadro) cuadro = requestAnimationFrame(pintar);
-    }, { passive: true });
-    mueble.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') medidas = null; });
-    mueble.addEventListener('pointerleave', apagar);
-    mueble.addEventListener('pointerover', (e) => {
-      if (e.pointerType !== 'mouse') return;
-      const lomo = e.target.closest && e.target.closest('a[data-libro]');
-      clearTimeout(espera);
-      if (lomo) espera = setTimeout(() => adelantar(lomo), 150);
-    });
-    mueble.addEventListener('pointerout', () => clearTimeout(espera));
-    mueble.addEventListener('focusin', (e) => {
-      const lomo = e.target.closest && e.target.closest('a[data-libro]');
-      if (lomo) adelantar(lomo);
-    });
-    addEventListener('resize', () => { apagar(); medidas = null; });
-    addEventListener('scroll', () => { if (raton) apagar(); }, { passive: true });
-    addEventListener('blur', apagar);
-    d.addEventListener('visibilitychange', () => { if (d.hidden) apagar(); });
+  caja.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || calma.matches) return;
+    const f = e.target.closest && e.target.closest('.estante__libros');
+    if (f !== mueble) {
+      if (mueble) apagar();
+      mueble = f;
+      items = f ? [...f.querySelectorAll('.libro-item')] : [];
+      medidas = null;
+    }
+    if (!mueble) return;
+    raton = { x: e.clientX, y: e.clientY };
+    if (!cuadro) cuadro = requestAnimationFrame(pintar);
+  }, { passive: true });
+  caja.addEventListener('pointerleave', () => { apagar(); mueble = null; items = []; medidas = null; });
+  caja.addEventListener('estanteria:quieta', () => { medidas = null; if (raton && !cuadro) cuadro = requestAnimationFrame(pintar); });
+  caja.addEventListener('pointerover', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const lomo = e.target.closest && e.target.closest('a[data-libro]');
+    clearTimeout(espera);
+    if (lomo) espera = setTimeout(() => adelantar(lomo), 150);
   });
+  caja.addEventListener('pointerout', () => clearTimeout(espera));
+  caja.addEventListener('focusin', (e) => {
+    const lomo = e.target.closest && e.target.closest('a[data-libro]');
+    if (lomo) adelantar(lomo);
+  });
+  addEventListener('resize', () => { apagar(); medidas = null; });
+  addEventListener('scroll', () => { if (raton) apagar(); }, { passive: true });
+  addEventListener('blur', apagar);
+  d.addEventListener('visibilitychange', () => { if (d.hidden) apagar(); });
 
   pintarSeguir();
   alHash();
 }
 
-/* ---------- Destacados: el buscador y las flechas ----------------------------
-   La seccion tipo Netflix bajo la biblioteca (components/Destacados.astro): una
-   cartelera y filas de portadas. Sin JavaScript no hay cuadro ni flechas y se
-   ven todas las tarjetas; con el, se enseñan y filtran: cada tarjeta lleva su
-   indice en `data-buscar` (armado al compilar, sin acentos ni mayusculas) y
-   aqui solo se compara con lo escrito (scripts/biblioteca.js → coincide).
-
-   LO ESCRITO ES TEXTO Y NADA MAS. Se lee de `input.value`, se compara con
-   `includes` y se tira: no se usa en `innerHTML`, ni en una expresion regular,
-   ni en un selector, ni en la direccion, ni se guarda. El aviso de «no hay» no
-   repite lo escrito. Los libros se esconden con `hidden`, y una fila sin libros
-   a la vista tambien; mientras se busca, la cartelera se aparta
-   (`data-buscando`, y lo demas lo hace el CSS). Abrir los libros lo hace
-   initBiblioteca, que atiende todo `a[data-libro]` de la pagina.
+/* ---------- Destacados: las flechas ------------------------------------------
+   La seccion tipo Netflix bajo la biblioteca (components/Destacados.astro): la
+   cartelera y la fila «Pronto». (Las filas por tema y su buscador se fueron el
+   2026-11-30: los temas viven en la estanteria, y la busqueda de la cabecera lleva
+   al libro en su bahia, initBuscarHero.)
 
    LAS FLECHAS de cada fila mueven su riel de lado (un 80% de lo que se ve) y
    solo se enseñan si la fila no cabe. Nunca se esconden con el foco encima: al
    llegar al final se quedan quietas (`aria-disabled`). El dedo no las necesita
    (el CSS las quita en tactil) y con movimiento reducido el riel salta sin
-   deslizarse.
-
-   UN AVISO PARA QUIEN NO VE. Una region `role="status"` dice cuantos libros
-   quedan, o que no hay; con medio segundo de calma, para no hablar en cada
-   letra. Escape vacia el cuadro; «Ver todos» lo vacia y lleva el foco a el.
-
-   Al filtrar cambia el alto de la pantalla, y los saltos entre pantallas
-   (initDiapositivas) midieron con el de antes: se les avisa para que midan. */
+   deslizarse. */
 function initDestacados() {
   const caja = d.querySelector('[data-destacados]');
   if (!caja) return;
-  const buscador = caja.querySelector('[data-dest-buscar]');
-  const campo = caja.querySelector('[data-dest-campo]');
-  const vacio = caja.querySelector('[data-dest-vacio]');
-  const estado = caja.querySelector('[data-dest-estado]');
-  const todos = caja.querySelector('[data-dest-todos]');
-  const items = [...caja.querySelectorAll('.dest__item')];
   const filas = [...caja.querySelectorAll('[data-fila]')];
 
   /* LAS FLECHAS */
@@ -4467,41 +4436,6 @@ function initDestacados() {
   medirTodos();
   addEventListener('resize', medirTodos);
   addEventListener('load', medirTodos);
-
-  /* EL BUSCADOR */
-  if (!buscador || !campo || !items.length) return;
-  buscador.hidden = false;
-  let aviso = 0;
-  let hablo = false;      // si ya se dijo algo: al volver a ver todos, se dice tambien
-  const cuenta = (n) => (n === 1 ? t('lib.count.one') : t('lib.count.n').replace('{n}', n));
-
-  const filtrar = () => {
-    const q = campo.value;
-    let quedan = 0;
-    items.forEach((li) => {
-      const si = coincide(q, li.getAttribute('data-buscar'));
-      li.hidden = !si;
-      if (si) quedan++;
-    });
-    filas.forEach((fila) => { fila.hidden = !fila.querySelector('.dest__item:not([hidden])'); });
-    caja.toggleAttribute('data-buscando', !!normalizar(q));
-    if (vacio) vacio.hidden = quedan > 0;
-    medirTodos();
-    clearTimeout(aviso);
-    aviso = setTimeout(() => {
-      if (!estado) return;
-      if (!normalizar(q)) { estado.textContent = hablo ? cuenta(items.length) : ''; hablo = false; return; }
-      estado.textContent = quedan ? cuenta(quedan) : t('lib.search.none');
-      hablo = true;
-    }, 500);
-    dispatchEvent(new Event('jl:medir'));
-  };
-
-  campo.addEventListener('input', filtrar);
-  campo.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && campo.value) { e.preventDefault(); campo.value = ''; filtrar(); }
-  });
-  if (todos) todos.addEventListener('click', () => { campo.value = ''; filtrar(); campo.focus(); });
 }
 
 function initGlossary() {
@@ -5514,7 +5448,7 @@ function initDiapositivas() {
     if (!decidido) {
       const dx = Math.abs(e.touches[0].clientX - dedoX);
       const dy = Math.abs(e.touches[0].clientY - dedoY);
-      const enFila = e.target.closest && e.target.closest('[data-carril], [data-riel], .faxis__chips');
+      const enFila = e.target.closest && e.target.closest('[data-carril], [data-riel], .faxis__chips, [data-estanteria-ventana]');
       if (dx > dy || (enFila && dx * 1.5 >= dy && dx > 0)) { dedoActivo = false; return; }
       /* El dedo baja cuando la pagina sube: el signo se mira al reves. */
       if (libre(dedoY - e.touches[0].clientY)) { dedoActivo = false; return; }
@@ -5537,7 +5471,7 @@ function initDiapositivas() {
 
   let relojMedida = 0;
   /* Al cambiar el tamaño, o cuando una pantalla avisa de que cambio de alto
-     (`jl:medir`: el buscador de Destacados al filtrar). */
+     (`jl:medir`: la ficha «Seguir leyendo» de la biblioteca al aparecer o irse). */
   const remedir = () => {
     clearTimeout(relojMedida);
     relojMedida = setTimeout(() => { cede(0); armar(); }, 200);
@@ -5659,24 +5593,51 @@ function initPiezas() {
   });
 }
 
-/* LA BUSQUEDA DEL HERO DE RECURSOS (components/BuscarLibros.astro). No busca sola:
-   pasa lo escrito a la busqueda de Destacados, que ya filtra las filas, y baja hasta
-   alli con el foco en ese cuadro. Si Destacados no tiene buscador (sin libros), el
-   formulario hace lo de siempre: lleva a #destacados. */
+/* LA BUSQUEDA DEL HERO DE RECURSOS (components/BuscarLibros.astro). Busca lo escrito en
+   los lomos de la estanteria de «Libros»: cada uno lleva su indice (`data-buscar`,
+   armado al compilar, sin acentos ni mayusculas) y aqui solo se compara
+   (scripts/biblioteca.js → coincide). Baja hasta la estanteria, trae la bahia del
+   primero que encaja y le da el foco: el lector de pantalla dice su nombre, y se ve
+   con su aro y subido; la region `role="status"` (que ya esta en la pagina, vacia)
+   dice cual es de cuantos («1 de 3»). Enviarla otra vez con lo mismo pasa al siguiente.
+   Si ninguno encaja, lo dice debajo del cuadro y en esa misma region, sin repetir lo
+   escrito; al volver a escribir, se borra. Vacio, solo baja a la estanteria.
+
+   LO ESCRITO ES TEXTO Y NADA MAS: se compara con `includes` y se tira; no va a
+   ningun selector, ni a la direccion, ni se guarda. Sin estanteria, el formulario
+   hace lo de siempre: lleva a #biblioteca. */
 function initBuscarHero() {
   const form = d.querySelector('[data-hero-buscar]');
   if (!form) return;
+  const nada = d.querySelector('[data-hero-nada]');
+  const estado = d.querySelector('[data-hero-estado]');
+  const decir = (texto) => { if (estado) estado.textContent = texto; };
+  let ultima = null, vez = -1;
+  const campoHero = form.querySelector('input');
+  if (campoHero) campoHero.addEventListener('input', () => { if (nada) nada.hidden = true; decir(''); });
   form.addEventListener('submit', (e) => {
-    const campo = d.querySelector('[data-dest-campo]');
-    const caja = d.querySelector('[data-dest-buscar]');
-    if (!campo || !caja || caja.hidden) return;
+    const seccion = d.querySelector('[data-biblioteca]');
+    if (!seccion) return;
     e.preventDefault();
-    const q = form.querySelector('input');
-    campo.value = q ? q.value.trim() : '';
-    campo.dispatchEvent(new Event('input', { bubbles: true }));
+    const campo = form.querySelector('input');
+    const q = campo ? campo.value : '';
     const calma = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    caja.scrollIntoView({ behavior: calma ? 'auto' : 'smooth', block: 'start' });
-    campo.focus({ preventScroll: true });
+    const lomos = [...seccion.querySelectorAll('.libro-item[data-buscar]')];
+    const quedan = normalizar(q) ? lomos.filter((li) => coincide(q, li.getAttribute('data-buscar'))) : [];
+    const sinNada = !!normalizar(q) && !quedan.length;
+    if (nada) nada.hidden = !sinNada;
+    decir(sinNada ? t('lib.search.none') : '');
+    if (sinNada) return;
+    seccion.scrollIntoView({ behavior: calma ? 'auto' : 'smooth', block: 'start' });
+    if (!quedan.length) { ultima = null; return; }
+    const clave = normalizar(q);
+    vez = clave === ultima ? (vez + 1) % quedan.length : 0;
+    ultima = clave;
+    const enlace = quedan[vez].querySelector('a[data-libro]');
+    if (!enlace) return;
+    estanteria.irALibro(enlace.getAttribute('data-libro'));
+    enlace.focus({ preventScroll: true });
+    if (quedan.length > 1) decir(t('lib.search.pos').replace('{i}', String(vez + 1)).replace('{n}', String(quedan.length)));
   });
 }
 
@@ -5883,6 +5844,19 @@ initOrbit();
 initLang();
 initTema();
 initSoon();
+/* La estanteria de Recursos: el carrusel se baja solo en la pagina que lo tiene. Si no
+   llega, la fila de bahias se desliza con su barra (`sin-carrusel` quita el aspecto de antes del script). */
+{
+  const caja = d.querySelector('[data-estanteria]');
+  if (caja) {
+    import('./estanteria.js')
+      .then((m) => m.initEstanteria())
+      .catch(() => {
+        caja.classList.remove('is-js');
+        caja.classList.add('sin-carrusel');
+      });
+  }
+}
 initGlossary();
 initCovers();
 initCurrent();
@@ -5894,7 +5868,7 @@ initTachones();
 initBuscarHero();
 initCamino();
 initReveal();
-try { initDestacados(); } catch (err) { /* sin buscador, las tarjetas siguen siendo enlaces */ }
+try { initDestacados(); } catch (err) { /* sin flechas, la fila se desliza con el dedo */ }
 initDiapositivas();
 /* Safari en iOS no aplica `:active` a nada si la pagina no escucha el
    tacto en ningun sitio: sin esto, la ficha se enciende al pulsarla en

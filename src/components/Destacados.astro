@@ -1,13 +1,11 @@
 ---
-import { enElIdioma, avisos } from '../i18n/origen.js';
 import Origen from './Origen.astro';
 import { LIBROS, SECCIONES, TIPOS, PORTADAS, CARTELERA } from '../data/biblioteca.js';
 import { TERMS } from '../i18n/terms.js';
 import { GLOSS } from '../i18n/term-cards.js';
 import { BOOKS } from '../data/books.js';
-import { fichaLibro, indexar, rutaPortadaValida, contraste, BUSCAR_MAX } from '../scripts/biblioteca.js';
+import { fichaLibro, rutaPortadaValida, contraste } from '../scripts/biblioteca.js';
 import Tapa from './Tapa.astro';
-import Icon from './Icon.astro';
 import fs from 'node:fs';
 import path from 'node:path';
 import '../styles/biblioteca.css';
@@ -16,39 +14,27 @@ import '../styles/biblioteca.css';
 
    Arriba, la CARTELERA: un libro grande (data/biblioteca.js → CARTELERA), con su
    portada de fondo y su portada de frente, que se mueven a distinta velocidad
-   al hacer scroll. Debajo, una FILA por tema (como las de la biblioteca), con las
-   portadas de frente sobre UNA repisa seguida que se desliza de lado, y al fondo
-   una pared con su luz que se mueve mas despacio que los libros: ese es el
-   parallax. Mas una fila «Pronto» con la portada de lo que aun se escribe.
+   al hacer scroll. Debajo, la fila «Pronto» con la portada de lo que aun se
+   escribe, sobre UNA repisa seguida que se desliza de lado.
 
-   Cada tarjeta es UN enlace a la ancla del libro (#ahava) y abre el mismo lector
-   que su lomo: site.js → initBiblioteca atiende todo `a[data-libro]` de la
-   pagina, y el foco vuelve a la tarjeta (o al boton de la cartelera) al cerrar.
+   LAS FILAS POR TEMA SE FUERON (2026-11-30): cada tema vive en su bahia de la
+   estanteria de «Libros» (Biblioteca.astro), con su placa y su adorno. Y con ellas
+   el buscador de aqui: la busqueda de la cabecera de Recursos lleva al libro en su
+   bahia (site.js → initBuscarHero).
+
+   El boton de la cartelera es UN enlace a la ancla del libro (#ahava) y abre el
+   mismo lector que su lomo: site.js → initBiblioteca atiende todo `a[data-libro]`
+   de la pagina, y el foco vuelve al boton al cerrar.
 
    LOS DATOS son los de siempre (LIBROS, SECCIONES) y la ficha de cada libro, la
-   de fichaLibro() (scripts/biblioteca.js): la misma que usan la estanteria y las
-   portadas. No se inventa nada: la fila «Pronto» sale de las portadas SUELTAS de
-   PORTADAS, que no llevan a ningun sitio.
+   de fichaLibro() (scripts/biblioteca.js). No se inventa nada: la fila «Pronto»
+   sale de las portadas SUELTAS de PORTADAS, que no llevan a ningun sitio.
 
    EL MOVIMIENTO es CSS puro (scroll-driven animations, biblioteca.css): sin
-   soporte, o con movimiento reducido, todo se ve quieto y completo.
-
-   EL BUSCADOR es solo del navegador: sin JavaScript no hay cuadro ni flechas, y
-   se ven todas las tarjetas, cada una un enlace de verdad. Cada tarjeta lleva su
-   indice (`data-buscar`), armado AQUI al compilar: el titulo, la linea, la
-   palabra en su alfabeto, su id y el nombre de su tema, ya sin acentos ni
-   mayusculas. initDestacados (site.js) solo compara lo escrito con ese indice,
-   y lo escrito no va a ningun otro sitio. */
+   soporte, o con movimiento reducido, todo se ve quieto y completo. */
 const { lang, t } = Astro.props;
 
 const say = (o) => (o ? (o[lang] ?? o.es) : '');
-/* Lo que hizo la IA en un libro del panel, en una linea para su tarjeta (el idioma ya lo
-   dice su marca «PT»): «Traducción hecha con IA.» / «Con ayuda de IA: la portada.» */
-const iaDe = (p) => {
-  if (!p.panel) return null;
-  const a = avisos({ lang, mostrado: p.idioma, ia: p.ia, sinIdioma: true });
-  return a.lineas.length ? { lang: a.lang, texto: a.lineas.join(' ') } : null;
-};
 const base = import.meta.env.BASE_URL;
 const datos = { BOOKS, TIPOS, TERMS, GLOSS };
 const temas = new Map(SECCIONES.map((s) => [s.id, s.nombre]));
@@ -57,7 +43,7 @@ const tarjetas = LIBROS.map((b) => {
   const f = fichaLibro(b, lang, datos, base);
   if (!f) return null;
   const nombre = temas.get(b.seccion);
-  return { ...f, tema: say(nombre), indice: indexar([f.titulo, f.glosa, f.guion, f.id, say(nombre), nombre && nombre.es]) };
+  return { ...f, tema: say(nombre) };
 }).filter(Boolean);
 
 /* La cartelera: el libro que dice data/biblioteca.js, o el primero que se abra */
@@ -76,8 +62,8 @@ if (cartelera) {
   }
 }
 
-/* Una fila por tema con libros, en el orden de SECCIONES */
-const filas = SECCIONES.map((s) => ({ id: s.id, nombre: say(s.nombre), tarjetas: tarjetas.filter((p) => p.seccion === s.id) })).filter((f) => f.tarjetas.length);
+/* Las filas: solo la de «Pronto» (los temas estan en la estanteria de «Libros») */
+const filas = [];
 
 /* Las portadas sueltas: la fila «Pronto». comprobar() mira la forma de la
    direccion; que el archivo este de verdad lo mira esto, que corre al compilar. */
@@ -86,25 +72,17 @@ const pronto = PORTADAS.filter((p) => p.id === undefined).map((p) => {
   if (!fs.existsSync(path.join(process.cwd(), 'public', p.imagen))) {
     throw new Error(`Destacados.astro: la portada suelta «${p.titulo}» apunta a public/${p.imagen}, que no existe.`);
   }
-  return { imagen: `${base}${p.imagen}`, ancho: p.ancho, alto: p.alto, titulo: p.titulo, glosa: p.subtitulo ?? '', indice: indexar([p.titulo, p.subtitulo, t('soon.badge'), 'pronto']) };
+  return { imagen: `${base}${p.imagen}`, ancho: p.ancho, alto: p.alto, titulo: p.titulo, glosa: p.subtitulo ?? '' };
 });
-if (pronto.length) filas.push({ id: 'pronto', nombre: t('soon.badge'), tarjetas: [], pronto });
+if (pronto.length) filas.push({ id: 'pronto', nombre: t('soon.badge'), pronto });
 
-const hay = tarjetas.length > 0 || pronto.length > 0;
+const hay = !!cartelera || pronto.length > 0;
 ---
 {hay && (
 <section class="destacados" id="destacados" aria-labelledby="dest-titulo" data-destacados data-libre data-sigue-tema>
   <div class="dest__shell">
     <div class="dest__cabeza">
       <h2 class="dest__title" id="dest-titulo" data-lift>{t('lib.featured')}</h2>
-
-      {/* El cuadro se enseña con JavaScript (initDestacados): sin el, no serviria de nada. */}
-      <div class="dest__buscar" role="search" data-dest-buscar hidden>
-        <Icon id="search" />
-        <label class="sr-only" for="dest-campo">{t('lib.search')}</label>
-        <input id="dest-campo" class="dest__campo" type="search" placeholder={t('lib.search.hint')}
-               maxlength={BUSCAR_MAX} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" data-dest-campo />
-      </div>
     </div>
 
     {cartelera && (
@@ -134,39 +112,19 @@ const hay = tarjetas.length > 0 || pronto.length > 0;
     </article>
     )}
 
-    <div class="filas" data-dest-filas>
+    {filas.length > 0 && (
+    <div class="filas">
       {filas.map((f) => (
         <div class="fila" data-fila>
           <h3 class="fila__titulo">{f.nombre}</h3>
           <div class="fila__escena">
             {/* La pared de la fila, con su luz: se mueve mas despacio que los libros */}
             <div class="fila__nicho" aria-hidden="true"><span class="fila__pared"></span></div>
-            {/* Un riel que desborda y no lleva ni un enlace (la fila «Pronto») no se alcanza con el teclado: se le da foco y nombre */}
-            <div class="fila__riel" data-riel {...(f.tarjetas.length ? {} : { tabindex: '0', role: 'group', 'aria-label': f.nombre })}>
+            {/* Un riel que desborda y no lleva ni un enlace no se alcanza con el teclado: se le da foco y nombre */}
+            <div class="fila__riel" data-riel tabindex="0" role="group" aria-label={f.nombre}>
               <ul class="fila__pista" role="list">
-                {f.tarjetas.map((p, i) => (
-                  <li class="dest__item" style={`--i:${i}`} data-buscar={p.indice}>
-                    <a class="dest__tarjeta" href={`#${p.id}`} data-libro={p.id} aria-haspopup="dialog">
-                      <span class="dest__portada" aria-hidden="true">
-                        {p.portada ? (
-                          <img src={p.portada} alt="" width="900" height="1273" loading="lazy" decoding="async" />
-                        ) : (
-                          <Tapa color={p.color} guion={p.guion} lengua={p.lengua} dir={p.dir} titulo={p.titulo} idioma={p.idioma} />
-                        )}
-                      </span>
-                      {/* Lo que se ve, escondido a quien lee con voz: su nombre es el de abajo */}
-                      <span class="dest__texto" aria-hidden="true">
-                        <span class="dest__nombre" lang={p.idioma}>{p.titulo}</span>
-                        {p.glosa && <span class="dest__glosa" lang={p.idioma}>{p.glosa}</span>}
-                        {iaDe(p) && <span class="dest__ia" lang={iaDe(p).lang !== lang ? iaDe(p).lang : undefined}>{iaDe(p).texto}</span>}
-                      </span>
-                      {/* «Libro (en ingles):» va en el idioma de la PAGINA; solo el titulo y el subtitulo, en el del libro (y solo si es otro) */}
-                      <span class="sr-only">{t('lib.book')}{p.marca ? ` (${enElIdioma(lang, p.idioma, t)})` : ''}: <span lang={p.marca ? p.idioma : undefined}>{p.titulo}.{p.glosa ? ` ${p.glosa}` : ''}</span>{iaDe(p) && <span lang={iaDe(p).lang !== lang ? iaDe(p).lang : undefined}> {iaDe(p).texto}</span>}</span>
-                    </a>
-                  </li>
-                ))}
                 {(f.pronto || []).map((p, i) => (
-                  <li class="dest__item" style={`--i:${i}`} data-buscar={p.indice}>
+                  <li class="dest__item" style={`--i:${i}`}>
                     {/* Un libro que aun se escribe: solo se ve, no lleva a ningun sitio */}
                     <div class="dest__tarjeta dest__tarjeta--pronto" lang="es">
                       <span class="dest__portada">
@@ -193,14 +151,7 @@ const hay = tarjetas.length > 0 || pronto.length > 0;
         </div>
       ))}
     </div>
-
-    {/* Cuando lo escrito no encuentra ninguno. No repite lo que se escribio. */}
-    <div class="dest__vacio" data-dest-vacio hidden>
-      <p class="dest__vacio-texto">{t('lib.search.none')}</p>
-      <button class="dest__todos" type="button" data-dest-todos>{t('lib.search.all')}</button>
-    </div>
-    {/* Lo que queda tras buscar, para quien no lo ve (initDestacados). */}
-    <p class="sr-only" role="status" data-dest-estado></p>
+    )}
   </div>
 </section>
 )}

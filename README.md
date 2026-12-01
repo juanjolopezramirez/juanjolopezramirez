@@ -261,14 +261,14 @@ visible.
 
 ## La biblioteca de Recursos
 
-`/es/writing/` (Recursos) va en este orden: **cabecera** (tres libros sobre su repisa) → **estanterías** →
-**Destacados** (una sección tipo Netflix: cartelera, filas de portadas y un buscador, con parallax). Las
-estanterías son un mueble por tema, con los libros de canto —se ve el lomo— sobre repisas en 3D, en una
-sala clara de oro pastel. Al pasar el
-ratón, el lomo sube y sus vecinos le siguen como una ola. Un toque o un clic lo abre.
-(`components/Biblioteca.astro`, estilos en `styles/biblioteca.css`.) Lo que sigue (preguntas y
-actividades dentro de los libros, la puerta del pez) está en `biblioteca-interactiva-recursos.md`,
-en la carpeta de arriba.
+`/es/writing/` (Recursos) va en este orden: **cabecera** (tres libros sobre su repisa y la búsqueda) →
+**«Libros»: una estantería de nogal que se pasa de lado** → **Destacados** (la cartelera y la fila
+«Pronto», con parallax). Desde el 2026-11-30 los temas viven **solo en la estantería**: una bahía por tema,
+con su placa de latón (nombre + una línea) y su adorno (ver «La estantería que se pasa de lado»).
+(`components/Biblioteca.astro`, estilos en `styles/biblioteca.css` y la madera en `styles/nogal.css`,
+el carrusel en `scripts/estanteria.js`.) El prototipo aprobado y sus frases están en
+`pendientes/recursos-estanteria/`. Lo que sigue (preguntas y actividades dentro de los libros, la puerta
+del pez) está en `biblioteca-interactiva-recursos.md`, en la carpeta de arriba.
 
 ### La cabecera (y la de Trabajos)
 
@@ -301,12 +301,16 @@ puertas de `PageHero`) se quitaron de Recursos y de Trabajos, y en su lugar va a
   (las entradas con `id` son libros de la cabecera: se ve su portada y se abren). `comprobar()` para la compilación si una portada suelta tiene una imagen fuera de
   `assets/portadas/`.
 - **Los temas:** «Teología» es para los libros de una palabra (Ahavá, Emet, Ágape, Rhema…);
-  **«Contrabando teológico»** (`contrabando`) es para sus libros propios, como *Nada que demostrar*.
-  Sigue la regla de siempre: **un tema sin libros no se dibuja**, así que «Contrabando teológico»
-  aparecerá solo con su primer libro.
+  **«Contrabando teológico»** (`contrabando`) es para sus libros propios, como *Nada que demostrar*;
+  **«Matemáticas»** (`matematicas`, 2026-11-30) va después de Diseño. Cada tema lleva su **`lema`**
+  (`{ es, en }`, la línea de su placa; sin `lema.es` la compilación se para) y su **adorno**
+  (`src/data/adornos.js`; un tema sin adorno lleva una pila de libros). **Desde el 2026-11-30 se dibujan
+  TODOS los temas** (decisión del fundador): el que aún no tiene libros lleva su placa, su adorno y, en la
+  tabla, un letrero **«Pronto»** de latón y hueso (hoy, con los datos reales, 9 bahías: «Teología» con sus
+  revistas y las otras 8 con «Pronto»).
 - La palabra de la sección sobre los estantes es **«Libros»** (`lib.title`), no «Biblioteca»: la página se
-  llama Recursos porque ahí vivirán también **los videos** (ver «Lo que falta»); las filas de Destacados
-  son el sitio natural para ellos.
+  llama Recursos porque ahí vivirán también **los videos** (ver «Lo que falta»); una fila de Destacados
+  es el sitio natural para ellos.
 
 ### Los libros: dos clases, y el idioma
 
@@ -334,8 +338,8 @@ puertas de `PageHero`) se quitaron de Recursos y de Trabajos, y en su lugar va a
   su dirección (`/es/writing/#libertad`). `tools/books.py` rechaza o avisa de duplicados (`libro.es.pdf`
   y `libro_es.pdf`), de un nombre sin idioma, de más de 300 páginas, de una errata (`emmet`), y solo
   conserva los enlaces del PDF que son `http`, `https` o `mailto`.
-- **Un tema sin libros no se dibuja** (ni «pronto» ni su nombre): el día que llegue su primer libro,
-  su estante aparece solo, en el orden de `SECCIONES`. Con un solo tema no hay barra de filtros.
+- **Un tema sin libros lleva su letrero «Pronto»** (antes no se dibujaba): el día que llegue su primer libro, su bahía
+  cambia su letrero «Pronto» por sus libros, en el orden de `SECCIONES`.
 
 ### Tapa dura y pasta blanda
 
@@ -354,7 +358,7 @@ espera; solo avisa si el PDF se aleja).
   `pizarra`, `tierra`, `niebla` o `arena`, los de `TONOS` en `scripts/biblioteca.js`, todos colores de la
   casa), o si no lo tiene el color del cartón de su PDF (`board`, lo mide `tools/books.py`), o el pino;
   la palabra en su alfabeto y el título girado; el texto siempre llega a 4,5:1 (`colorLomo()` oscurece
-  el fondo hasta que llegue). El mismo tono pinta su portada dibujada en la cabecera y en Destacados (la cartelera y las filas).
+  el fondo hasta que llegue). El mismo tono pinta su portada dibujada en la cabecera y en la cartelera.
   **La ficha de cada libro** (título, glosa, color, portada, grosor…) sale de **una sola función pura**,
   `fichaLibro()`, que usan la estantería, los libros de la cabecera y Destacados.
 - **O lo diseña quien hizo el libro:** `public/assets/lomos/<id>.<idioma>.svg` o `<id>.svg` (o `.png`),
@@ -368,47 +372,65 @@ espera; solo avisa si el PDF se aleja).
   más; revista o cómic, fino hasta 40. Se puede fijar con `grosor`. Sale del primer PDF que hay (no
   cambia con el idioma de la página).
 
-### El estante, la ola y las sombras
+### La estantería que se pasa de lado (2026-11-30)
 
-- **La sala es clara y de oro, nunca verde** (lo pidió el fundador: «o el amarillo o el blanco de mi
-  marca, y sus sombras o paleta, deben predominar»). La pared es el oro de la casa muy rebajado sobre el
-  papel (`--r-pared` = `--ring-300` al 30% sobre `--paper`) con el grano del papel y una luz blanca que
-  entra por arriba a la derecha; las repisas son el mismo oro más hondo y las sombras son oro hondo
-  (`--ring-700`) con poca fuerza. **Todo sale de tokens de `base.css` con `color-mix`: no hay un color
-  nuevo.** De noche es la misma sala con la luz baja: carbón con un fondo de oro hondo, nunca verde. El
-  texto es `--slate` (no se redefine nada dentro de `.biblio`); la ficha pulsada del filtro es pizarra, no
-  pino; «Seguir leyendo» es una ficha de papel (`--papel-alto`: papel de día, carbón levantado de noche). Para cambiar la pared a blanco hueso, basta
-  cambiar `--r-pared` (y `--r-luz`) en `.biblio`.
-- **El 3D es solo CSS:** cada repisa tiene su **cara** de arriba (clara, con luz), su **canto** de frente
-  (el oro hondo, que se oscurece hacia abajo) y su **filo**, y bajo el canto cae una **sombra** sobre la
-  pared; todo es un `background-image` de degradados duros que se repite cada `--fila` (una repisa por
-  fila, `.estante__libros::after`). Los libros se apoyan a mitad de la cara; la luz viene de arriba a la
-  derecha, así que cada lomo es más claro por la derecha y su sombra cae a la izquierda. Y **todo el mueble
-  proyecta una sombra larga** abajo a la izquierda: `filter: drop-shadow(var(--r-dx) var(--r-dy) 0 …)` en
-  `.estante__mueble` (sin desenfoque: una copia desplazada con la silueta de libros y repisas). Los libros
-  no miden todos lo mismo: `--k` (de .93 a 1) rebaja el alto del lomo, siempre apoyado en la repisa.
-- **Cada fila de libros** mide lo mismo (`--fila` = `--holgura` + `--lomo-h` + `--pie`, todo en píxeles
-  enteros: un valor fraccionario desalinearía la repisa que se repite en vertical). **`data-sigue-tema`**
-  (en la sección) hace que `initTema` (`site.js`, `fondoEn`) la cuente como papel aunque su color no sea
-  el del papel y lleve un degradado: así **el botón del tema se ve en el teléfono sobre la sala**, porque
-  la sala sí cambia con el tema. Sin esa marca, la pared se leería como «un campo» y lo escondería.
-  Dentro de la sala, `.estante`, `.estante__mueble` y `.estante__libros` siguen **sin fondo propio**; la
-  repisa y las sombras viven en pseudoelementos.
-- **La ola** (`initBiblioteca`, `ola()` en `scripts/biblioteca.js`): un solo `pointermove` pasivo por
-  mueble; en cada fotograma una lectura y luego solo se escriben `--ola` y `--giro` (si cambian); el
-  movimiento es `translate` y `rotate`. Solo con ratón y sin «reducir movimiento»; se apaga al salir,
-  al desplazar y al cambiar de tamaño. Sin JavaScript, el CSS sube el lomo tocado y sus vecinos
-  (`:hover`, `:has()`); con él, `.con-ola` apaga esa versión. Con teclado, `:focus-visible` sube el
-  lomo; con movimiento reducido solo sube el tocado, un poco. El `<a>` lleva una **cola** (`.libro::after`)
-  de lo que ha subido, para que el clic en la parte baja del lomo siga abriendo el libro.
-- **Al acercarse el ratón** se pide la portada del PDF (la de 900 px o la de 1600 si la pantalla es
-  densa), con prioridad baja y una espera de 150 ms; con ahorro de datos no se pide nada.
-- **Alto contraste de Windows:** la repisa pasa a una línea del color del texto, la sombra larga no se
-  pinta y cada lomo lleva su borde (`forced-colors`); sin verificar en un Windows real.
+- **Una bahía de nogal por tema**, en fila: la del centro de frente y las de los lados un poco giradas y en
+  penumbra. Cada bahía empieza por su **cabecera**: la placa de latón (ficha de hueso con el nombre y el
+  `lema`) y, de pie en la tabla, **el adorno del tema** (computador beige, cruz, el pez con la cabeza arriba,
+  paleta, ábaco, gramófono, máquina de escribir, globo, cámara: dibujos genéricos, sin marcas). Siguen los
+  lomos; las revistas (pasta blanda) van al final, de pie en su **revistero**. En el teléfono la placa va
+  encima de las tablas (su sitio se mide: texto grande u otra letra no la recortan).
+- **Una o dos tablas:** una bahía cuyos libros caben en una tabla es un mueble de **una** tabla, más bajo;
+  dos solo cuando hacen falta (`repartirBahias()`). Todas se apoyan en **la misma línea del suelo** y la
+  lámpara cuelga sobre la del centro, a su altura. Respira dos veces y se para (y no respira mientras se
+  mueve o fuera de la vista).
+- **Toda la sección cabe en una pantalla** (1280×800 y 390×844 medidos): `scripts/estanteria.js` saca el
+  alto de las tablas (`--fila`, en píxeles enteros, entre 150 y 262; `filaPara()`) del alto que queda, primero
+  para una tabla y, si algún tema necesita dos, para dos. **Si no cabe ni así** (zoom de 200–400 %, teléfono
+  tumbado, ventana baja) la sección crece y la página se desplaza: la ventana pide su alto mínimo y nada se
+  recorta (la sección lleva `data-libre`: los saltos de pantalla no la saltan). Si un tema no cabe en
+  dos tablas, **sigue en la bahía de al lado** con su placa sin adorno, «Más libros de este tema.» (una
+  `<template>` en la página; el reparto es `repartirEnTablas()` en `scripts/biblioteca.js`, con prueba).
+- **Cómo se pasa:** arrastrando (ratón o dedo) con **inercia y un muelle**; las flechas de abajo con la
+  cuenta «n / N»; ← → Inicio Fin con el foco en la estantería; las **fichas de los temas** (solo con dos o
+  más); la **rueda o el trackpad de lado** (o Mayús + rueda). **La rueda de arriba abajo nunca se queda**:
+  es de la página y de sus saltos de pantalla (`initDiapositivas`). Con Tab, el libro que recibe el foco
+  **del teclado** trae su bahía, sin anunciarlo (un clic de ratón no la mueve: el libro de una bahía de al
+  lado se abre donde está). Pasado el primero o el último, se resiste como una goma. Un segundo dedo no
+  cuenta. Las flechas no se apagan al final: `aria-disabled` (con `disabled` el foco se caía). Las cuentas
+  (muelle, goma, inercia, rueda, gesto, una o dos tablas) son puras y tienen prueba en `scripts/biblioteca.js`.
+- **Para quien no ve:** la ventana es una región con nombre («Estantes de libros», `aria-roledescription`
+  carrusel); cada bahía, un grupo «2 de 9: Teología»; al asentarse en otra, una región `role="status"` lo
+  dice (al cargar, no).
+- **Sin gastar:** `scripts/estanteria.js` se baja con `import()` solo en Recursos (`site.js` usa
+  `scripts/estanteria-puente.js`, que responde algo inofensivo mientras llega; si no llega, `sin-carrusel` y la
+  fila se desliza con su barra). Solo se escribe lo que cambia, las bahías lejanas no se repintan, el vaivén de
+  los libros solo en las bahías cercanas y sin transición mientras se mueve; el velo oscurece la madera y los
+  libros pero **no la placa**. El bucle de fotogramas se apaga al asentarse y con la pestaña escondida; con movimiento
+  reducido llega de golpe y sin giros. En alto contraste las tablas son líneas y cada lomo y placa llevan
+  borde. Sin JavaScript, la fila de bahías se desliza con su barra y todo se ve.
+- **El nogal** (`--s-*`) vive en `styles/nogal.css` y lo comparten la sala de la cabecera y la estantería
+  (la cabecera quedó idéntica, comparada píxel a píxel). La pared es la de siempre (oro pastel; de noche,
+  carbón cálido), **nunca verde**. **`data-sigue-tema`** en la sección hace que `initTema` la cuente como
+  papel (el botón del tema se ve en el teléfono).
+- **La ola** (`initBiblioteca`, `ola()` en `scripts/biblioteca.js`): un solo `pointermove` pasivo para toda la
+  estantería (las bahías se reparten de nuevo al cambiar el tamaño); solo corre con la estantería **quieta**;
+  en cada fotograma una lectura y luego solo se escriben `--ola` y `--giro`. Solo con ratón y sin «reducir
+  movimiento». Con teclado, `:focus-visible` sube el lomo. El `<a>` lleva una **cola** (`.libro::after`) para
+  que el clic en la parte baja del lomo siga abriendo el libro. Al acercarse el ratón se pide la portada del
+  PDF (prioridad baja, 150 ms de espera; con ahorro de datos, nada).
+- **La bahía del libro:** un libro que se abre por la dirección (`#ahava`) o desde fuera de la estantería
+  (cartelera, cabecera, «Seguir leyendo») trae su bahía al centro detrás del libro; al cerrar, el foco
+  vuelve al lomo (o a lo que lo abrió).
+- **La búsqueda de la cabecera** («¿Qué quieres leer hoy?», `initBuscarHero`) busca en los lomos (cada uno
+  con su índice `data-buscar`, armado con `indexar()`), baja a la estantería, trae la bahía del primero que
+  encaja y le da el foco; otra vez con lo mismo, el siguiente. Sin resultado: «No encontré ese libro.» bajo
+  el cuadro, y lo anuncia una región `role="status"` que ya está en la página vacía («1 de 3» si hay varios);
+  al volver a escribir se borra. Lo escrito es texto y nada más (`coincide()`, nunca un selector ni la dirección).
 
 ### Destacados: la sección tipo Netflix
 
-Debajo de las estanterías (`components/Destacados.astro`, estilos al final de `biblioteca.css`,
+Debajo de la estantería (`components/Destacados.astro`, estilos al final de `biblioteca.css`,
 `initDestacados` en `site.js`). Papel blanco de la casa con su grano; las repisas, sombras y aros son los de
 la sala (`--r-*`), así que de noche cambian con ella. De arriba abajo:
 
@@ -417,12 +439,9 @@ la sala (`--r-*`), así que de noche cambian con ella. De arriba abajo:
   frente** inclinada con la sombra larga, el tema, el título, la línea y un botón «Abrir». Sin PDF, el fondo
   es un brillo del color del libro y la portada de frente se dibuja (`Tapa.astro`). `comprobar()` para la
   compilación si `CARTELERA` no es un libro de `LIBROS`.
-- **Las filas** (una por tema con libros, en el orden de `SECCIONES`, y al final «Pronto»): las portadas de
-  frente (cada una **un solo enlace** a `#id` que abre el mismo lector que el lomo; el foco vuelve a la
-  tarjeta) sobre **una repisa seguida** de lado a lado de la fila (antes había una repisa por libro y las
-  uniones se veían como costuras), con su cara, canto, filo y sombra, y la sombra larga de cada portada. Cada
-  fila es un **riel** que se desliza de lado (scroll-snap, sin barra) con **flechas** que solo salen si la
-  fila no cabe, y solo con ratón. Con dedo, se arrastra.
+- **La fila «Pronto»** (las filas por tema se quitaron el 2026-11-30: los temas están en la estantería): la
+  portada suelta de lo que aún se escribe, sobre **una repisa seguida**, en un **riel** que se desliza de
+  lado (scroll-snap, sin barra) con **flechas** que solo salen si la fila no cabe, y solo con ratón.
 - **El parallax** es CSS puro (`animation-timeline`, dentro de `@supports (animation-timeline: view())` y
   `prefers-reduced-motion: no-preference`; sin soporte o con movimiento reducido todo está quieto y
   completo): en la cartelera, el fondo se mueve ±34 px y la portada de frente ±48 px **en sentidos
@@ -447,26 +466,15 @@ la sala (`--r-*`), así que de noche cambian con ella. De arriba abajo:
   primera tarjeta. **En táctil no hay flechas** (el dedo arrastra el riel; es una decisión, no un olvido).
 - **El movimiento solo es de pantalla** (`@media screen and (prefers-reduced-motion: no-preference)`): al
   imprimir todo se ve. Los libros usan `backwards` para soltar su capa al acabar su entrada.
-- **El buscador** (solo con JavaScript): una pastilla arriba a la derecha. Cada tarjeta lleva su índice en
-  `data-buscar`, armado al compilar con `indexar()` (título, línea, palabra en su alfabeto, id y tema, sin
-  acentos, mayúsculas, puntos del hebreo ni tonos del griego). `coincide()` pide todas las palabras; vacío =
-  todos. Esconde las tarjetas con `hidden`, **las filas que se quedan sin libros** y, mientras se busca, la
-  cartelera (`data-buscando`). Sin resultados: «No encontré ese libro.» y «Ver todos».
-- **Lo escrito es texto y nada más:** se lee de `input.value`, se recorta a 60 letras (`BUSCAR_MAX`) y se
-  compara con `includes`. **Nunca** va a `innerHTML`, a una expresión regular, a un selector, a la dirección
-  ni al almacenamiento, y el aviso de «no hay» no lo repite.
-- **Para quien no ve:** una región `role="status"` dice cuántos libros quedan o que no hay (con medio
-  segundo de calma). Escape vacía el cuadro; «Ver todos» lo vacía y lleva el foco a él. Las flechas no se
-  esconden con el foco encima (`aria-disabled` al llegar al final).
-- **Al filtrar cambia el alto de la pantalla:** `initDestacados` lanza el evento `jl:medir` y
-  `initDiapositivas` vuelve a medir. La sección lleva `data-libre`.
+- **Ya no hay buscador aquí** (2026-11-30): la búsqueda de la cabecera lleva al libro en su bahía de la
+  estantería. La sección lleva `data-libre`.
 - **Un truco de CSS que costó un bug:** `.dest__shell`, `.filas` y `.fila` llevan
   `grid-template-columns: minmax(0, 1fr)`. Sin eso, el riel (`width: max-content`) ensanchaba la columna
   entera y nunca se deslizaba.
 - **No se inventa nada:** solo salen libros que existen y la portada suelta de lo que se escribe. De la
   referencia (Netflix y la tienda de libros) no se toman estrellas, «Comprar» ni «autor de la semana».
-- **Cadenas nuevas** (`lib.featured`, `lib.search`, `lib.search.hint`, `lib.search.none`,
-  `lib.search.all`, `lib.open`; las flechas usan `carousel.prev` / `carousel.next` con el nombre de la fila): el español es el original; **en, pt, fr e it son
+- **Cadenas** (`lib.featured`, `lib.search.none`, `lib.open`; y las de la estantería, `lib.shelf.*` y
+  `lib.magazines`, solo en español e inglés; las flechas usan `carousel.prev` / `carousel.next` con el nombre de la fila): el español es el original; **en, pt, fr e it son
   borradores sin revisar** (como el resto de `lib.*`). `t()` cae al inglés, no al español, cuando falta una
   clave.
 
