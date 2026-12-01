@@ -1,4 +1,5 @@
-/* LAS DOS PAGINAS LEGALES: /[lang]/privacidad/ y /[lang]/terminos/ (paso B0 del plan freemium, 2026-11-28).
+/* LAS DOS PAGINAS LEGALES: /es/privacidad/ y /es/terminos/ (registradas en Google Cloud Branding: no cambian) y, en
+   ingles, /en/privacy/ y /en/terms/ (i18n/rutas.js) (paso B0 del plan freemium, 2026-11-28).
 
    SOLO EN ESPAÑOL, como el portal: los otros cuatro idiomas muestran el español (legalDe() cae al español y la pagina
    lleva `lang="es"` en el texto y `noindex`, para no competir con la de verdad). Cuando el fundador apruebe una

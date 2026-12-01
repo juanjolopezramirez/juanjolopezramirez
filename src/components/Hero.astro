@@ -179,12 +179,12 @@ const DOORS = [
       <h3 class="hero__cta-title" id="cta-puertas">{t('hero.explore')}</h3>
       <ul class="hero__cta-list">
         <li>
-          <a class="cta cta--lleno" href={`/${lang}/work/`}>
+          <a class="cta cta--lleno" href={localePath(lang, 'work')}>
             <span>{t('nav.work')}</span><Icon id="corner" />
           </a>
         </li>
         <li>
-          <a class="cta" href={`/${lang}/projects/`}>
+          <a class="cta" href={localePath(lang, 'projects')}>
             <span>{t('nav.projects')}</span><Icon id="corner" />
           </a>
         </li>

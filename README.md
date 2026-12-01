@@ -49,18 +49,24 @@ resuelve; abrir un archivo suelto, no.
 Cinco secciones × cinco idiomas:
 
 ```
-/es/            /es/work/   /es/projects/   /es/recursos/  /es/about/      (en inglés: /en/resources/)
-/en/  /pt/  /fr/  /it/   … lo mismo en cada uno
+/es/   /es/trabajos/   /es/proyectos/   /es/recursos/    /es/camino/   /es/contacto/
+/en/   /en/work/       /en/projects/    /en/resources/   /en/about/    /en/contact/
+(/pt/ /fr/ /it/ están apagados: solo redirigen al español)
 ```
 
 **Por qué una URL por idioma:** antes el idioma se cambiaba en el navegador y Google solo
 veía una versión. Ahora cada idioma se indexa, se puede compartir un enlace en un idioma
 concreto, y cada página declara sus `hreflang`. El selector de banderas ya no traduce: navega,
-y **conserva la sección** — desde `/es/work/` te lleva a `/en/work/`.
+y **conserva la sección** — desde `/es/trabajos/` te lleva a `/en/work/`.
 
-> Las direcciones están en inglés (`/es/work/`) aunque el texto esté en español. Es a
-> propósito: una sola ruta por sección, más simple de mantener. Si prefieres `/es/trabajo/`
-> se puede, pero multiplica los archivos por cinco.
+> **Cada sección tiene su dirección en el idioma de la página** (2026-12): un solo mapa,
+> `src/i18n/rutas.js` (`SLUGS`), y un archivo por sección (`src/pages/[lang]/[trabajos].astro`…). Por dentro
+> cada sección conserva su CLAVE en inglés (`work`, `projects`, `writing`, `about`, `contact`: `NAV`, `active`,
+> los textos). **Las direcciones viejas no se rompen**: `/es/work/`, `/es/projects/`, `/es/writing/`,
+> `/es/about/`, `/es/contact/`, `/en/writing/` y las de `/pt|fr|it/` son páginas de redirección
+> (`tools/idiomas-apagados.mjs` → `rutasMovidas()`) que llevan DIRECTO a la nueva con su `?búsqueda` y su
+> `#ancla`. **No cambian** `/xx/portal/` (Supabase y Google tienen esa dirección apuntada), `/xx/vista/` (los
+> enlaces privados), `/xx/meet/`, `/xx/direct/`, `/xx/privacidad/`, `/xx/terminos/` ni las de las casas.
 
 ---
 
@@ -86,7 +92,7 @@ juanjo-web/
     ├── components/         Header · Hero · SocialRow · Panels · LangPicker · Footer · Icon · Biblioteca
     ├── pages/
     │   ├── index.astro     redirige a /es/
-    │   └── [lang]/         index · work · projects · [recursos] · about
+    │   └── [lang]/         index · [trabajos] · [proyectos] · [recursos] · [camino] · [contacto] · meet · portal …
     ├── scripts/
     │   ├── site.js         todo el comportamiento del cliente
     │   └── biblioteca.js   piezas puras: qué idioma abre cada libro, grosor, color del lomo, la ola, la comprobación
@@ -168,7 +174,7 @@ Los colores y las tipografías de la casa no cambian: cambia el soporte y el tra
   juntas, quitar el `animation-delay` de la segunda).
 - **Antes de tocar la altura de algo en la portada, mide el salto entre pantallas.** `initDiapositivas`
   se apaga para TODA la página si una sola pantalla mide más que la ventana + 8 px. Ya están apagadas
-  por diseño —páginas más altas que el móvil— `/projects/` y las de pinar a 375×667 y 360×640, y las
+  por diseño —páginas más altas que el móvil— `/es/proyectos/` y las de pinar a 375×667 y 360×640, y las
   páginas de casa (`/recvid/`…) en todos los tamaños; eso no es una rotura, es scroll normal.
 - **La niebla del páramo** (`niebla.css` + `Ligero.astro`, solo en la portada: «¿Qué significa
   caminar ligero?»). Un velo de nubes SVG **delante** del dibujo que lo tapa al empezar y se abre
@@ -546,7 +552,7 @@ sobre el funcionamiento (Supabase, estados, demo) no cambio.
 
 «Caminemos» lleva a `/es/portal/` (y `/en/`, `/pt/`, `/fr/`, `/it/`): entrar con Google o con
 correo, pedir acceso, o escribirme. El acceso lo aprueba una sola persona. Ya aprobado, se llega
-al panel (`/es/portal/panel/`), y solo entonces se abren el test (`/contact/`) y «Cuadremos un
+al panel (`/es/portal/panel/`), y solo entonces se abren el test (`/es/contacto/`) y «Cuadremos un
 rato» (`/meet/`). **La guía completa, con el paso a paso de Supabase y Google, es [PORTAL.md](PORTAL.md).**
 
 Es un sitio estático: no hay servidor. El navegador habla directo con **Supabase** (Auth con
@@ -570,7 +576,7 @@ supabase/             001 perfiles y acceso · 002 contenido · 003 privado · 0
   publicar, en los *Secrets* de GitHub, que el workflow lee). Nunca la clave `service_role`/`secret`:
   la compilación se para si cualquier `PUBLIC_` la trae (astro.config.mjs), y `config.js` lee solo
   esas dos por su nombre, así ninguna otra `PUBLIC_` acaba en el JS publicado.
-- `portal`, el panel, `/contact/` y `/meet/` llevan `noindex` y no salen en el mapa del sitio.
+- `portal`, el panel, `/es/contacto/` y `/es/agendar/` llevan `noindex` y no salen en el mapa del sitio.
   `/direct/` solo redirige al portal.
 - **Pruebas**: `node tools/test-portal.mjs` — las piezas puras con datos hostiles, los textos, que no
   haya claves en el código ni en `dist/`, que los guiones no usen `innerHTML`/`eval`/`localStorage`,

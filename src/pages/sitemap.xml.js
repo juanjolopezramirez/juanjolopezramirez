@@ -22,7 +22,7 @@ export function GET({ site }) {
      una la mete sola en el mapa — que es la razon de que esto no se
      escriba a mano.
 
-     NO estan el portal ni lo que va detras de el (/contact/, /meet/): salen de
+     NO estan el portal ni lo que va detras de el (/es/contacto/, /es/agendar/): salen de
      los buscadores a proposito, y /direct/ ya solo redirige al portal. */
   const paths = ['', ...NAV.map((n) => n.slug), ...ENTITIES.map(slugOf)];
 

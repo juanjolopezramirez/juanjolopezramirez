@@ -1,5 +1,5 @@
-/* La guardia de las paginas que van DESPUES de entrar al portal: /contact/ (el
-   primer paso, con su test) y /meet/ (cuadremos un rato).
+/* La guardia de las paginas que van DESPUES de entrar al portal: /es/contacto/ (el
+   primer paso, con su test; /en/contact/) y /es/agendar/ (cuadremos un rato; /en/meet/).
 
    Esconde la pagina (`[data-guardia]` nace `visibility: hidden`, ver la hoja de
    estilos de la propia pagina) hasta que el SERVIDOR confirma que la persona

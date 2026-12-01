@@ -1,12 +1,13 @@
 ---
 import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
+import { slugDe } from '../../i18n/rutas.js';
 import { CONTACT } from '../../data/social.js';
 import { AGENDA } from '../../data/meet.js';
 import Base from '../../layouts/Base.astro';
 import Icon from '../../components/Icon.astro';
 import EsperaRosa from '../../components/EsperaRosa.astro';
 
-/* Cuadremos un rato: /es/meet/, /en/meet/…
+/* Cuadremos un rato: /es/agendar/, /en/meet/ (la vieja /es/meet/ redirige aqui)…
 
    Se llega desde el portal «The Alef Code», ya aprobado (Inicio → «Cuadremos un rato»).
    La guardia (scripts/portal/guardia.js) manda al portal a quien no ha entrado;
@@ -22,8 +23,10 @@ import EsperaRosa from '../../components/EsperaRosa.astro';
 
    SIN DIRECCION DE RESERVA la pagina sigue sirviendo: enseña las franjas y
    manda a escribir. No se pinta un boton que no lleva a ningun sitio. */
+/* La direccion de cada idioma (i18n/rutas.js): /es/agendar/ y /en/meet/. La vieja en español es /es/meet/: una pagina de
+   redireccion que escribe tools/idiomas-apagados.mjs y conserva la ?busqueda y el #ancla. */
 export function getStaticPaths() {
-  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang, agendar: slugDe(lang, 'meet') } }));
 }
 
 const { lang } = Astro.params;

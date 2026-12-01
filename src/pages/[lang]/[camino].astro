@@ -1,13 +1,16 @@
 ---
 import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
+import { slugDe } from '../../i18n/rutas.js';
 import Base from '../../layouts/Base.astro';
 import PageHero from '../../components/PageHero.astro';
 import Planet from '../../components/Planet.astro';
 import Ligero from '../../components/Ligero.astro';
 import Camino from '../../components/Camino.astro';
 
+/* La direccion de cada idioma (i18n/rutas.js): /es/camino/ y /en/about/. La vieja en español es /es/about/:
+   una pagina de redireccion que escribe tools/idiomas-apagados.mjs y conserva la ?busqueda y el #ancla. */
 export function getStaticPaths() {
-  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang, camino: slugDe(lang, 'about') } }));
 }
 const { lang } = Astro.params;
 const t = useT(lang);

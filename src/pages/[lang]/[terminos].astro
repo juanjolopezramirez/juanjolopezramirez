@@ -1,5 +1,6 @@
 ---
 import { IDIOMAS_ACTIVOS } from '../../i18n/utils.js';
+import { slugDe } from '../../i18n/rutas.js';
 import Base from '../../layouts/Base.astro';
 import Legal from '../../components/Legal.astro';
 import { legalDe, indexable, TRADUCIDAS } from '../../data/legal.js';
@@ -7,8 +8,10 @@ import { legalDe, indexable, TRADUCIDAS } from '../../data/legal.js';
 /* LOS TERMINOS: /es/terminos/ (Ley 1480 de 2011). El texto, en data/legal.js.
 
    Los idiomas en vivo (i18n/activos.js), y fuera de buscadores mientras no este traducida o sea borrador: ver privacidad.astro. */
+/* La direccion de cada idioma (i18n/rutas.js): /es/terminos/ y /en/terms/. La vieja en ingles es /en/terminos/: una pagina de
+   redireccion que escribe tools/idiomas-apagados.mjs y conserva la ?busqueda y el #ancla. */
 export function getStaticPaths() {
-  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang, terminos: slugDe(lang, 'terminos') } }));
 }
 
 const { lang } = Astro.params;

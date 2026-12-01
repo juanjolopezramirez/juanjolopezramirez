@@ -1,5 +1,6 @@
 ---
 import { IDIOMAS_ACTIVOS } from '../../i18n/utils.js';
+import { slugDe } from '../../i18n/rutas.js';
 import Base from '../../layouts/Base.astro';
 import Legal from '../../components/Legal.astro';
 import { legalDe, indexable, TRADUCIDAS } from '../../data/legal.js';
@@ -10,8 +11,10 @@ import { legalDe, indexable, TRADUCIDAS } from '../../data/legal.js';
    idioma no tenga su traduccion aprobada, muestra el español. Fuera de buscadores (`noindex`, sin grupo de `hreflang`
    y fuera del mapa) mientras no este traducida O le quede un dato entre corchetes (indexable(), data/legal.js).
    La direccion va en español a proposito: es la que se le da a Google (Branding de la app de Google). */
+/* La direccion de cada idioma (i18n/rutas.js): /es/privacidad/ y /en/privacy/. La vieja en ingles es /en/privacidad/: una pagina de
+   redireccion que escribe tools/idiomas-apagados.mjs y conserva la ?busqueda y el #ancla. */
 export function getStaticPaths() {
-  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang, privacidad: slugDe(lang, 'privacidad') } }));
 }
 
 const { lang } = Astro.params;

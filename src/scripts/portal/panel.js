@@ -287,7 +287,7 @@ function iniciar(raiz) {
     const titulo = raiz.querySelector(`[data-titulo="${inicioPara(rol)}"]`);
     if (titulo && nombre && p.saludo) titulo.textContent = `${p.saludo}, ${nombre}`;
 
-    /* En la demo la memoria se pierde al cambiar de pagina: los enlaces a /contact/ y /meet/
+    /* En la demo la memoria se pierde al cambiar de pagina: los enlaces a /es/contacto/ y /es/agendar/
        llevan el mismo `?demo=` para que la guardia de alli te reconozca. */
     if (be.modo === 'demo') {
       raiz.querySelectorAll('.panel__puerta').forEach((puerta) => puerta.setAttribute('href', puerta.getAttribute('href') + window.location.search));

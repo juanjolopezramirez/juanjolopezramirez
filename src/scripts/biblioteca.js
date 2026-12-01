@@ -312,6 +312,8 @@ export const RUTAS_RESERVADAS = [
   'assets', 'books', 'sounds', 'vendor', '_astro', 'biblia',        // las carpetas de archivos (biblia: textos del lector, tools/biblia.mjs)
   'admin', 'login', 'www', 'index', '404',                          // nombres que no se regalan
   'writing', 'recursos', 'resources',                               // Recursos: su clave (y direccion vieja) y sus slugs (i18n/rutas.js)
+  'trabajos', 'proyectos', 'camino', 'contacto', 'agendar',         // los slugs en español de las demas (i18n/rutas.js)
+  'privacidad', 'terminos', 'privacy', 'terms',                     // las legales (español y su direccion en ingles, i18n/rutas.js)
   'work', 'projects', 'about', 'contact', 'meet', 'direct',         // las secciones de cada idioma
   'ads', 'humans', 'security', 'manifest', 'feed', 'rss', 'sw', 'static', 'public',  // archivos que los buscadores y los navegadores piden en la raiz
   'copiar',                                                         // la pagina del boton de copiar de un PDF (pages/copiar.astro)

@@ -1,5 +1,5 @@
 ---
-import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
+import { IDIOMAS_ACTIVOS, useT, localePath } from '../../i18n/utils.js';
 import { ENTITIES, slugOf, nombreDe } from '../../data/entities.js';
 import Base from '../../layouts/Base.astro';
 import BrandDot from '../../components/BrandDot.astro';
@@ -63,7 +63,7 @@ const piezas = piezasDe(e.id);
   <article class="epage">
     <div class="epage__shell">
       <!-- Por donde se volvio: a la seccion de la que cuelga, no al hero. -->
-      <a class="epage__back" href={`/${lang}/${e.kind}/`}>
+      <a class="epage__back" href={localePath(lang, e.kind)}>
         <Icon id="arrow" /><span>{t(`nav.${e.kind}`)}</span>
       </a>
 

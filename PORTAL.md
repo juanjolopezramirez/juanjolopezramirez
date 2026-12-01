@@ -46,7 +46,7 @@ Caminemos ──► Álef (portal)
 ```
 
 - **Solo tú** apruebas. Nadie más puede, ni siquiera con la clave pública del sitio.
-- El test (`/contact/`) y «Cuadremos un rato» (`/meet/`) ahora **solo se abren después de entrar y estar aprobado**.
+- El test (`/es/contacto/`) y «Cuadremos un rato» (`/es/agendar/`) ahora **solo se abren después de entrar y estar aprobado**.
 - `/direct/` («Escríbeme directo») ya no es una página: redirige al portal, donde «¿Prefieres escribirme?» hace lo mismo.
 - El portal, el panel, el test y «Cuadremos» **no salen en Google** (`noindex`) ni en el mapa del sitio.
 
@@ -78,7 +78,7 @@ Y abres, en el navegador (con `?demo=` no se toca ninguna base; **nada se guarda
 | Te dije que no | `http://localhost:4321/es/portal/?demo=rechazado` |
 | Eres miembro aprobado | `http://localhost:4321/es/portal/panel/?demo=miembro` |
 | Eres tú, el admin | `http://localhost:4321/es/portal/panel/?demo=admin#accesos` |
-| El test, ya aprobado | `http://localhost:4321/es/contact/?demo=miembro` |
+| El test, ya aprobado | `http://localhost:4321/es/contacto/?demo=miembro` |
 
 En el formulario de entrar, el correo decide quién eres: `admin@…` entra como admin, `miembro@…` como miembro, `rechazado@…` como rechazado, `pendiente@…` como pendiente, `error@…` falla, `lento@…` tarda 3 segundos; cualquier otro, como lector. «Continuar con Google» entra como lector (una cuenta nueva).
 

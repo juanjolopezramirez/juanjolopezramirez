@@ -40,9 +40,11 @@ export const nombreDe = (e, lang) =>
    eso una casa puede traer su propio `slug`.
 
    La pagina de una casa cuelga del idioma, al mismo nivel que las
-   secciones, asi que ninguna casa puede llamarse como una: Astro da
-   prioridad a la ruta fija y la casa se quedaria sin pagina, en silencio.
-   El aviso salta al construir, que es cuando todavia se puede arreglar. */
+   secciones, y desde 2026-12 casi todas las secciones son rutas DINAMICAS
+   como la de la casa ([trabajos], [recursos], [agendar]…, i18n/rutas.js):
+   si una casa se llamara como una, dos paginas pedirian la misma direccion.
+   La proteccion es esta guarda: la compilacion se PARA y lo dice (la web
+   publicada no se toca), que es cuando todavia se puede arreglar. */
 export const slugOf = (e) => e.slug ?? e.id;
 
 export const ENTITY_BY_SLUG = Object.fromEntries(ENTITIES.map((e) => [slugOf(e), e]));
@@ -50,8 +52,8 @@ export const ENTITY_BY_SLUG = Object.fromEntries(ENTITIES.map((e) => [slugOf(e),
 {
   /* Las secciones del menu y las paginas sueltas que no estan en el: la
      solicitud cuelga del idioma igual que ellas. */
-  /* con los slugs de cada idioma: una casa «recursos» chocaria con /es/recursos/ (i18n/rutas.js) */
-  const reservadas = new Set([...NAV.flatMap((n) => [n.slug, ...Object.values(SLUGS[n.slug] || {})]), 'contact', 'direct', 'meet', 'portal', 'status', 'vista', 'actividad', 'privacidad', 'terminos']);
+  /* con los slugs de cada idioma: una casa «recursos» o «trabajos» chocaria con /es/recursos/ (i18n/rutas.js) */
+  const reservadas = new Set([...NAV.map((n) => n.slug), ...Object.values(SLUGS).flatMap((s) => Object.values(s)), 'contact', 'direct', 'meet', 'portal', 'status', 'vista', 'actividad', 'privacidad', 'terminos']);
   const choque = ENTITIES.map(slugOf).filter((s) => reservadas.has(s));
   if (choque.length) {
     throw new Error(

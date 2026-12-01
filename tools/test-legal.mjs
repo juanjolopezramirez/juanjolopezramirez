@@ -91,9 +91,9 @@ ok('los idiomas sin traduccion caen al español (y la pagina se marca lang="es" 
     assert.ok(r.rotulos && r.rotulos.version, l);
   }
   for (const doc of L.DOCUMENTOS) {
-    const pag = leer(`src/pages/[lang]/${doc}.astro`);
+    const pag = leer(`src/pages/[lang]/[${doc}].astro`);
     /* Los idiomas EN VIVO (src/i18n/activos.js, 2026-11-30: es y en); pt, fr e it solo redirigen al español */
-    assert.match(pag, /IDIOMAS_ACTIVOS\.map\(\(lang\) => \(\{ params: \{ lang \} \}\)\)/, `${doc}: los idiomas en vivo`);
+    assert.match(pag, new RegExp(`IDIOMAS_ACTIVOS\\.map\\(\\(lang\\) => \\(\\{ params: \\{ lang, ${doc}: slugDe\\(lang, '${doc}'\\) \\} \\}\\)\\)`), `${doc}: los idiomas en vivo, con su direccion de cada idioma`);
     assert.match(pag, /const sale = indexable\(lang, '[a-z]+'\);/, `${doc}: fuera de buscadores si no esta traducida (o es borrador)`);
   }
   assert.match(leer('src/components/Legal.astro'), /lang=\{idioma !== lang \? idioma : undefined\}/);
@@ -101,14 +101,14 @@ ok('los idiomas sin traduccion caen al español (y la pagina se marca lang="es" 
 
 ok('enlazadas desde el pie del sitio y desde la tarjeta del portal', () => {
   const pie = leer('src/components/Footer.astro');
-  assert.match(pie, /href=\{`\/\$\{lang\}\/privacidad\/`\}/);
-  assert.match(pie, /href=\{`\/\$\{lang\}\/terminos\/`\}/);
+  assert.match(pie, /href=\{localePath\(lang, 'privacidad'\)\}/);
+  assert.match(pie, /href=\{localePath\(lang, 'terminos'\)\}/);
   assert.match(leer('src/layouts/Base.astro'), /<Footer t=\{t\} lang=\{lang\} \/>/);
   for (const l of LANGS) for (const k of ['footer.privacidad', 'footer.terminos']) assert.ok(UI[l][k], `${l} ${k}`);
   const tarjeta = leer('src/components/portal/Tarjeta.astro');
   assert.equal((tarjeta.match(/data-legal>/g) || []).length, 2, 'en «Entrar» y en «Pedir acceso»');
-  assert.match(tarjeta, /const aPrivacidad = `\/\$\{lang\}\/privacidad\/`/);
-  assert.match(tarjeta, /const aTerminos = `\/\$\{lang\}\/terminos\/`/);
+  assert.match(tarjeta, /const aPrivacidad = rutaDe\(lang, 'privacidad'\);/);
+  assert.match(tarjeta, /const aTerminos = rutaDe\(lang, 'terminos'\);/);
   const lg = PORTAL_TEXTOS.es.legal;
   /* 2026-11-30: encima del boton de Google, para leerla antes de pulsar (test-portal mira el orden) */
   assert.equal(lg.antes + lg.privacidad + lg.y + lg.terminos + lg.despues, 'Al continuar con Google aceptas la Política de privacidad y los Términos.');
@@ -147,7 +147,7 @@ ok('borrador = fuera de buscadores: noindex, sin hreflang y fuera del mapa mient
     const hay = L.pendientesDe(L.LEGAL.es[doc]).length > 0;
     assert.equal(L.indexable('es', doc), !hay, doc);
     assert.equal(L.indexable('en', doc), false, `${doc}: sin traducir`);
-    const pag = leer(`src/pages/[lang]/${doc}.astro`);
+    const pag = leer(`src/pages/[lang]/[${doc}].astro`);
     assert.match(pag, /noindex=\{!sale\}/);
     assert.match(pag, /const idiomas = sale \? TRADUCIDAS\.filter\(\(l\) => indexable\(l, '[a-z]+'\)\) : \[\];/);
   }

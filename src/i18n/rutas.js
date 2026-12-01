@@ -4,9 +4,17 @@
    claves de texto `page.writing.*` y `nav.writing`). Lo que se ve en la barra del navegador es su SLUG, que
    puede ser distinto en cada idioma:
 
-     writing → /es/recursos/  ·  /en/resources/      (2026-12, el fundador: «prefiero recursos o resources»)
+     writing  → /es/recursos/   ·  /en/resources/     (2026-12, el fundador: «prefiero recursos o resources»)
+     work     → /es/trabajos/   ·  /en/work/          (2026-12: todas las de español, en español y cortas)
+     projects → /es/proyectos/  ·  /en/projects/
+     about    → /es/camino/     ·  /en/about/          («Sobre el camino»)
+     contact  → /es/contacto/   ·  /en/contact/        (el primer paso; detras del portal)
+     meet     → /es/agendar/    ·  /en/meet/           («Cuadremos un rato»; detras del portal)
+     privacidad → /es/privacidad/ · /en/privacy/       (las legales: la de español NO cambia, Google Cloud
+     terminos   → /es/terminos/   · /en/terms/          Branding la tiene registrada)
 
-   Una seccion que no esta aqui se llama igual que su clave en todos los idiomas (/es/work/, /en/work/).
+   Una seccion que no esta aqui se llama igual que su clave en todos los idiomas (/es/portal/, /en/portal/: el
+   portal NO cambia, Supabase y Google tienen su direccion apuntada; /xx/vista/ tampoco, por los enlaces privados).
 
    LAS DIRECCIONES VIEJAS NO SE ROMPEN. Cada clave que cambio de slug deja, al compilar, una pagina minima en
    su direccion vieja de CADA idioma (/es/writing/, /en/writing/ y las de los idiomas apagados: /pt/writing/…)
@@ -17,7 +25,14 @@
    Sin dependencias: lo leen astro.config.mjs, tools/ y las piezas puras sin cargar los diccionarios. */
 
 export const SLUGS = {
-  writing: { es: 'recursos', en: 'resources' }
+  work: { es: 'trabajos', en: 'work' },
+  projects: { es: 'proyectos', en: 'projects' },
+  writing: { es: 'recursos', en: 'resources' },
+  about: { es: 'camino', en: 'about' },
+  contact: { es: 'contacto', en: 'contact' },
+  meet: { es: 'agendar', en: 'meet' },
+  privacidad: { es: 'privacidad', en: 'privacy' },
+  terminos: { es: 'terminos', en: 'terms' }
 };
 
 const limpio = (p) => String(p ?? '').replace(/^\/+|\/+$/g, '');

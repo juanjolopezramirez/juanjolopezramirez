@@ -1,5 +1,6 @@
 ---
 import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
+import { slugDe } from '../../i18n/rutas.js';
 import Base from '../../layouts/Base.astro';
 import PageHero from '../../components/PageHero.astro';
 import Partners from '../../components/Partners.astro';
@@ -9,8 +10,10 @@ import Cards from '../../components/Cards.astro';
 import Piezas from '../../components/Piezas.astro';
 import { PIEZAS_PUBLICAS } from '../../data/piezas.js';
 
+/* La direccion de cada idioma (i18n/rutas.js): /es/trabajos/ y /en/work/. La vieja en español es /es/work/:
+   una pagina de redireccion que escribe tools/idiomas-apagados.mjs y conserva la ?busqueda y el #ancla. */
 export function getStaticPaths() {
-  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang, trabajos: slugDe(lang, 'work') } }));
 }
 const { lang } = Astro.params;
 const t = useT(lang);

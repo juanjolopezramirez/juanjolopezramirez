@@ -1,4 +1,5 @@
 ---
+import { localePath } from '../i18n/utils.js';
 const { t, lang = 'es' } = Astro.props;
 const year = new Date().getFullYear();
 ---
@@ -11,8 +12,8 @@ const year = new Date().getFullYear();
   <!-- Las dos paginas legales (data/legal.js), en un renglon aparte: en el telefono no se
        aprietan contra el dominio, y cada enlace tiene su alto para el dedo. -->
   <p class="site-footer__meta site-footer__legal">
-    <a href={`/${lang}/privacidad/`}>{t('footer.privacidad')}</a>
+    <a href={localePath(lang, 'privacidad')}>{t('footer.privacidad')}</a>
     <span aria-hidden="true">·</span>
-    <a href={`/${lang}/terminos/`}>{t('footer.terminos')}</a>
+    <a href={localePath(lang, 'terminos')}>{t('footer.terminos')}</a>
   </p>
 </footer>

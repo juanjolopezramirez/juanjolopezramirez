@@ -1,8 +1,9 @@
 ---
 import { legalDe, pendientesDe, partir } from '../data/legal.js';
+import { localePath } from '../i18n/utils.js';
 import '../styles/legal.css';
 
-/* UNA PAGINA LEGAL (pages/[lang]/privacidad.astro y terminos.astro). El texto vive en data/legal.js.
+/* UNA PAGINA LEGAL (pages/[lang]/[privacidad].astro y [terminos].astro: /es/privacidad/, /en/privacy/…). El texto vive en data/legal.js.
 
    Papel y tinta, como el resto del sitio: una sola columna de lectura y, desde 1100px, el indice a la izquierda,
    quieto mientras se lee. El titulo lleva el trazo a mano de las cabeceras de seccion (sketch.css, --tr-sub).
@@ -15,7 +16,8 @@ import '../styles/legal.css';
 const { lang, doc } = Astro.props;
 const { texto: d, rotulos: r, idioma } = legalDe(lang, doc);
 const faltan = pendientesDe(d);
-const href = (a) => `/${lang}/${a}/`;
+/* el enlace a la otra pagina legal, con su direccion de este idioma (i18n/rutas.js) */
+const href = (a) => localePath(lang, a);
 
 const corte = d.titulo.lastIndexOf(' ') + 1;
 const cabeza = d.titulo.slice(0, corte);

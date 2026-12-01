@@ -5,6 +5,7 @@ import AlefIcono from './AlefIcono.astro';
 import Escribeme from './Escribeme.astro';
 import Campo from './Campo.astro';
 import { tp, jsonSeguro } from '../../data/portal/textos.js';
+import { rutaDe } from '../../i18n/rutas.js';
 import '../../styles/portal.css';
 
 /* LA TERMINAL DEL PORTAL «THE ALEF CODE» (/[lang]/portal/).
@@ -55,9 +56,10 @@ const SOLO_GOOGLE = true;
    Google, para leerla ANTES de pulsar (2026-11-30, el fundador: «al crear cuenta ya automaticamente las acepta»;
    Ley 1581: previa, expresa e informada). El boton la nombra (`aria-describedby`): un lector de pantalla la oye
    con el boton. Al entrar, el panel guarda esa aceptacion solo (panel/Perfil.js → asegurarConsentimiento).
-   Los dos enlaces (pages/[lang]/privacidad.astro y terminos.astro) se abren en el mismo idioma del portal. */
-const aPrivacidad = `/${lang}/privacidad/`;
-const aTerminos = `/${lang}/terminos/`;
+   Los dos enlaces (pages/[lang]/[privacidad].astro y [terminos].astro) se abren en el mismo idioma del portal, con
+   su direccion de ese idioma: /es/privacidad/ (la que tiene registrada Google), /en/privacy/. */
+const aPrivacidad = rutaDe(lang, 'privacidad');
+const aTerminos = rutaDe(lang, 'terminos');
 ---
 <section class="portal" id="portal" data-portal data-idioma={lang} aria-labelledby="portal-nombre"
          lang={lang !== 'es' ? 'es' : undefined}>

@@ -543,16 +543,35 @@ ok('Recursos: /es/recursos/ y /en/resources/; las demas secciones, igual que su 
   assert.equal(rutaDe('es', 'writing'), '/es/recursos/');
   assert.equal(rutaDe('en', 'writing'), '/en/resources/');
   assert.equal(rutaDe('pt', 'writing'), '/pt/recursos/', 'un idioma sin el suyo usa el de español');
-  assert.equal(rutaDe('es', 'about'), '/es/about/');
+  assert.equal(rutaDe('es', 'about'), '/es/camino/');
+  assert.equal(rutaDe('en', 'about'), '/en/about/');
+  assert.equal(rutaDe('es', 'portal'), '/es/portal/', 'el portal no cambia (Supabase y Google tienen su direccion)');
+  assert.equal(rutaDe('es', 'vista'), '/es/vista/', 'los enlaces privados tampoco');
+  assert.equal(rutaDe('es', 'privacidad'), '/es/privacidad/', 'la que tiene registrada Google Cloud Branding');
+  assert.equal(rutaDe('es', 'terminos'), '/es/terminos/', 'la que tiene registrada Google Cloud Branding');
+  assert.equal(rutaDe('en', 'privacidad'), '/en/privacy/');
+  assert.equal(rutaDe('en', 'terminos'), '/en/terms/');
+  assert.equal(rutaDe('es', 'meet'), '/es/agendar/');
+  assert.equal(rutaDe('en', 'meet'), '/en/meet/');
   assert.equal(rutaDe('en', ''), '/en/');
   assert.equal(rutaDe('es', '/writing/x/'), '/es/recursos/x/');
   assert.equal(slugDe('en', 'constructor'), 'constructor', 'un nombre raro no busca en el prototipo');
 });
 ok('rutasMovidas: la direccion vieja de cada idioma lleva a la nueva; un idioma apagado, a la de español', () => {
-  assert.deepEqual(rutasMovidas(['es', 'en', 'pt', 'fr', 'it'], ['es', 'en'], 'es'), [
-    { desde: 'es/writing', hacia: '/es/recursos/' }, { desde: 'en/writing', hacia: '/en/resources/' },
-    { desde: 'pt/writing', hacia: '/es/recursos/' }, { desde: 'fr/writing', hacia: '/es/recursos/' }, { desde: 'it/writing', hacia: '/es/recursos/' }
-  ]);
+  const m = rutasMovidas(['es', 'en', 'pt', 'fr', 'it'], ['es', 'en'], 'es');
+  const de = Object.fromEntries(m.map((x) => [x.desde, x.hacia]));
+  assert.deepEqual(de, {
+    'es/work': '/es/trabajos/', 'pt/work': '/es/trabajos/', 'fr/work': '/es/trabajos/', 'it/work': '/es/trabajos/',
+    'es/projects': '/es/proyectos/', 'pt/projects': '/es/proyectos/', 'fr/projects': '/es/proyectos/', 'it/projects': '/es/proyectos/',
+    'es/writing': '/es/recursos/', 'en/writing': '/en/resources/', 'pt/writing': '/es/recursos/', 'fr/writing': '/es/recursos/', 'it/writing': '/es/recursos/',
+    'es/about': '/es/camino/', 'pt/about': '/es/camino/', 'fr/about': '/es/camino/', 'it/about': '/es/camino/',
+    'es/contact': '/es/contacto/', 'pt/contact': '/es/contacto/', 'fr/contact': '/es/contacto/', 'it/contact': '/es/contacto/',
+    'es/meet': '/es/agendar/', 'pt/meet': '/es/agendar/', 'fr/meet': '/es/agendar/', 'it/meet': '/es/agendar/',
+    'en/privacidad': '/en/privacy/', 'pt/privacidad': '/es/privacidad/', 'fr/privacidad': '/es/privacidad/', 'it/privacidad': '/es/privacidad/',
+    'en/terminos': '/en/terms/', 'pt/terminos': '/es/terminos/', 'fr/terminos': '/es/terminos/', 'it/terminos': '/es/terminos/'
+  }, 'cada direccion vieja lleva DIRECTO a la final (sin cadenas); en ingles solo cambio Recursos');
+  assert.equal(m.length, Object.keys(de).length, 'sin repetidas');
+  assert.ok(m.every((x) => !m.some((y) => y.desde === x.hacia.replace(/^\/|\/$/g, ''))), 'ninguna lleva a otra direccion vieja');
   for (const m of rutasMovidas(['es', 'en', 'pt'], ['es', 'en'])) {
     assert.match(m.desde, /^[a-z]{2}\/[a-z0-9-]+$/);
     assert.match(m.hacia, /^\/[a-z]{2}\/([a-z0-9-]+\/)*$/, 'la misma forma que acepta /idioma-apagado.js');
@@ -565,7 +584,7 @@ ok('el tema `prompts` se llama «Instrucciones» en español y sigue siendo «Pr
   assert.equal(p.nombre.en, 'Prompts');
   assert.equal(adornoDe('prompts').clave, 'maquina');
 });
-ok('ningun enlace del codigo apunta a /writing/ (salvo las redirecciones y las pruebas)', () => {
+ok('ningun enlace del codigo apunta a una direccion vieja (/xx/writing/, /es/work/, /es/projects/, /es/about/, /es/contact/)', () => {
   const malos = [];
   const mirar = (dir) => {
     for (const e of fs.readdirSync(path.join(raiz, dir), { withFileTypes: true })) {
@@ -576,6 +595,10 @@ ok('ningun enlace del codigo apunta a /writing/ (salvo las redirecciones y las p
       /* rutas.js y la pagina nombran las direcciones viejas en su comentario: es lo que documentan */
       if (/i18n[\\/]rutas\.js$|\[recursos\]\.astro$/.test(r)) continue;
       if (/["'`(]\/(\$\{[^}]+\}|[a-z]{2})\/writing\//.test(t)) malos.push(r);
+      /* las de español: en ingles /en/work/ sigue siendo la buena, asi que solo se busca /es/… o /${lang}/… escrito a mano */
+      else if (/["'`(]\/(\$\{lang\}|es)\/(work|projects|about|contact|meet)\//.test(t)) malos.push(r);
+      /* las legales: en ingles ya no son /en/privacidad/; un /${lang}/privacidad/ escrito a mano daria la vieja en /en/ */
+      else if (/["'`(]\/(\$\{lang\}|en)\/(privacidad|terminos)\//.test(t)) malos.push(r);
     }
   };
   mirar('src');

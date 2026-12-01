@@ -464,7 +464,7 @@ ok('el cliente: PKCE y no el flujo por defecto', () => {
   assert.match(leer('src/scripts/portal/cliente.js'), /flowType:\s*'pkce'/);
 });
 ok('las paginas del portal y de lo que va detras llevan noindex y no estan en el mapa', () => {
-  for (const p of ['src/pages/[lang]/contact.astro', 'src/pages/[lang]/meet.astro']) {
+  for (const p of ['src/pages/[lang]/[contacto].astro', 'src/pages/[lang]/[agendar].astro']) {
     assert.match(leer(p), /\bnoindex\b/, p);
   }
   /* El portal y el panel van sobre layouts/Terminal.astro, que pone `noindex` siempre */
@@ -474,7 +474,7 @@ ok('las paginas del portal y de lo que va detras llevan noindex y no estan en el
   }
   const mapa = leer('src/pages/sitemap.xml.js');
   for (const q of ['portal', 'contact', 'direct', 'meet']) assert.ok(!new RegExp(`['"]${q}['"]`).test(mapa.replace(/\/\*[\s\S]*?\*\//g, '')), q);
-  for (const p of ['src/pages/[lang]/contact.astro', 'src/pages/[lang]/meet.astro']) assert.match(leer(p), /data-guardia/, p);
+  for (const p of ['src/pages/[lang]/[contacto].astro', 'src/pages/[lang]/[agendar].astro']) assert.match(leer(p), /data-guardia/, p);
 });
 
 console.log('esperas, fondo y la vuelta a la portada');
@@ -1256,7 +1256,7 @@ ok('la brujula: una sola pieza (Rosa) en el libro, el telon y la espera de la gu
   assert.match(leer('src/components/Panels.astro'), /<Rosa prefijo="carga" idMarcas="book-load-ticks" \/>/);
   assert.match(leer('src/components/Curtain.astro'), /<Rosa prefijo="telon"/);
   assert.ok(!/curtain__mark|mark-bone/.test(leer('src/components/Curtain.astro')), 'la marca no va en el telon (no se rota ni se encierra)');
-  for (const p of ['src/pages/[lang]/contact.astro', 'src/pages/[lang]/meet.astro']) assert.match(leer(p), /<EsperaRosa lang=\{lang\} \/>/, p);
+  for (const p of ['src/pages/[lang]/[contacto].astro', 'src/pages/[lang]/[agendar].astro']) assert.match(leer(p), /<EsperaRosa lang=\{lang\} \/>/, p);
   assert.match(leer('src/scripts/portal/guardia.js'), /\[data-guardia-espera\][\s\S]*?remove\(\)/);
 });
 ok('«atrás» no enseña una pagina vieja: el portal y el panel se recargan al volver de la memoria', () => {
@@ -1674,7 +1674,7 @@ ok('Perfil: nombre (80), correo que solo se ve, el consentimiento con «Ver Priv
   assert.ok(tx.aceptada.includes('{fecha}'));
   const astro = leer('src/components/portal/Panel.astro');
   assert.match(astro, /<Campo id="l-nombre" name="nombre" label=\{p\.perfil\.nombre\} ayuda=\{p\.perfil\.nombreAyuda\} autocomplete="name" maxlength="80" \/>/);
-  assert.match(astro, /href=\{`\/\$\{lang\}\/privacidad\/`\}>\{p\.perfil\.verPrivacidad\}/);
+  assert.match(astro, /href=\{rutaDe\(lang, 'privacidad'\)\}>\{p\.perfil\.verPrivacidad\}/);
   assert.match(astro, /<form class="portal__form panel__form" data-form="miembro" novalidate hidden>/);
   assert.ok(!/<input[^>]*name="(email|correo)"[^>]*data-perfil/.test(astro), 'el correo no es un campo');
   for (const k of ['librosVacio', 'librosLinea', 'irRecursos', 'comprasVacio', 'comprasLinea']) assert.ok(es.panel.lector[k], k);
@@ -1889,8 +1889,8 @@ ok('Perfil sin «Acepto»; la tarjeta del panel: la misma linea, sus dos enlaces
   assert.equal(tx.aceptada, 'Aceptaste la Política de privacidad y los Términos el {fecha}.');
   const tarjeta = astro.slice(astro.indexOf('<section class="panel__aceptacion"'), astro.indexOf('</section>', astro.indexOf('<section class="panel__aceptacion"')));
   assert.match(tarjeta, /data-aceptacion aria-labelledby="aceptacion-linea" hidden>/, 'nace escondida');
-  assert.match(tarjeta, /href=\{`\/\$\{lang\}\/privacidad\/`\}/);
-  assert.match(tarjeta, /href=\{`\/\$\{lang\}\/terminos\/`\}/);
+  assert.match(tarjeta, /href=\{rutaDe\(lang, 'privacidad'\)\}/);
+  assert.match(tarjeta, /href=\{rutaDe\(lang, 'terminos'\)\}/);
   assert.equal((tarjeta.match(/<button/g) || []).length, 1, 'un solo boton');
   assert.ok(tarjeta.indexOf('aceptacion-linea">') < tarjeta.indexOf('<button'), 'la linea antes del boton');
   const a = T.tp('es').aceptacion;
