@@ -18,19 +18,29 @@
   --s-fondo-claro: #563519;
   --s-tabla: #A26B37;
   --s-tabla-canto: #7A4D25;
+  /* Los tablones de la pared de noche: una junta cada 120 px (la fibra mide 480: el dibujo se repite entero)
+     y un tablon de cada dos un pelo mas claro */
+  --s-tablones: repeating-linear-gradient(90deg, rgb(0 0 0 / .22) 0 1px, rgb(255 220 180 / .025) 1px 120px, rgb(0 0 0 / .22) 120px 121px, transparent 121px 240px);
   --s-sombra: color-mix(in srgb, var(--ring-700) 45%, transparent);
+  /* La textura de la pared: de dia, el grano y la fibra del papel de la casa */
+  --s-textura: var(--grano), var(--fibra);
 }
+/* DE NOCHE la pared no es el papel de la casa (su fibra la hacia parecer una hoja gris junto al nogal):
+   es un nogal muy oscuro y calido, con tablones apenas marcados y el grano de noche. La lampara y la luz
+   de arriba siguen siendo calidas. (2026-12, el fundador: «el fondo oscuro sigue siendo el del papel».) */
 html[data-tema="oscuro"] .phero--sala, html[data-tema="oscuro"] .sala, html[data-tema="oscuro"] .biblio {
-  --s-pared: color-mix(in srgb, var(--ring-700) 17%, var(--paper));
-  --s-luz: color-mix(in srgb, var(--ring-300) 10%, transparent);
+  --s-pared: #251a12;
+  --s-luz: rgb(255 214 160 / .09);
   --s-calida: rgb(255 210 140 / .3);
-  --s-sombra: rgb(0 0 0 / .45);
+  --s-sombra: rgb(0 0 0 / .55);
+  --s-textura: var(--grano), var(--s-tablones);
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-tema="claro"]) .phero--sala, html:not([data-tema="claro"]) .sala, html:not([data-tema="claro"]) .biblio {
-    --s-pared: color-mix(in srgb, var(--ring-700) 17%, var(--paper));
-    --s-luz: color-mix(in srgb, var(--ring-300) 10%, transparent);
+    --s-pared: #251a12;
+    --s-luz: rgb(255 214 160 / .09);
     --s-calida: rgb(255 210 140 / .3);
-    --s-sombra: rgb(0 0 0 / .45);
+    --s-sombra: rgb(0 0 0 / .55);
+    --s-textura: var(--grano), var(--s-tablones);
   }
 }

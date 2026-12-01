@@ -1,5 +1,6 @@
 ---
 import { NAV } from '../data/social.js';
+import { localePath } from '../i18n/utils.js';
 import SocialRow from './SocialRow.astro';
 import Rhema from './Rhema.astro';
 import Oferta from './Oferta.astro';
@@ -90,7 +91,7 @@ const DOORS = [
       <ul class="hero__doors-list">
         {DOORS.map((dr) => (
           <li>
-            <a class:list={['door', { 'is-soon': dr.soon }]} href={`/${lang}/${dr.slug}/`}>
+            <a class:list={['door', { 'is-soon': dr.soon }]} href={localePath(lang, dr.slug)}>
               <span>{t(dr.key)}</span>
               {dr.soon && <span class="door__badge">{t('soon.badge')}</span>}
               <Icon id="corner" />

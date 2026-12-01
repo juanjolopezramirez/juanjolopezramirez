@@ -41,6 +41,7 @@ const paginasDe = (d) => {
   return salida.sort();
 };
 const leerDist = (rel) => fs.readFileSync(path.join(dist, rel), 'utf8');
+const R = await import(pathToFileURL(path.join(raiz, 'src/i18n/rutas.js')).href);
 
 console.log('lo compilado (dist/)');
 ok('hay idiomas apagados y en vivo, y las paginas en vivo existen', () => {
@@ -48,13 +49,17 @@ ok('hay idiomas apagados y en vivo, y las paginas en vivo existen', () => {
   for (const l of U.IDIOMAS_ACTIVOS) assert.ok(paginasDe(path.join(dist, l)).length >= 20, l);
 });
 ok('en /pt/, /fr/ e /it/ solo hay redirecciones, una por cada pagina de /en/, y cada una lleva a una pagina que existe', () => {
-  const en = paginasDe(path.join(dist, 'en'));
+  /* Las de /en/ menos las que tienen un slug propio de un idioma (/en/resources/: i18n/rutas.js); la vieja
+     (/en/writing/) si esta en todos, y en un idioma apagado lleva a la de español (/es/recursos/) */
+  const propios = Object.entries(R.SLUGS).flatMap(([k, v]) => Object.values(v).filter((x) => x !== k));
+  const movida = (rel) => Object.keys(R.SLUGS).find((k) => rel.startsWith(k + '/'));
+  const en = paginasDe(path.join(dist, 'en')).filter((rel) => !propios.some((p) => rel.startsWith(p + '/')));
   for (const l of U.IDIOMAS_APAGADOS) {
     const suyas = paginasDe(path.join(dist, l));
     assert.deepEqual(suyas, en, l + ': las mismas direcciones que /en/');
     for (const rel of suyas) {
       const h = leerDist(`${l}/${rel}`);
-      const destino = IA.destinoDe(rel);
+      const destino = movida(rel) && rel === movida(rel) + '/index.html' ? R.rutaDe('es', movida(rel)) : IA.destinoDe(rel);
       assert.ok(h.length < 3000, `${l}/${rel}: es una pagina minima`);
       assert.match(h, new RegExp(`<link rel="canonical" href="https://juanjolopezramirez\\.com${destino.replace(/\//g, '\\/')}">`), `${l}/${rel}`);
       assert.match(h, /<script src="\/idioma-apagado\.js"><\/script>/);
@@ -71,16 +76,46 @@ ok('las redirecciones no heredan las imagenes de Supabase del libro privado (/xx
     const h = leerDist(`${l}/vista/index.html`);
     const img = (h.match(/img-src ([^;"]+)/) || [])[1];
     assert.equal(img, "'self' data:", `${l}/vista: img-src`);
+    assert.match(h, /connect-src 'self';/, `${l}/vista: connect-src solo 'self'`);
   }
 });
 ok('el selector de las paginas compiladas: dos banderas (la actual y la otra)', () => {
-  for (const [pagina, otro] of [['es/index.html', 'en'], ['en/index.html', 'es'], ['es/about/index.html', 'en'], ['en/writing/index.html', 'es']]) {
+  for (const [pagina, otro] of [['es/index.html', 'en'], ['en/index.html', 'es'], ['es/about/index.html', 'en'], ['en/resources/index.html', 'es']]) {
     const h = leerDist(pagina);
     const opciones = [...h.matchAll(/<a class="lang__option" href="([^"]+)" lang="([a-z]{2})"/g)].map((m) => m[2]);
     assert.deepEqual(opciones, [otro], pagina);
     assert.ok(!/hreflang="(pt|fr|it)"/.test(h), pagina + ': sin hreflang apagado');
     assert.ok(!/href="\/(pt|fr|it)\//.test(h), pagina + ': sin enlaces a idiomas apagados');
   }
+});
+ok('Recursos tiene su direccion en cada idioma: /es/recursos/ y /en/resources/, emparejadas (selector y hreflang)', () => {
+  const es = leerDist('es/recursos/index.html'), en = leerDist('en/resources/index.html');
+  assert.match(es, /<a class="lang__option" href="\/en\/resources\/" lang="en"/);
+  assert.match(en, /<a class="lang__option" href="\/es\/recursos\/" lang="es"/);
+  for (const h of [es, en]) {
+    assert.match(h, /<link rel="alternate" hreflang="es" href="https:\/\/juanjolopezramirez\.com\/es\/recursos\/"/);
+    assert.match(h, /<link rel="alternate" hreflang="en" href="https:\/\/juanjolopezramirez\.com\/en\/resources\/"/);
+    assert.ok(!/href="\/(es|en)\/writing\//.test(h), 'ningun enlace a la direccion vieja');
+  }
+  const x = leerDist('sitemap.xml');
+  assert.ok(/\/es\/recursos\//.test(x) && /\/en\/resources\//.test(x) && !/\/writing\//.test(x));
+});
+ok('las direcciones viejas de Recursos (/es/writing/, /en/writing/, /pt|fr|it/writing/) llevan a la nueva, con su politica', () => {
+  const esperado = { es: '/es/recursos/', en: '/en/resources/', pt: '/es/recursos/', fr: '/es/recursos/', it: '/es/recursos/' };
+  for (const [l, destino] of Object.entries(esperado)) {
+    const h = leerDist(`${l}/writing/index.html`);
+    assert.ok(h.includes(`<link rel="canonical" href="https://juanjolopezramirez.com${destino}">`), `${l}/writing → ${destino}`);
+    assert.match(h, /<script src="\/idioma-apagado\.js"><\/script>/);
+    assert.match(h, /<meta name="robots" content="noindex">/);
+    assert.ok(!/<script>/.test(h), `${l}/writing: ningun guion escrito`);
+    assert.match(h, /<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self';/);
+    assert.ok(h.includes(`<noscript><meta http-equiv="refresh" content="0; url=${destino}"></noscript>`));
+    assert.ok(!/lang__option|data-estanteria/.test(h), `${l}/writing es solo una redireccion`);
+    assert.match(h, /connect-src 'self';/, `${l}/writing: una redireccion no habla con Supabase`);
+  }
+  assert.match(leerDist('en/writing/index.html'), /<html lang="en">[\s\S]*This page has moved\./);
+  assert.match(leerDist('es/writing/index.html'), /Esta página ahora está en otra dirección\./);
+  assert.match(leerDist('pt/writing/index.html'), /Esta página ahora está en español\./);
 });
 ok('el mapa del sitio no nombra los idiomas apagados', () => {
   const x = leerDist('sitemap.xml');

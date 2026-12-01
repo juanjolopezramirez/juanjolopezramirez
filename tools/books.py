@@ -49,7 +49,7 @@ proporcion se guarda en `ratio` y el libro se arma con ella).
 EL NOMBRE admite punto, guion bajo o guion antes del idioma, y tambien
 «ahavah»: ahava.es.pdf, ahavah_es.pdf y ahava-es.pdf son lo mismo. El
 nombre del libro lleva letras y cifras, empieza por una letra y no lleva
-guiones (es tambien su direccion: /es/writing/#libertad).
+guiones (es tambien su direccion: /es/recursos/#libertad).
 
 Necesita PyMuPDF (pip install pymupdf). GitHub lo corre solo al publicar
 (.github/workflows/astro.yml), asi que al repo solo van los PDF; aqui se

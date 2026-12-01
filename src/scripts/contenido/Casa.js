@@ -32,7 +32,9 @@ export class Casa extends TipoDeContenido {
   static tabla = 'casas';
   static clase = '';
   /* Las secciones de la web (data/social.js → NAV) y las paginas sueltas: una casa que se
-     llamara asi se quedaria sin pagina (data/entities.js lo explica). */
+     llamara asi se quedaria sin pagina (data/entities.js lo explica). Es la MISMA lista que la base
+     (018, casas.id): «recursos» y «resources» (los slugs de Recursos, i18n/rutas.js) aun no estan en la
+     base; mientras tanto los para la compilacion (data/entities.js) y la web publicada no se toca. */
   static RESERVADOS = ['work', 'projects', 'writing', 'about', 'contact', 'direct', 'meet', 'portal', 'status', 'vista', 'actividad', 'privacidad', 'terminos'];
 
   static campos(d) {

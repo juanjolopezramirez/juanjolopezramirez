@@ -1,5 +1,6 @@
 ---
 import { useT, IDIOMAS_ACTIVOS } from '../i18n/utils.js';
+import { rutaDe } from '../i18n/rutas.js';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import Panels from '../components/Panels.astro';
@@ -51,7 +52,8 @@ const clean = String(path).replace(/^\/+|\/+$/g, '');
    cinco: es lo que tiraba la nota de SEO. El dominio sale de `site` en
    astro.config.mjs, asi que hay un solo sitio donde cambiarlo. */
 const origin = String(Astro.site ?? '').replace(/\/$/, '');
-const alt = (l) => `${origin}/${l}/${clean ? clean + '/' : ''}`;
+/* Con el slug de cada idioma (i18n/rutas.js): /es/recursos/ y /en/resources/ son la misma pagina */
+const alt = (l) => `${origin}${rutaDe(l, clean)}`;
 const canonical = alt(lang);
 ---
 <!DOCTYPE html>

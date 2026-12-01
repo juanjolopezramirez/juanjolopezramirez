@@ -4,6 +4,7 @@ import { esClaveSecreta, limpiarUrl, revisarVariables } from './src/scripts/port
 import { politicaDeContenido } from './tools/politica-contenido.mjs';
 import { idiomasApagados } from './tools/idiomas-apagados.mjs';
 import { IDIOMAS_ACTIVOS, IDIOMA_RESPALDO } from './src/i18n/activos.js';
+import { rutasMovidas } from './src/i18n/rutas.js';
 import { LANGS } from './src/i18n/ui.js';
 import { revisarTiposTaller } from './tools/revisar-tipos-taller.mjs';
 
@@ -62,8 +63,9 @@ export default defineConfig({
   base: '/',
   // Primero las paginas de los idiomas apagados (tools/idiomas-apagados.mjs); DESPUES la politica de
   // contenido (CSP) de cada pagina, tambien de esas (tools/politica-contenido.mjs). El orden importa.
+  // Y las direcciones viejas de las secciones que cambiaron de slug (i18n/rutas.js): /es/writing/ → /es/recursos/.
   integrations: [
-    idiomasApagados({ activos: IDIOMAS_ACTIVOS, apagados: LANGS.filter((l) => !IDIOMAS_ACTIVOS.includes(l)), respaldo: IDIOMA_RESPALDO }),
+    idiomasApagados({ activos: IDIOMAS_ACTIVOS, apagados: LANGS.filter((l) => !IDIOMAS_ACTIVOS.includes(l)), respaldo: IDIOMA_RESPALDO, movidas: rutasMovidas(LANGS, IDIOMAS_ACTIVOS, IDIOMA_RESPALDO) }),
     politicaDeContenido({ supabase: supabaseUrl, juego: gameSupabaseUrl })
   ],
   i18n: {

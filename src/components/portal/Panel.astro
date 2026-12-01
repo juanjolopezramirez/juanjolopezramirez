@@ -5,6 +5,7 @@ import AlefIcono from './AlefIcono.astro';
 import IconoSeccion from './IconoSeccion.astro';
 import Campo from './Campo.astro';
 import { tp, jsonSeguro } from '../../data/portal/textos.js';
+import { rutaDe } from '../../i18n/rutas.js';
 import { SECCIONES, GRUPOS, MODOS, HECHAS, BARRA, BARRA_CUENTA, enBarra, rolesDeGrupo } from '../../data/portal/secciones.js';
 import EditorLibro from './dev/EditorLibro.astro';
 import EditorEtapa from './dev/EditorEtapa.astro';
@@ -169,7 +170,7 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
               <Icon id="book" />
               <p class="panel__vacia-titulo">{p.lector.librosVacio}</p>
               <p class="portal__linea">{p.lector.librosLinea}</p>
-              <a class="panel__boton panel__boton--suave" href={`/${lang}/writing/`}>{p.lector.irRecursos}</a>
+              <a class="panel__boton panel__boton--suave" href={rutaDe(lang, 'writing')}>{p.lector.irRecursos}</a>
             </div>
           )}
           {s.id === 'compras' && (

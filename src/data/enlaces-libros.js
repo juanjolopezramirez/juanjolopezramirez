@@ -19,6 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { LIBROS, TIPOS } from './biblioteca.js';
+import { rutaDe } from '../i18n/rutas.js';
 import { BOOKS } from './books.js';
 import { TERMS } from '../i18n/terms.js';
 import { GLOSS, CARDS } from '../i18n/term-cards.js';
@@ -70,7 +71,7 @@ export function enlacesDeLibros(origen, raiz = process.cwd()) {
     const resumen = libro.glosario && CARDS[libro.id] && CARDS[libro.id].now ? CARDS[libro.id].now.es || '' : '';
     const og = ogDeLibro({ id: libro.id, titulo: f.titulo, glosa: f.glosa, resumen, idioma: f.idioma, origen, imagen });
     if (!og) throw new Error(`No pude armar la vista previa del libro «${libro.id}» (¿el dominio del sitio, \`site\` en astro.config.mjs?).`);
-    return { id: libro.id, og, destino: `/es/writing/#${libro.id}`, liviana };
+    return { id: libro.id, og, destino: `${rutaDe('es', 'writing')}#${libro.id}`, liviana };
   });
   guardado = { clave, lista };
   return lista;

@@ -20,6 +20,9 @@ const leer = (ruta) => fs.readFileSync(path.join(raiz, ruta), 'utf8');
 
 let n = 0;
 let mal = 0;
+const oka = async (nombre, fn) => {
+  try { await fn(); n++; console.log('  ok  ' + nombre); } catch (e) { mal++; console.log(' MAL  ' + nombre + ' | ' + String(e && e.message).split(String.fromCharCode(10))[0]); }
+};
 const ok = (nombre, fn) => {
   try { fn(); n++; console.log('  ok  ' + nombre); } catch (e) { mal++; console.log(' MAL  ' + nombre + '\n      ' + String(e && e.message).split('\n')[0]); }
 };
@@ -139,6 +142,21 @@ ok('la pagina de redireccion: canonical, noindex, guion de archivo, noscript y e
   assert.throws(() => IA.paginaDeRedireccion('https://otro.sitio/', ''));
   assert.throws(() => IA.paginaDeRedireccion('/es/"><script>/', ''));
 });
+ok('la pagina de redireccion y su detector no se separan: lo que escribe paginaDeRedireccion lo reconoce esRedireccionDeIdioma', () => {
+  for (const texto of [IA.TEXTOS.idioma, IA.TEXTOS.movida.es, IA.TEXTOS.movida.en]) {
+    const h = IA.paginaDeRedireccion('/es/recursos/', 'https://juanjolopezramirez.com', texto);
+    assert.equal(PC.esRedireccionDeIdioma(h), true, texto.dice);
+    assert.ok(h.includes(`<script src="${IA.GUION}"></script>`), 'el guion de la pagina es el que el detector busca');
+  }
+  assert.equal(PC.esRedireccionDeIdioma('<!doctype html><html><head><script type="module" src="/_astro/site.js"></script></head></html>'), false);
+});
+await oka('escribirMovidas: una direccion nueva rara se rechaza ANTES de tocar el disco', async () => {
+  const sinTocar = path.join(raiz, 'no-existe-' + Date.now());
+  for (const hacia of ['/es/../../x/', 'https://otro.sitio/es/', '/es/recursos', 'es/recursos/', '/es/"><script>/']) {
+    await assert.rejects(IA.escribirMovidas(sinTocar, [{ desde: 'es/writing', hacia }]), /direccion nueva rara/, hacia);
+  }
+  assert.equal(fs.existsSync(sinTocar), false, 'no creo nada');
+});
 ok('el guion (public/idioma-apagado.js): la ruta del canonical + ?busqueda + #ancla, siempre en este sitio', () => {
   const guion = leer('public/idioma-apagado.js');
   const ir = (canonical, search, hash) => {
@@ -151,7 +169,8 @@ ok('el guion (public/idioma-apagado.js): la ruta del canonical + ?busqueda + #an
     return destino;
   };
   assert.equal(ir('https://juanjolopezramirez.com/es/about/', '', ''), '/es/about/');
-  assert.equal(ir('https://juanjolopezramirez.com/es/writing/', '', '#ahava'), '/es/writing/#ahava');
+  assert.equal(ir('https://juanjolopezramirez.com/es/recursos/', '', '#ahava'), '/es/recursos/#ahava', 'el libro de /es/writing/#ahava llega a su direccion nueva');
+  assert.equal(ir('https://juanjolopezramirez.com/en/resources/', '?q=1', '#emet'), '/en/resources/?q=1#emet');
   assert.equal(ir('https://juanjolopezramirez.com/es/portal/', '?code=abc', ''), '/es/portal/?code=abc', 'el regreso de Google (PKCE)');
   assert.equal(ir('https://juanjolopezramirez.com/es/portal/', '', '#access_token=x&type=bearer'), '/es/portal/#access_token=x&type=bearer', 'el regreso de Google (implicito)');
   assert.equal(ir('https://juanjolopezramirez.com/es/vista/', '', '#k=secreto'), '/es/vista/#k=secreto');
@@ -165,7 +184,7 @@ ok('el guion (public/idioma-apagado.js): la ruta del canonical + ?busqueda + #an
 ok('astro.config.mjs: primero las redirecciones, despues la politica de contenido', () => {
   const c = leer('astro.config.mjs');
   assert.ok(c.indexOf('idiomasApagados(') < c.indexOf('politicaDeContenido({'), 'el orden importa');
-  assert.match(c, /idiomasApagados\(\{ activos: IDIOMAS_ACTIVOS, apagados: LANGS\.filter\(\(l\) => !IDIOMAS_ACTIVOS\.includes\(l\)\), respaldo: IDIOMA_RESPALDO \}\)/);
+  assert.match(c, /idiomasApagados\(\{ activos: IDIOMAS_ACTIVOS, apagados: LANGS\.filter\(\(l\) => !IDIOMAS_ACTIVOS\.includes\(l\)\), respaldo: IDIOMA_RESPALDO, movidas: rutasMovidas\(LANGS, IDIOMAS_ACTIVOS, IDIOMA_RESPALDO\) \}\)/, 'y las direcciones movidas (i18n/rutas.js)');
 });
 
 /* Lo compilado (dist/) lo mira tools/test-idiomas-dist.mjs, DESPUES de `astro build` (en CI, tras la compilacion). */

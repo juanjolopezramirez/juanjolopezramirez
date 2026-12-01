@@ -1,6 +1,7 @@
 ---
 import OpenGraph from '../../components/OpenGraph.astro';
 import { IDIOMAS_ACTIVOS, IDIOMAS_APAGADOS, DEFAULT_LANG, UI } from '../../i18n/ui.js';
+import { rutaDe } from '../../i18n/rutas.js';
 import { enlacesDeLibros } from '../../data/enlaces-libros.js';
 import { enlaceLargo, idiomaDeEnlace } from '../../scripts/biblioteca.js';
 
@@ -12,7 +13,8 @@ import { enlaceLargo, idiomaDeEnlace } from '../../scripts/biblioteca.js';
    QUE HACE.
      · Las redes leen su HTML sin ejecutar nada y arman la tarjeta con las etiquetas de vista previa
        (components/OpenGraph.astro): titulo, descripcion y portada, con direccion absoluta.
-     · A una persona la lleva a /<idioma>/writing/#<id>, donde la estanteria ya abre el libro por su ancla.
+     · A una persona la lleva a /es/recursos/#<id> o /en/resources/#<id> (el slug de su idioma, i18n/rutas.js),
+       donde la estanteria ya abre el libro por su ancla.
        El idioma es el del navegador si la web lo tiene; si no, el de siempre (el mismo cuento que la raiz,
        pages/index.astro). Un guion de dos lineas, sin esperar a nada.
      · SIN JAVASCRIPT: un enlace de verdad a la direccion larga (siempre visible), y en <noscript> un
@@ -38,7 +40,8 @@ const larga = enlaceLargo(sitio, DEFAULT_LANG, book);
 /* El guion es EXACTAMENTE la funcion probada (idiomaDeEnlace, tools/test-biblioteca.mjs): se escribe en la pagina
    tal cual, sin importar nada. La politica de contenido le pone su huella al compilar. Solo los idiomas en vivo
    (i18n/activos.js); uno apagado lleva al español. */
-const guion = `var f=${idiomaDeEnlace.toString()};location.replace('/'+f(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||''],${JSON.stringify(IDIOMAS_ACTIVOS)},${JSON.stringify(DEFAULT_LANG)},${JSON.stringify(IDIOMAS_APAGADOS)})+'/writing/#'+${JSON.stringify(book)});`;
+const rutas = Object.fromEntries(IDIOMAS_ACTIVOS.map((l) => [l, rutaDe(l, 'writing')]));
+const guion = `var f=${idiomaDeEnlace.toString()};var r=${JSON.stringify(rutas)};var l=f(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||''],${JSON.stringify(IDIOMAS_ACTIVOS)},${JSON.stringify(DEFAULT_LANG)},${JSON.stringify(IDIOMAS_APAGADOS)});location.replace((Object.prototype.hasOwnProperty.call(r,l)?r[l]:r[${JSON.stringify(DEFAULT_LANG)}])+'#'+${JSON.stringify(book)});`;
 const titulo = og.title;
 ---
 <!DOCTYPE html>
@@ -53,7 +56,7 @@ const titulo = og.title;
   <link rel="icon" href="/assets/logos/mark-icon.svg" type="image/svg+xml" />
   <link rel="canonical" href={larga} />
   <OpenGraph og={og} />
-  <noscript><meta http-equiv="refresh" content={`1; url=/${DEFAULT_LANG}/writing/#${book}`} /></noscript>
+  <noscript><meta http-equiv="refresh" content={`1; url=${rutaDe(DEFAULT_LANG, 'writing')}#${book}`} /></noscript>
   <style is:global>
     html, body { height: 100%; }
     body {
@@ -79,10 +82,10 @@ const titulo = og.title;
     <p class="enlace__rotulo">{UI[DEFAULT_LANG]['enlace.rotulo']}</p>
     <h1 class="enlace__titulo">{titulo}</h1>
     <p class="enlace__texto">{UI[DEFAULT_LANG]['enlace.abriendo']}</p>
-    <a class="enlace__abrir" href={`/${DEFAULT_LANG}/writing/#${book}`}>{UI[DEFAULT_LANG]['enlace.abrir']}</a>
+    <a class="enlace__abrir" href={`${rutaDe(DEFAULT_LANG, 'writing')}#${book}`}>{UI[DEFAULT_LANG]['enlace.abrir']}</a>
     <noscript>
       <ul class="enlace__idiomas">
-        {IDIOMAS_ACTIVOS.filter((l) => l !== DEFAULT_LANG).map((l) => <li><a href={`/${l}/writing/#${book}`} lang={l}>{UI[l]['enlace.abrir']}</a></li>)}
+        {IDIOMAS_ACTIVOS.filter((l) => l !== DEFAULT_LANG).map((l) => <li><a href={`${rutaDe(l, 'writing')}#${book}`} lang={l}>{UI[l]['enlace.abrir']}</a></li>)}
       </ul>
     </noscript>
   </main>

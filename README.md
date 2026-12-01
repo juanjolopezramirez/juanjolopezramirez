@@ -49,7 +49,7 @@ resuelve; abrir un archivo suelto, no.
 Cinco secciones × cinco idiomas:
 
 ```
-/es/            /es/work/   /es/projects/   /es/writing/   /es/about/
+/es/            /es/work/   /es/projects/   /es/recursos/  /es/about/      (en inglés: /en/resources/)
 /en/  /pt/  /fr/  /it/   … lo mismo en cada uno
 ```
 
@@ -86,7 +86,7 @@ juanjo-web/
     ├── components/         Header · Hero · SocialRow · Panels · LangPicker · Footer · Icon · Biblioteca
     ├── pages/
     │   ├── index.astro     redirige a /es/
-    │   └── [lang]/         index · work · projects · writing · about
+    │   └── [lang]/         index · work · projects · [recursos] · about
     ├── scripts/
     │   ├── site.js         todo el comportamiento del cliente
     │   └── biblioteca.js   piezas puras: qué idioma abre cada libro, grosor, color del lomo, la ola, la comprobación
@@ -261,7 +261,15 @@ visible.
 
 ## La biblioteca de Recursos
 
-`/es/writing/` (Recursos) va en este orden: **cabecera** (tres libros sobre su repisa y la búsqueda) →
+**Recursos vive en `/es/recursos/` y `/en/resources/`** (2026-12; antes `/es/writing/`). Por dentro la sección
+sigue llamándose `writing` (`NAV`, `active`, `page.writing.*`); su slug por idioma está en
+`src/i18n/rutas.js` (`SLUGS`, `rutaDe`, `localePath` lo usa) y la página es `src/pages/[lang]/[recursos].astro`.
+**Las direcciones viejas no se rompen:** `/es/writing/`, `/en/writing/` y `/pt|fr|it/writing/` son páginas de
+redirección (las escribe `tools/idiomas-apagados.mjs` con `rutasMovidas()`, la misma página que ya usaban los
+idiomas apagados) que llevan a la nueva **con su `?búsqueda` y su `#ancla`**: `/es/writing/#ahava` abre el libro en
+`/es/recursos/#ahava`. Para cambiar otro slug: una línea en `SLUGS`.
+
+La página va en este orden: **cabecera** (tres libros sobre su repisa y la búsqueda) →
 **«Libros»: una estantería de nogal que se pasa de lado** → **Destacados** (la cartelera y la fila
 «Pronto», con parallax). Desde el 2026-11-30 los temas viven **solo en la estantería**: una bahía por tema,
 con su placa de latón (nombre + una línea) y su adorno (ver «La estantería que se pasa de lado»).
@@ -335,7 +343,7 @@ puertas de `PageHero`) se quitaron de Recursos y de Trabajos, y en su lugar va a
   lomo automático, un PDF convertido que nadie usa). GitHub convierte los PDF solo al publicar
   (`.github/workflows/astro.yml`): al repo solo van los PDF.
 - **El nombre del PDF** lleva letras y cifras, empieza por una letra y no lleva guiones; es también
-  su dirección (`/es/writing/#libertad`). `tools/books.py` rechaza o avisa de duplicados (`libro.es.pdf`
+  su dirección (`/es/recursos/#libertad`). `tools/books.py` rechaza o avisa de duplicados (`libro.es.pdf`
   y `libro_es.pdf`), de un nombre sin idioma, de más de 300 páginas, de una errata (`emmet`), y solo
   conserva los enlaces del PDF que son `http`, `https` o `mailto`.
 - **Un tema sin libros lleva su letrero «Pronto»** (antes no se dibujaba): el día que llegue su primer libro, su bahía
@@ -375,8 +383,8 @@ espera; solo avisa si el PDF se aleja).
 ### La estantería que se pasa de lado (2026-11-30)
 
 - **Una bahía de nogal por tema**, en fila: la del centro de frente y las de los lados un poco giradas y en
-  penumbra. Cada bahía empieza por su **cabecera**: la placa de latón (ficha de hueso con el nombre y el
-  `lema`) y, de pie en la tabla, **el adorno del tema** (computador beige, cruz, el pez con la cabeza arriba,
+  penumbra. **Encima de cada bahía, colgada en la pared de dos cordones atornillados**, su placa de latón (ficha
+  de hueso con el nombre y el `lema`; 2026-12: «arriba y no adentro»); dentro, de pie en la tabla, **el adorno del tema** (computador beige, cruz, el pez con la cabeza arriba,
   paleta, ábaco, gramófono, máquina de escribir, globo, cámara: dibujos genéricos, sin marcas). Siguen los
   lomos; las revistas (pasta blanda) van al final, de pie en su **revistero**. En el teléfono la placa va
   encima de las tablas (su sitio se mide: texto grande u otra letra no la recortan).
@@ -392,8 +400,9 @@ espera; solo avisa si el PDF se aleja).
   dos tablas, **sigue en la bahía de al lado** con su placa sin adorno, «Más libros de este tema.» (una
   `<template>` en la página; el reparto es `repartirEnTablas()` en `scripts/biblioteca.js`, con prueba).
 - **Cómo se pasa:** arrastrando (ratón o dedo) con **inercia y un muelle**; las flechas de abajo con la
-  cuenta «n / N»; ← → Inicio Fin con el foco en la estantería; las **fichas de los temas** (solo con dos o
-  más); la **rueda o el trackpad de lado** (o Mayús + rueda). **La rueda de arriba abajo nunca se queda**:
+  cuenta «n / N»; ← → Inicio Fin con el foco en la estantería; el botón **«Temas»** (2026-12: un acordeón
+  que abre un panel con todos los temas, cada uno con el icono de su adorno; Escape lo cierra y el foco vuelve al
+  botón; tocar uno lleva a su bahía y lo cierra); la **rueda o el trackpad de lado** (o Mayús + rueda). **La rueda de arriba abajo nunca se queda**:
   es de la página y de sus saltos de pantalla (`initDiapositivas`). Con Tab, el libro que recibe el foco
   **del teclado** trae su bahía, sin anunciarlo (un clic de ratón no la mueve: el libro de una bahía de al
   lado se abre donde está). Pasado el primero o el último, se resiste como una goma. Un segundo dedo no
@@ -409,6 +418,9 @@ espera; solo avisa si el PDF se aleja).
   libros pero **no la placa**. El bucle de fotogramas se apaga al asentarse y con la pestaña escondida; con movimiento
   reducido llega de golpe y sin giros. En alto contraste las tablas son líneas y cada lomo y placa llevan
   borde. Sin JavaScript, la fila de bahías se desliza con su barra y todo se ve.
+- **De noche la pared es nogal oscuro** (`--s-pared: #251a12`, tablones apenas marcados y el grano de noche:
+  `--s-textura` en `styles/nogal.css`), no el papel de la casa; lo mismo en la sala de la cabecera, que de día no
+  cambia. «Prompts» se llama **«Instrucciones»** en español (el id sigue siendo `prompts`).
 - **El nogal** (`--s-*`) vive en `styles/nogal.css` y lo comparten la sala de la cabecera y la estantería
   (la cabecera quedó idéntica, comparada píxel a píxel). La pared es la de siempre (oro pastel; de noche,
   carbón cálido), **nunca verde**. **`data-sigue-tema`** en la sección hace que `initTema` la cuente como
@@ -480,7 +492,7 @@ la sala (`--r-*`), así que de noche cambian con ella. De arriba abajo:
 
 ### Direcciones, historial y silencio
 
-- **Cada libro tiene su dirección:** `/es/writing/#ahava`. Las portadas son enlaces de verdad (sin
+- **Cada libro tiene su dirección:** `/es/recursos/#ahava` (y `/en/resources/#ahava`). Las portadas son enlaces de verdad (sin
   JavaScript llevan a su lomo). Con JavaScript, un clic abre el libro encima y deja la ancla;
   **atrás** lo cierra; abrir la dirección lo abre al cargar. Cada documento marca sus entradas del
   historial (`DOC`): si se recarga con el libro abierto, al cerrar solo se quita la ancla. Una

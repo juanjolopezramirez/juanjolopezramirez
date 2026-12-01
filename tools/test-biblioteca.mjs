@@ -536,8 +536,54 @@ ok('site.js baja el carrusel con import() antes de la biblioteca, y la rueda de 
   assert.ok(!/\.disabled\s*=/.test(e), 'las flechas usan aria-disabled (disabled tira el foco)');
 });
 
+
+const { rutaDe, slugDe, rutasMovidas, SLUGS } = await cargar('src/i18n/rutas.js');
+console.log('las direcciones por idioma (i18n/rutas.js)');
+ok('Recursos: /es/recursos/ y /en/resources/; las demas secciones, igual que su clave', () => {
+  assert.equal(rutaDe('es', 'writing'), '/es/recursos/');
+  assert.equal(rutaDe('en', 'writing'), '/en/resources/');
+  assert.equal(rutaDe('pt', 'writing'), '/pt/recursos/', 'un idioma sin el suyo usa el de español');
+  assert.equal(rutaDe('es', 'about'), '/es/about/');
+  assert.equal(rutaDe('en', ''), '/en/');
+  assert.equal(rutaDe('es', '/writing/x/'), '/es/recursos/x/');
+  assert.equal(slugDe('en', 'constructor'), 'constructor', 'un nombre raro no busca en el prototipo');
+});
+ok('rutasMovidas: la direccion vieja de cada idioma lleva a la nueva; un idioma apagado, a la de español', () => {
+  assert.deepEqual(rutasMovidas(['es', 'en', 'pt', 'fr', 'it'], ['es', 'en'], 'es'), [
+    { desde: 'es/writing', hacia: '/es/recursos/' }, { desde: 'en/writing', hacia: '/en/resources/' },
+    { desde: 'pt/writing', hacia: '/es/recursos/' }, { desde: 'fr/writing', hacia: '/es/recursos/' }, { desde: 'it/writing', hacia: '/es/recursos/' }
+  ]);
+  for (const m of rutasMovidas(['es', 'en', 'pt'], ['es', 'en'])) {
+    assert.match(m.desde, /^[a-z]{2}\/[a-z0-9-]+$/);
+    assert.match(m.hacia, /^\/[a-z]{2}\/([a-z0-9-]+\/)*$/, 'la misma forma que acepta /idioma-apagado.js');
+  }
+  assert.ok(Object.keys(SLUGS).every((k) => RUTAS_RESERVADAS.includes(k) && Object.values(SLUGS[k]).every((v) => RUTAS_RESERVADAS.includes(v))), 'claves y slugs reservados para los enlaces cortos');
+});
+ok('el tema `prompts` se llama «Instrucciones» en español y sigue siendo «Prompts» en ingles; su id no cambia', () => {
+  const p = SECCIONES.find((x) => x.id === 'prompts');
+  assert.equal(p.nombre.es, 'Instrucciones');
+  assert.equal(p.nombre.en, 'Prompts');
+  assert.equal(adornoDe('prompts').clave, 'maquina');
+});
+ok('ningun enlace del codigo apunta a /writing/ (salvo las redirecciones y las pruebas)', () => {
+  const malos = [];
+  const mirar = (dir) => {
+    for (const e of fs.readdirSync(path.join(raiz, dir), { withFileTypes: true })) {
+      const r = path.join(dir, e.name);
+      if (e.isDirectory()) { if (!/un-mismo-sentir|node_modules/.test(r)) mirar(r); continue; }
+      if (!/\.(astro|js|mjs|jsx)$/.test(e.name)) continue;
+      const t = fs.readFileSync(path.join(raiz, r), 'utf8');
+      /* rutas.js y la pagina nombran las direcciones viejas en su comentario: es lo que documentan */
+      if (/i18n[\\/]rutas\.js$|\[recursos\]\.astro$/.test(r)) continue;
+      if (/["'`(]\/(\$\{[^}]+\}|[a-z]{2})\/writing\//.test(t)) malos.push(r);
+    }
+  };
+  mirar('src');
+  assert.deepEqual(malos, []);
+});
+
 console.log('estanteria: la pagina compilada (dist/)');
-const distDe = (l) => path.join(raiz, 'dist', l, 'writing', 'index.html');
+const distDe = (l) => path.join(raiz, 'dist', ...rutaDe(l, 'writing').split('/').filter(Boolean), 'index.html');
 if (!fs.existsSync(distDe('es'))) {
   console.log('      (sin dist/: se salta; corre despues de `astro build`)');
 } else {
@@ -548,7 +594,7 @@ if (!fs.existsSync(distDe('es'))) {
     const say = (o) => o[l] ?? o.es;
     const t = useT(l);
     const conLibros = SECCIONES.filter((s) => LIBROS.some((b) => b.seccion === s.id && fichaLibro(b, l, datos, '/')));
-    ok(`/${l}/writing/: una bahia por CADA tema (${SECCIONES.length}), con su h3, su lema y su adorno; «Pronto» en los ${SECCIONES.length - conLibros.length} sin libros`, () => {
+    ok(`${rutaDe(l, 'writing')}: una bahia por CADA tema (${SECCIONES.length}), con su h3, su lema y su adorno; «Pronto» en los ${SECCIONES.length - conLibros.length} sin libros`, () => {
       const bahias = [...sinPlantilla.matchAll(/<div class="estante bahia"[^>]*>/g)].map((m) => m[0]);
       assert.equal(bahias.length, SECCIONES.length);
       SECCIONES.forEach((s, i) => {
@@ -559,13 +605,15 @@ if (!fs.existsSync(distDe('es'))) {
         assert.ok(bahias[i].includes(`aria-label="${t('lib.shelf.of').replace('{i}', i + 1).replace('{n}', SECCIONES.length).replace('{tema}', say(s.nombre))}"`), bahias[i]);
         assert.equal(/data-vacio/.test(bahias[i]), !conLibros.includes(s), s.id + ' vacio');
         assert.ok(sinPlantilla.includes(`id="tema-${s.id}">${say(s.nombre)}</h3>`), s.id + ' h3');
+        const bahia = sinPlantilla.slice(sinPlantilla.indexOf(`id="estante-${s.id}"`));
+        assert.ok(bahia.indexOf('class="bahia__rotulo"') < bahia.indexOf('class="bahia__mueble"') && bahia.indexOf(`id="tema-${s.id}"`) < bahia.indexOf('class="bahia__mueble"'), s.id + ': la placa cuelga encima, fuera del mueble');
         assert.ok(sinPlantilla.includes(`class="placa__linea">${say(s.lema)}</p>`), s.id + ' lema');
         assert.match(sinPlantilla, new RegExp(`data-adorno="${adornoDe(s.id).clave}"`));
       });
       assert.equal((sinPlantilla.match(/class="bahia__pronto"/g) || []).length, SECCIONES.length - conLibros.length);
       assert.ok(sinPlantilla.includes(`<span class="letrero__carta">${t('soon.badge')}</span>`));
     });
-    ok(`/${l}/writing/: el carrusel dice lo que es (region con nombre y foco, grupos sin lista, flechas con nombre, aviso, plantilla)`, () => {
+    ok(`${rutaDe(l, 'writing')}: el carrusel dice lo que es (region con nombre y foco, grupos sin lista, flechas con nombre, aviso, plantilla)`, () => {
       assert.match(html, new RegExp(`class="estanteria__ventana" role="region" aria-roledescription="${t('lib.shelf.carousel')}" aria-label="${t('lib.shelf.region')}" tabindex="0"`));
       assert.match(html, /<div class="estanteria__carril">/);
       assert.ok(!/<ul class="estanteria__carril"/.test(html));
@@ -574,12 +622,17 @@ if (!fs.existsSync(distDe('es'))) {
       assert.match(html, /<template data-sigue-plantilla>\s*<div class="estante bahia bahia--sigue"[\s\S]*<\/template>/);
       assert.ok(html.includes(t('lib.shelf.more')));
       assert.match(html, /data-estanteria-mandos hidden/, 'las flechas nacen escondidas: sin JavaScript no sirven');
-      assert.match(html, /data-estanteria-temas hidden/, 'las fichas tambien');
-      assert.equal((sinPlantilla.match(/class="biblio__chip"/g) || []).length, SECCIONES.length);
+      assert.match(html, /data-estanteria-temas hidden/, 'el boton de los temas tambien');
+      assert.ok(!/biblio__chip/.test(html), 'ya no hay fila de fichas');
+      assert.match(html, new RegExp(`<button class="temas__boton" type="button" aria-expanded="false" aria-controls="temas-panel" data-temas-boton>\\s*<span>${t('lib.topics')}</span>`));
+      assert.match(html, /<div class="temas__panel" id="temas-panel" role="group" aria-label="[^"]+" data-temas-panel hidden>/);
+      assert.equal((sinPlantilla.match(/<button class="temas__item" type="button" data-tema-id="[a-z]+" aria-current="false">/g) || []).length, SECCIONES.length);
+      SECCIONES.forEach((s) => assert.ok(sinPlantilla.includes(`<span class="temas__nombre">${say(s.nombre)}</span>`), s.id + ' en el panel'));
+      assert.equal((sinPlantilla.match(/<span class="temas__icono" aria-hidden="true">\s*<svg viewBox/g) || []).length, SECCIONES.length, 'cada tema con su icono');
       const estante = sinPlantilla.slice(sinPlantilla.indexOf('id="biblioteca"'), sinPlantilla.indexOf('id="destacados"'));
       assert.ok(estante.length > 1000 && !new RegExp(`>${t('lib.book')}: <`).test(estante), 'sin «Libro:» delante de cada lomo (el grupo ya lo dice)');
     });
-    ok(`/${l}/writing/: Destacados ya no tiene filas por tema ni buscador (cartelera y «Pronto», si hay)`, () => {
+    ok(`${rutaDe(l, 'writing')}: Destacados ya no tiene filas por tema ni buscador (cartelera y «Pronto», si hay)`, () => {
       const dest = html.slice(html.indexOf('id="destacados"'));
       assert.ok(html.includes('id="destacados"'));
       assert.ok(!/data-dest-buscar|data-dest-campo|data-dest-vacio|data-dest-filas/.test(html));
@@ -587,7 +640,7 @@ if (!fs.existsSync(distDe('es'))) {
       assert.ok((dest.match(/data-fila/g) || []).length <= 1);
       assert.match(dest, /class="cartelera"/);
     });
-    ok(`/${l}/writing/: la busqueda de la cabecera lleva a la estanteria y su aviso ya esta en la pagina`, () => {
+    ok(`${rutaDe(l, 'writing')}: la busqueda de la cabecera lleva a la estanteria y su aviso ya esta en la pagina`, () => {
       assert.match(html, /action="#biblioteca" data-hero-buscar/);
       assert.match(html, /<p class="sr-only" role="status" data-hero-estado><\/p>/);
       assert.match(html, /data-hero-nada aria-hidden="true" hidden/);
@@ -691,8 +744,9 @@ ok('enlaceVisible: sin https:// («juanjolopezramirez.com/ahava»)', () => {
   assert.equal(enlaceVisible(SITIO, 'ahava'), 'juanjolopezramirez.com/ahava');
   assert.equal(enlaceVisible(SITIO, 'portal'), null);
 });
-ok('enlaceLargo: /<idioma>/writing/#<id>, el que el lector ya abre', () => {
-  assert.equal(enlaceLargo(SITIO, 'es', 'ahava'), 'https://juanjolopezramirez.com/es/writing/#ahava');
+ok('enlaceLargo: la direccion de Recursos de cada idioma + #<id> (/es/recursos/, /en/resources/)', () => {
+  assert.equal(enlaceLargo(SITIO, 'es', 'ahava'), 'https://juanjolopezramirez.com/es/recursos/#ahava');
+  assert.equal(enlaceLargo(SITIO, 'en', 'ahava'), 'https://juanjolopezramirez.com/en/resources/#ahava');
   assert.equal(enlaceLargo(SITIO, 'xx1', 'ahava'), null);
   assert.equal(enlaceLargo(SITIO, 'es', 'A b'), null);
 });
@@ -894,15 +948,15 @@ await oka('el guion en linea de dist/ahava/index.html (con un navigator simulado
   const guion = [...fs.readFileSync(html, 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('location.replace'));
   assert.ok(guion, 'hay un guion con la redireccion');
   const destino = (nav) => { let ir = null; vm.runInNewContext(guion, { navigator: nav, location: { replace: (u) => { ir = u; } } }); return ir; };
-  assert.equal(destino({ languages: ['es-CO', 'es'], language: 'es-CO' }), '/es/writing/#ahava');
+  assert.equal(destino({ languages: ['es-CO', 'es'], language: 'es-CO' }), '/es/recursos/#ahava');
   /* pt, fr e it estan apagados (src/i18n/activos.js, 2026-11-30): llevan al español, aunque despues venga el ingles */
-  assert.equal(destino({ languages: ['pt-BR'], language: 'pt-BR' }), '/es/writing/#ahava');
-  assert.equal(destino({ languages: ['pt-BR', 'en'], language: 'pt-BR' }), '/es/writing/#ahava');
-  assert.equal(destino({ languages: ['zh'], language: 'zh' }), '/es/writing/#ahava');
-  assert.equal(destino({ languages: [], language: 'fr-FR' }), '/es/writing/#ahava');
-  assert.equal(destino({ languages: ['it'], language: 'it' }), '/es/writing/#ahava');
-  assert.equal(destino({ languages: ['zh-CN', 'en-GB'], language: 'zh-CN' }), '/en/writing/#ahava');
-  assert.equal(destino({ languages: ['en-US', 'pt'], language: 'en-US' }), '/en/writing/#ahava');
+  assert.equal(destino({ languages: ['pt-BR'], language: 'pt-BR' }), '/es/recursos/#ahava');
+  assert.equal(destino({ languages: ['pt-BR', 'en'], language: 'pt-BR' }), '/es/recursos/#ahava');
+  assert.equal(destino({ languages: ['zh'], language: 'zh' }), '/es/recursos/#ahava');
+  assert.equal(destino({ languages: [], language: 'fr-FR' }), '/es/recursos/#ahava');
+  assert.equal(destino({ languages: ['it'], language: 'it' }), '/es/recursos/#ahava');
+  assert.equal(destino({ languages: ['zh-CN', 'en-GB'], language: 'zh-CN' }), '/en/resources/#ahava');
+  assert.equal(destino({ languages: ['en-US', 'pt'], language: 'en-US' }), '/en/resources/#ahava');
 });
 
 console.log(`\n${n} bien${mal ? `, ${mal} MAL` : ''}`);

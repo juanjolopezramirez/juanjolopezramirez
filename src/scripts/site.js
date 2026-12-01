@@ -4154,7 +4154,7 @@ function initBook() {
 
    · ABRIR EL LIBRO. Cada portada es un enlace a su ancla (#ahava). Un clic
      normal abre el libro encima, con la caida sobre la mesa de siempre, y
-     deja la ancla en la direccion: /es/writing/#ahava se puede compartir y,
+     deja la ancla en la direccion: /es/recursos/#ahava se puede compartir y,
      al abrirla, abre el libro. Ctrl/Cmd-clic y «abrir en otra pestaña» se
      quedan como estan: llevan a la direccion y esa lo abre.
    · LA DIRECCION MANDA. Se usa pushState al abrir, asi «atras» cierra el

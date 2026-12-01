@@ -51,7 +51,7 @@
   margin: 2.6rem calc(-1 * var(--gutter)) 0;
   padding: 5rem var(--gutter) 2.6rem;
   background-color: var(--s-pared);
-  background-image: radial-gradient(ellipse 80% 60% at 82% 0%, var(--s-luz), transparent 70%), var(--grano), var(--fibra);
+  background-image: radial-gradient(ellipse 80% 60% at 82% 0%, var(--s-luz), transparent 70%), var(--s-textura);
   background-size: 100% 100%, var(--grano-tam) var(--grano-tam), var(--fibra-tam) var(--fibra-tam);
   overflow: clip;
 }
@@ -173,7 +173,7 @@
   /* El lado de la cabecera es la pared de la sala, no el pinar */
   .phero--sala .phero__field {
     background-color: var(--s-pared);
-    background-image: radial-gradient(ellipse 80% 60% at 82% 0%, var(--s-luz), transparent 70%), var(--grano), var(--fibra);
+    background-image: radial-gradient(ellipse 80% 60% at 82% 0%, var(--s-luz), transparent 70%), var(--s-textura);
     background-size: 100% 100%, var(--grano-tam) var(--grano-tam), var(--fibra-tam) var(--fibra-tam);
     animation: none;
     box-shadow: inset 16px 0 22px -18px var(--s-sombra);

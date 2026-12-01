@@ -1,6 +1,6 @@
 /* PUBLICAR UN LIBRO DEL TALLER EN RECURSOS (etapa A3b). Las cuentas, sin pantalla ni red:
 
-     proponerId(titulo)        la direccion que se propone (/es/writing/#id): minusculas, sin acentos, sin espacios ni
+     proponerId(titulo)        la direccion que se propone (/es/recursos/#id): minusculas, sin acentos, sin espacios ni
                                guiones, empieza por letra, 40 como mucho, y pasa Libro.idValido
      recortarTitulo(titulo)    el titulo de un libro de Recursos mide 120 como mucho (el de una edicion admite 200)
      tipoDeEdicion(blando)     pasta blanda → «revista»; tapa dura → «tapa-dura»

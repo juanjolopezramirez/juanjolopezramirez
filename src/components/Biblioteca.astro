@@ -14,10 +14,10 @@ import '../styles/biblioteca.css';
 /* «LIBROS» EN RECURSOS: UNA ESTANTERIA DE NOGAL QUE SE PASA DE LADO (aprobada el
    2026-11-30: pendientes/recursos-estanteria/, prototipo v2).
 
-   Una BAHIA por tema con libros, en el orden de SECCIONES, en fila: la del centro
-   se ve de frente y las de los lados asoman en penumbra, un poco giradas. Cada
-   bahia empieza por su CABECERA —la placa de laton con el nombre del tema y su
-   linea (`lema`) y, de pie en la tabla, el adorno del tema (data/adornos.js)— y
+   Una BAHIA por tema, en el orden de SECCIONES, en fila: la del centro se ve de
+   frente y las de los lados asoman en penumbra, un poco giradas. Encima de cada
+   bahia, colgada en la pared, su placa de laton (el nombre del tema y su linea,
+   `lema`); dentro, de pie en la tabla, el adorno del tema (data/adornos.js), y
    sigue con los lomos en una o dos tablas. Las revistas (pasta blanda) van al final, de
    pie en su revistero. Si un tema no cabe en dos tablas, sigue en la bahia de al
    lado («Más libros de este tema.»): eso lo reparte el script, que es quien sabe
@@ -102,12 +102,28 @@ const etiqueta = (i, m) => t('lib.shelf.of').replace('{i}', String(i + 1)).repla
       </a>
     </div>
     {conTemas && (
-      /* Las fichas solo sirven con JavaScript: nacen escondidas y las enseña scripts/estanteria.js */
-      <div class="biblio__temas" role="group" aria-label={t('lib.shelf.goto')} data-estanteria-temas hidden>
-        <span class="biblio__temas-rotulo" aria-hidden="true">{t('lib.topic')}</span>
-        {muebles.map((m) => (
-          <button class="biblio__chip" type="button" data-tema-id={m.id} aria-current="false">{say(m.nombre)}</button>
-        ))}
+      /* LOS TEMAS: un boton que abre un panel con todos, cada uno con el icono de su adorno (2026-12).
+         Solo sirve con JavaScript: nace escondido y lo enseña scripts/estanteria.js. Tocar un tema lleva a
+         su bahia y cierra el panel; Escape lo cierra y el foco vuelve al boton. */
+      <div class="biblio__temas" data-estanteria-temas hidden>
+        <button class="temas__boton" type="button" aria-expanded="false" aria-controls="temas-panel" data-temas-boton>
+          <span>{t('lib.topics')}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="temas__panel" id="temas-panel" role="group" aria-label={t('lib.shelf.goto')} data-temas-panel hidden>
+          <ul class="temas__lista" role="list">
+            {muebles.map((m) => (
+              <li>
+                <button class="temas__item" type="button" data-tema-id={m.id} aria-current="false">
+                  <span class="temas__icono" aria-hidden="true">
+                    <svg viewBox={`0 0 ${m.adorno.ancho} 140`} focusable="false" set:html={m.adorno.cuerpo}></svg>
+                  </span>
+                  <span class="temas__nombre">{say(m.nombre)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     )}
   </div>
@@ -119,16 +135,21 @@ const etiqueta = (i, m) => t('lib.shelf.of').replace('{i}', String(i + 1)).repla
         {muebles.map((m, n) => (
           <div class="estante bahia" id={`estante-${m.id}`} data-tema={m.id} data-nombre={say(m.nombre)} data-tablas="2" data-vacio={m.vacio ? '' : undefined}
               role="group" aria-roledescription={t('lib.shelf.role')} aria-label={etiqueta(n, m)}>
+            {/* La placa del tema, colgada en la pared SOBRE el mueble (2026-12) */}
+            <div class="bahia__rotulo">
+              <div class="rotulo">
+                <div class="placa">
+                  <div class="placa__carta">
+                    <h3 class="estante__nombre placa__nombre" id={`tema-${m.id}`}>{say(m.nombre)}</h3>
+                    <p class="placa__linea">{say(m.lema)}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
             <div class="bahia__mueble">
               <ul class="estante__libros bahia__fila" role="list">
-                {/* La cabecera: la placa y el adorno del tema, juntos, al principio */}
+                {/* Dentro, al principio: el adorno del tema, de pie en la tabla */}
                 <li class="bahia__cabecera">
-                  <div class="placa">
-                    <div class="placa__carta">
-                      <h3 class="estante__nombre placa__nombre" id={`tema-${m.id}`}>{say(m.nombre)}</h3>
-                      <p class="placa__linea">{say(m.lema)}</p>
-                    </div>
-                  </div>
                   <div class="adorno" aria-hidden="true" data-adorno={m.adorno.clave} style={`--ar:${(m.adorno.ancho / 140).toFixed(4)}`}>
                     <svg viewBox={`0 0 ${m.adorno.ancho} 140`} focusable="false" set:html={m.adorno.cuerpo}></svg>
                   </div>
@@ -210,11 +231,14 @@ const etiqueta = (i, m) => t('lib.shelf.of').replace('{i}', String(i + 1)).repla
     {/* La bahia de continuacion, cuando un tema no cabe en dos tablas: su placa sin adorno */}
     <template data-sigue-plantilla>
       <div class="estante bahia bahia--sigue" role="group" aria-roledescription={t('lib.shelf.role')} data-tablas="2">
+        {/* su placa, mas pequeña, tambien colgada encima */}
+        <div class="bahia__rotulo" aria-hidden="true">
+          <div class="rotulo">
+            <div class="placa"><div class="placa__carta"><span class="placa__nombre" data-sigue-nombre></span><span class="placa__linea">{t('lib.shelf.more')}</span></div></div>
+          </div>
+        </div>
         <div class="bahia__mueble">
           <ul class="estante__libros bahia__fila" role="list">
-            <li class="bahia__cabecera bahia__cabecera--sigue" aria-hidden="true">
-              <div class="placa"><div class="placa__carta"><span class="placa__nombre" data-sigue-nombre></span><span class="placa__linea">{t('lib.shelf.more')}</span></div></div>
-            </li>
           </ul>
           <span class="bahia__velo" aria-hidden="true"></span>
         </div>

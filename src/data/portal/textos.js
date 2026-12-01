@@ -269,7 +269,7 @@ export const PORTAL_TEXTOS = {
         rcTitulo: 'Publicar en Recursos',
         rcAyuda: 'Copia el PDF de la última edición a Recursos, la biblioteca de la web. No es el enlace privado: en Recursos cualquiera lo descarga.',
         rcEdicion: 'Se publica la edición del {fecha} · {n} páginas.', rcSinEdicion: 'Primero sube el PDF de una edición.',
-        rcDireccion: 'Dirección del libro', rcDireccionAyuda: 'Será /{lang}/writing/#{id}. Una vez publicado, no cambia.',
+        rcDireccion: 'Dirección del libro', rcDireccionAyuda: 'Será /es/recursos/#{id} (y /en/resources/#{id}). Una vez publicado, no cambia.',
         rcTituloCampo: 'Título en Recursos', rcCorte: 'El título era más largo (máximo 120): lo recorté. Puedes cambiarlo.',
         rcTema: 'Tema', rcElige: 'Elige un tema', rcPasta: 'Pasta {pasta}. Sale de «Con tapa dura» de la edición.', rcPastaBlanda: 'blanda (revista)', rcPastaDura: 'dura',
         rcPublicar: 'Publicar en Recursos', rcConfirmar: 'Sí, publicar',

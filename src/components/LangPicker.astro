@@ -1,9 +1,9 @@
 ---
-import { META, otherLangs } from '../i18n/utils.js';
+import { META, otherLangs, localePath } from '../i18n/utils.js';
 import Icon from './Icon.astro';
 const { lang, t, path = '' } = Astro.props;
-const clean = String(path).replace(/^\/+|\/+$/g, '');
-const to = (l) => (clean ? `/${l}/${clean}/` : `/${l}/`);
+/* La MISMA pagina en el otro idioma, con su slug (/es/recursos/ ↔ /en/resources/) */
+const to = (l) => localePath(l, path);
 ---
 <!-- Una bandera sola no dice "idioma" — dice "pais", que es otra cosa y era
      justo la confusion. Por eso cada idioma se nombra en su propio idioma

@@ -127,10 +127,12 @@ export function politicaDeContenido({ supabase = '', juego = '' } = {}) {
             const ruta = path.relative(raiz, f).split(path.sep).join('/');
             const html = await readFile(f, 'utf8');
             /* La redireccion de un idioma apagado (/pt/vista/, tools/idiomas-apagados.mjs) no es el libro: sin Supabase */
-            const esVista = /^[a-z]{2}\/vista\/index\.html$/.test(ruta) && !esRedireccionDeIdioma(html);
+            const redireccion = esRedireccionDeIdioma(html);
+            const esVista = /^[a-z]{2}\/vista\/index\.html$/.test(ruta) && !redireccion;
             const esJuego = ruta === 'es/juegos/un-mismo-sentir/index.html';
             await writeFile(f, ponerPolitica(html, {
-              supabase: esJuego ? juego : supabase,
+              /* Una pagina de redireccion (idioma apagado o direccion movida) no habla con nadie: connect-src 'self' */
+              supabase: redireccion ? '' : (esJuego ? juego : supabase),
               imagenesDe: esVista && supabase ? [supabase] : []
             }));
           } catch (e) {

@@ -7,6 +7,7 @@
    usa tal cual; se busca en un Set de ids que ya existen o en las claves
    PROPIAS de un objeto (`tiene`). En un objeto cualquiera, «constructor» o
    «toString» parecen ids validos. */
+import { rutaDe } from '../i18n/rutas.js';
 
 /* Donde se guarda el ultimo libro leido: solo su id, en texto, sin JSON. */
 export const CLAVE = 'jlr:libro';
@@ -310,7 +311,8 @@ export const RUTAS_RESERVADAS = [
   'robots', 'sitemap', 'favicon', 'cname',                          // lo que lee un buscador o GitHub Pages
   'assets', 'books', 'sounds', 'vendor', '_astro', 'biblia',        // las carpetas de archivos (biblia: textos del lector, tools/biblia.mjs)
   'admin', 'login', 'www', 'index', '404',                          // nombres que no se regalan
-  'writing', 'work', 'projects', 'about', 'contact', 'meet', 'direct',  // las secciones de cada idioma
+  'writing', 'recursos', 'resources',                               // Recursos: su clave (y direccion vieja) y sus slugs (i18n/rutas.js)
+  'work', 'projects', 'about', 'contact', 'meet', 'direct',         // las secciones de cada idioma
   'ads', 'humans', 'security', 'manifest', 'feed', 'rss', 'sw', 'static', 'public',  // archivos que los buscadores y los navegadores piden en la raiz
   'copiar',                                                         // la pagina del boton de copiar de un PDF (pages/copiar.astro)
   'nota',                                                           // la pagina de una nota de un PDF: definicion o cita (pages/nota.astro)
@@ -579,7 +581,7 @@ export function comprobar(datos) {
 /* ---- El enlace corto de cada libro ------------------------------------------
 
    https://juanjolopezramirez.com/ahava lleva al libro (pages/[book]/index.astro) y es el que se manda por
-   WhatsApp, Telegram, correo… El enlace largo, /es/writing/#ahava, sigue funcionando igual, y el PRIVADO
+   WhatsApp, Telegram, correo… El enlace largo, /es/recursos/#ahava, sigue funcionando igual, y el PRIVADO
    (#k=…, /vista/) no cambia en nada: no se copia ni se acorta.
 
    Todo lo de aqui es puro (sin DOM ni disco) para probarlo en Node: lo usan site.js (el boton «Copiar
@@ -601,11 +603,12 @@ export const enlaceVisible = (origen, id) => {
   return e ? e.replace(/^https?:\/\//, '') : null;
 };
 
-/* La direccion larga del libro, la que la pagina corta abre: /es/writing/#ahava */
+/* La direccion larga del libro, la que la pagina corta abre: /es/recursos/#ahava, /en/resources/#ahava
+   (el slug de cada idioma sale de i18n/rutas.js) */
 export function enlaceLargo(origen, lang, id) {
   const o = typeof origen === 'string' ? origen.trim().replace(/\/+$/, '') : '';
   if (!ORIGEN.test(o) || typeof id !== 'string' || !ID_LIBRO.test(id) || !/^[a-z]{2}$/.test(String(lang))) return null;
-  return `${o}/${lang}/writing/#${id}`;
+  return `${o}${rutaDe(lang, 'writing')}#${id}`;
 }
 
 /* Que idioma de la web se abre con el enlace corto: el primero del navegador que la web tenga; si no, el de

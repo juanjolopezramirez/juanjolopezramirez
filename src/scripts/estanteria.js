@@ -12,7 +12,7 @@
      · con el dedo o el raton (arrastrar, con inercia) y un MUELLE que la deja en su
        sitio; un salto largo llega casi sin rebote;
      · con las flechas de abajo, con ← → Inicio y Fin (con el foco en la estanteria),
-       con las fichas de los temas, y con el Tab: el libro que recibe el foco DEL
+       con el panel de los temas (el boton «Temas»), y con el Tab: el libro que recibe el foco DEL
        TECLADO trae su bahia (un clic no la mueve: el libro de una bahia de lado se
        abre donde esta);
      · con la rueda o el trackpad DE LADO (o Mayus + rueda). La rueda de arriba abajo
@@ -34,7 +34,7 @@
    Con movimiento reducido todo llega de golpe y sin giros.
 
    PARA QUIEN NO VE: cada bahia es un grupo con nombre («2 de 9: Teología») y, al
-   asentarse en otra por las flechas, el teclado o las fichas, una region
+   asentarse en otra por las flechas, el teclado o el panel de los temas, una region
    `role="status"` lo dice (no al cargar, ni cuando la trae el foco: eso ya lo dice
    el propio libro). */
 import { repartirBahias, filaPara, goma, cercano, proyectar, velocidad, decidirGesto, ruedaSeSuelta, pasoMuelle, asentada } from './biblioteca.js';
@@ -55,7 +55,9 @@ export function initEstanteria() {
   const plantilla = caja.querySelector('template[data-sigue-plantilla]');
   const flechas = [...caja.querySelectorAll('[data-ir]')];
   const temasCaja = seccion.querySelector('[data-estanteria-temas]');
-  const chips = temasCaja ? [...temasCaja.querySelectorAll('[data-tema-id]')] : [];
+  const temasBoton = temasCaja ? temasCaja.querySelector('[data-temas-boton]') : null;
+  const temasPanel = temasCaja ? temasCaja.querySelector('[data-temas-panel]') : null;
+  const chips = temasPanel ? [...temasPanel.querySelectorAll('[data-tema-id]')] : [];
   const cabeza = seccion.querySelector('.biblio__cabeza');
   if (!ventana || !carril || !plantilla || flechas.length !== 2) {
     caja.classList.add('sin-carrusel');
@@ -77,8 +79,8 @@ export function initEstanteria() {
   let ultimaClave = '';
   const anchosGuardados = new Map();   // los anchos de cada pieza, por alto de tabla
 
-  /* Con JavaScript se ven las fichas de los temas y, con dos bahias o mas, las flechas */
-  if (temasCaja && chips.length >= 2) temasCaja.hidden = false;
+  /* Con JavaScript se ve el boton de los temas y, con dos bahias o mas, las flechas */
+  if (temasCaja && temasBoton && temasPanel && chips.length >= 2) temasCaja.hidden = false;
   if (mandos) mandos.hidden = temas.length < 2;
 
   const px = (prop) => parseFloat(getComputedStyle(caja).getPropertyValue(prop)) || 0;
@@ -137,7 +139,7 @@ export function initEstanteria() {
   }
 
   /* Lo que mide el mueble sin sus tablas */
-  const fijo = () => px('--lampara-h') + px('--cornisa') + px('--marco-top') + px('--cabeza-h') + px('--zocalo-h') + px('--aire-bajo');
+  const fijo = () => px('--lampara-h') + px('--rotulo-h') + px('--cornisa') + px('--marco-top') + px('--zocalo-h') + px('--aire-bajo');
   /* El alto que le queda a la ventana si la seccion mide una pantalla */
   function disponible() {
     const s = getComputedStyle(seccion);
@@ -151,13 +153,11 @@ export function initEstanteria() {
 
   /* Mide y reparte. Devuelve false si nada cambio (no hace falta repintar). */
   function medir(forzar = false) {
-    /* En el telefono la placa va encima de las tablas: su sitio se mide (texto grande, otra letra) */
-    caja.style.removeProperty('--cabeza-h');
-    let cabezaH = px('--cabeza-h');
-    if (cabezaH > 0) {
-      const alto = Math.max(0, ...placas.map((p) => p.offsetHeight));
-      if (alto > 0) { cabezaH = Math.ceil(alto + 18); caja.style.setProperty('--cabeza-h', cabezaH + 'px'); }
-    }
+    /* La placa cuelga sobre cada bahia: su sitio se mide (texto grande, otra letra, una linea mas) */
+    caja.style.removeProperty('--rotulo-h');
+    let cabezaH = px('--rotulo-h');
+    const alto = Math.max(0, ...placas.map((p) => p.offsetHeight));
+    if (alto > 0) { cabezaH = Math.ceil(alto + px('--cuerda-h') + 13); caja.style.setProperty('--rotulo-h', cabezaH + 'px'); }
     const libre = disponible();
     const clave = [Math.round(libre), ventana.clientWidth, cabezaH].join('|');
     if (!forzar && clave === ultimaClave) return false;
@@ -250,8 +250,10 @@ export function initEstanteria() {
     /* la lampara cuelga sobre la bahia del centro, a su altura (su sitio en la ventana, sin el giro) */
     const b = bahias[idx];
     /* el carril (con su transform) es el offsetParent de las bahias en unos navegadores y no en otros */
-    caja.style.setProperty('--tope-centro', (b.offsetTop + (b.offsetParent === carril ? carril.offsetTop : 0)) + 'px');
-    caja.style.setProperty('--alto-centro', b.offsetHeight + 'px');
+    /* donde empieza el mueble (debajo de su placa colgada) */
+    const rotulo = px('--rotulo-h');
+    caja.style.setProperty('--tope-centro', (b.offsetTop + (b.offsetParent === carril ? carril.offsetTop : 0) + rotulo) + 'px');
+    caja.style.setProperty('--alto-centro', (b.offsetHeight - rotulo) + 'px');
   }
   let silencioso = false;
   function asentado() {
@@ -303,6 +305,7 @@ export function initEstanteria() {
       a.activo = true;
       try { ventana.setPointerCapture(e.pointerId); } catch (err) { /* el puntero ya no esta */ }
       caja.classList.add('is-arrastrando');
+      cerrarTemas(false);                                  // la estanteria se mueve: el panel de temas se cierra
       moviendo(true);
       para();
       a.base = x - dx;
@@ -339,11 +342,13 @@ export function initEstanteria() {
     if (muesca) {
       if (e.timeStamp < ruedaBloqueo) return;
       ruedaBloqueo = e.timeStamp + 320;
+      cerrarTemas(false);
       ir(idx + Math.sign(dd));
       return;
     }
     para();
     moviendo(true);
+    cerrarTemas(false);
     x = estirar(x - dd);
     v = -dd * 40;
     const k = masCercana(x);
@@ -357,6 +362,7 @@ export function initEstanteria() {
   /* Al llegar al final la flecha no se apaga (`disabled` tiraria el foco): dice que no hay mas */
   flechas.forEach((f) => f.addEventListener('click', () => {
     if (f.getAttribute('aria-disabled') === 'true') return;
+    cerrarTemas(false);                                    // el foco esta en la flecha: se queda ahi
     ir(idx + Number(f.getAttribute('data-ir')));
   }));
   ventana.addEventListener('keydown', (e) => {
@@ -370,6 +376,7 @@ export function initEstanteria() {
     e.preventDefault();
     e.stopPropagation();                                   // Inicio y Fin no saltan la pagina entera
     const llega = Math.max(0, Math.min(bahias.length - 1, destinoI));
+    cerrarTemas(false);                                    // el foco esta en la estanteria: se queda ahi
     /* si el foco estaba en un libro de la bahia que se va, vuelve a la ventana */
     if (d.activeElement !== ventana && bahiaDe(d.activeElement) !== bahias[llega]) ventana.focus({ preventScroll: true });
     ir(llega);
@@ -378,7 +385,35 @@ export function initEstanteria() {
     const i = bahias.findIndex((b) => b.dataset.tema === tema);
     if (i >= 0) ir(i, opciones);
   };
-  chips.forEach((c) => c.addEventListener('click', () => irATema(c.getAttribute('data-tema-id'))));
+  /* ---- EL PANEL DE LOS TEMAS (un boton que se abre y se cierra: aria-expanded) ----
+     Al abrir, el foco entra en el tema actual; Escape, o tocar fuera, lo cierra y el foco vuelve al
+     boton; tocar un tema lleva a su bahia con el muelle y cierra el panel. */
+  const abierto = () => !!temasPanel && !temasPanel.hidden;
+  const cerrarTemas = (devolver = true) => {
+    if (!abierto()) return;
+    temasPanel.hidden = true;
+    temasBoton.setAttribute('aria-expanded', 'false');
+    if (devolver) temasBoton.focus({ preventScroll: true });
+  };
+  const abrirTemas = () => {
+    temasPanel.hidden = false;
+    temasBoton.setAttribute('aria-expanded', 'true');
+    const actual = chips.find((c) => c.getAttribute('aria-current') === 'true') || chips[0];
+    if (actual) actual.focus({ preventScroll: true });
+  };
+  if (temasBoton && temasPanel) {
+    temasBoton.addEventListener('click', () => (abierto() ? cerrarTemas() : abrirTemas()));
+    temasCaja.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && abierto()) { e.preventDefault(); e.stopPropagation(); cerrarTemas(); }
+    });
+    d.addEventListener('pointerdown', (e) => { if (abierto() && !temasCaja.contains(e.target)) cerrarTemas(false); });
+    /* el foco sale del panel (Tab despues del ultimo tema): se cierra sin robarle el foco a nadie */
+    temasCaja.addEventListener('focusout', (e) => { if (abierto() && e.relatedTarget && !temasCaja.contains(e.relatedTarget)) cerrarTemas(false); });
+  }
+  chips.forEach((c) => c.addEventListener('click', () => {
+    irATema(c.getAttribute('data-tema-id'));
+    cerrarTemas();
+  }));
   /* Con Tab (el foco DEL TECLADO), el libro que lo recibe trae su bahia, sin anunciarlo:
      el lector de pantalla ya dice el libro. Un clic no la mueve. */
   ventana.addEventListener('focusin', (e) => {

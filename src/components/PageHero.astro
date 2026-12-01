@@ -1,5 +1,6 @@
 ---
 import { NAV } from '../data/social.js';
+import { localePath } from '../i18n/utils.js';
 import Icon from './Icon.astro';
 /* `sky` cambia el suelo de la seccion por debajo de la costura: en vez
    de hueso, un verde que se mueve. Lo pide quien lo necesita —hoy solo
@@ -61,7 +62,7 @@ const titleTail = title.slice(cut);
       <ul class="phero__doors-list">
         {others.map((n) => (
           <li>
-            <a class:list={['door', { 'is-soon': n.soon }]} href={`/${lang}/${n.slug}/`}>
+            <a class:list={['door', { 'is-soon': n.soon }]} href={localePath(lang, n.slug)}>
               <span>{t(n.key)}</span>
               {n.soon && <span class="door__badge">{t('soon.badge')}</span>}
               <Icon id="corner" />

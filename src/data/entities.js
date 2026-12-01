@@ -1,4 +1,5 @@
 import { PARTNERS } from './partners.js';
+import { SLUGS } from '../i18n/rutas.js';
 import { PROJECTS } from './projects.js';
 import { NAV } from './social.js';
 
@@ -49,7 +50,8 @@ export const ENTITY_BY_SLUG = Object.fromEntries(ENTITIES.map((e) => [slugOf(e),
 {
   /* Las secciones del menu y las paginas sueltas que no estan en el: la
      solicitud cuelga del idioma igual que ellas. */
-  const reservadas = new Set([...NAV.map((n) => n.slug), 'contact', 'direct', 'meet', 'portal', 'status', 'vista', 'actividad', 'privacidad', 'terminos']);
+  /* con los slugs de cada idioma: una casa «recursos» chocaria con /es/recursos/ (i18n/rutas.js) */
+  const reservadas = new Set([...NAV.flatMap((n) => [n.slug, ...Object.values(SLUGS[n.slug] || {})]), 'contact', 'direct', 'meet', 'portal', 'status', 'vista', 'actividad', 'privacidad', 'terminos']);
   const choque = ENTITIES.map(slugOf).filter((s) => reservadas.has(s));
   if (choque.length) {
     throw new Error(

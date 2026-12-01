@@ -3,7 +3,7 @@
 
    Lo que ve el autor:
      · la edicion que se publica es SIEMPRE la ultima (se dice su fecha y sus paginas; si hay una mas nueva, se avisa);
-     · la direccion del libro (/es/writing/#id) se propone desde el titulo y NO cambia despues de publicar;
+     · la direccion del libro (/es/recursos/#id) se propone desde el titulo y NO cambia despues de publicar;
      · el tema lo elige el; la pasta sale de «Con tapa dura» de la edicion (blanda → revista, dura → tapa dura);
      · antes de confirmar se dice que Recursos es publico (con la direccion), y hace falta un segundo clic, que no vale si
        llega pegado al primero (doble clic) ni si entre medias se cambia algo;

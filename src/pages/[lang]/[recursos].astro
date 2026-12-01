@@ -1,5 +1,6 @@
 ---
 import { IDIOMAS_ACTIVOS, useT } from '../../i18n/utils.js';
+import { slugDe } from '../../i18n/rutas.js';
 import Base from '../../layouts/Base.astro';
 import PageHero from '../../components/PageHero.astro';
 import Biblioteca from '../../components/Biblioteca.astro';
@@ -7,8 +8,12 @@ import Destacados from '../../components/Destacados.astro';
 import SalaLibros from '../../components/SalaLibros.astro';
 import BuscarLibros from '../../components/BuscarLibros.astro';
 
+/* RECURSOS: /es/recursos/ y /en/resources/. La seccion se llama `writing` por dentro (NAV, `active`, los textos
+   `page.writing.*`) y en la direccion lleva el slug de cada idioma (i18n/rutas.js). Las direcciones viejas
+   (/es/writing/, /en/writing/, /pt/writing/…) son paginas de redireccion que escribe tools/idiomas-apagados.mjs
+   al compilar y que conservan la ?busqueda y el #ancla del libro. */
 export function getStaticPaths() {
-  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang } }));
+  return IDIOMAS_ACTIVOS.map((lang) => ({ params: { lang, recursos: slugDe(lang, 'writing') } }));
 }
 const { lang } = Astro.params;
 const t = useT(lang);

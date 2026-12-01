@@ -1,5 +1,6 @@
 /* Solo los idiomas en vivo (i18n/activos.js): los apagados solo redirigen al español y no se anuncian. */
 import { IDIOMAS_ACTIVOS as LANGS } from '../i18n/ui.js';
+import { rutaDe } from '../i18n/rutas.js';
 import { NAV } from '../data/social.js';
 import { ENTITIES, slugOf } from '../data/entities.js';
 import { DOCUMENTOS, TRADUCIDAS, indexable } from '../data/legal.js';
@@ -25,7 +26,8 @@ export function GET({ site }) {
      los buscadores a proposito, y /direct/ ya solo redirige al portal. */
   const paths = ['', ...NAV.map((n) => n.slug), ...ENTITIES.map(slugOf)];
 
-  const url = (lang, path) => `${origin}/${lang}/${path ? path + '/' : ''}`;
+  /* Con el slug de cada idioma (i18n/rutas.js): writing → /es/recursos/, /en/resources/ */
+  const url = (lang, path) => `${origin}${rutaDe(lang, path)}`;
 
   const entries = LANGS.flatMap((lang) =>
     paths.map((path) => {

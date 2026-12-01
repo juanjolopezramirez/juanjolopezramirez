@@ -11,7 +11,7 @@
 
    Las direcciones viejas (/pt/…, /fr/…, /it/…) NO se rompen: al compilar, tools/idiomas-apagados.mjs deja en
    cada una una pagina minima que lleva a la MISMA en español, con su ?busqueda y su #ancla (el regreso de
-   Google al portal y los enlaces /pt/writing/#ahava siguen sirviendo).
+   Google al portal y los enlaces /pt/writing/#ahava siguen sirviendo: llevan a /es/recursos/#ahava).
 
    PARA VOLVER A ENCENDER UNO: añadelo aqui (por ejemplo ['es', 'en', 'pt']). Nada mas: sus paginas vuelven a
    salir y su pagina de redireccion deja de hacerse. Sin dependencias: lo leen tambien astro.config.mjs y el

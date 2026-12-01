@@ -1,10 +1,12 @@
 ---
 import { NAV } from '../data/social.js';
+import { localePath } from '../i18n/utils.js';
 import LangPicker from './LangPicker.astro';
 import ThemePicker from './ThemePicker.astro';
 import Icon from './Icon.astro';
 const { lang, t, path = '', active = '' } = Astro.props;
-const to = (slug) => `/${lang}/${slug}/`;
+/* El slug de cada seccion en este idioma (i18n/rutas.js: writing → recursos / resources) */
+const to = (slug) => localePath(lang, slug);
 ---
 <!-- Nunca una barra: la cabecera flota sobre lo que haya debajo y solo
      se pone un vidrio detras cuando la pagina empieza a moverse. -->

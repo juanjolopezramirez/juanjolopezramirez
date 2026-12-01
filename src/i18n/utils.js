@@ -1,4 +1,5 @@
 import { UI, META, LANGS, IDIOMAS_ACTIVOS, IDIOMAS_APAGADOS, DEFAULT_LANG } from './ui.js';
+import { rutaDe } from './rutas.js';
 
 /** Devuelve una función t() atada a un idioma. */
 export function useT(lang) {
@@ -8,10 +9,10 @@ export function useT(lang) {
   };
 }
 
-/** /es/proyectos → /en/proyectos */
+/** /es/projects/ → /en/projects/. El primer tramo es la CLAVE de la seccion y sale con su slug de ese
+    idioma (i18n/rutas.js): localePath('en', 'writing') → /en/resources/. */
 export function localePath(lang, path = '') {
-  const clean = String(path).replace(/^\/+|\/+$/g, '');
-  return clean ? `/${lang}/${clean}/` : `/${lang}/`;
+  return rutaDe(lang, path);
 }
 
 /* Los idiomas a los que se puede cambiar: solo los que estan en vivo (i18n/activos.js). */

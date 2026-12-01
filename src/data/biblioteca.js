@@ -1,4 +1,4 @@
-/* La biblioteca de Recursos (/es/writing/): los datos y nada mas.
+/* La biblioteca de Recursos (/es/recursos/, /en/resources/): los datos y nada mas.
 
    Tres listas. Las SECCIONES son los temas en que se guardan los libros; los
    TIPOS dicen como es cada clase de libro; y los LIBROS dicen cual es cada uno.
@@ -29,7 +29,7 @@
      pagina; si no, se dibuja con la palabra. EL LOMO tampoco, pero se puede
      diseñar: public/assets/lomos/<id>.<idioma>.svg o <id>.svg (ver
      data/lomos.js). Sin archivo, el lomo se dibuja solo.
-   - El id del libro es tambien su direccion: /es/writing/#libertad, y su
+   - El id del libro es tambien su direccion: /es/recursos/#libertad, y su
      enlace corto, juanjolopezramirez.com/libertad (pages/[book]/index.astro).
      Por eso es una palabra en minusculas sin guiones, no se repite y no puede
      llamarse como una direccion de la web (scripts/biblioteca.js → RUTAS_RESERVADAS).
@@ -64,6 +64,9 @@ import { BOOKS } from './books.js';
    con palabras de todos los dias (aprobadas el 2026-11-30, frases.md). Sin `lema.es`
    la compilacion se para (comprobar). Su adorno, en data/adornos.js.
 
+   «Instrucciones» (2026-12) es el nombre en español del tema `prompts`: el id NO cambia (la base lo guarda
+   en cada libro, biblioteca.seccion); en ingles sigue siendo «Prompts».
+
    «Matematicas» (2026-11-30) va despues de Diseño. Como todo tema, no se ve hasta
    que tenga su primer libro. */
 export const SECCIONES = [
@@ -79,7 +82,7 @@ export const SECCIONES = [
     lema: { es: 'Los números y cómo pensar con ellos.', en: 'Numbers, and how to think with them.' } },
   { id: 'musica',       nombre: { es: 'Música',       en: 'Music',       pt: 'Música',      fr: 'Musique',     it: 'Musica' },
     lema: { es: 'Cómo nace una canción.', en: 'How a song is born.' } },
-  { id: 'prompts',      nombre: { es: 'Prompts',      en: 'Prompts',     pt: 'Prompts',     fr: 'Prompts',     it: 'Prompt' },
+  { id: 'prompts',      nombre: { es: 'Instrucciones', en: 'Prompts',     pt: 'Prompts',     fr: 'Prompts',     it: 'Prompt' },
     lema: { es: 'Cómo pedirle las cosas bien a la inteligencia artificial.', en: 'How to ask artificial intelligence for things well.' } },
   { id: 'viajes',       nombre: { es: 'Viajes',       en: 'Travel',      pt: 'Viagens',     fr: 'Voyages',     it: 'Viaggi' },
     lema: { es: 'Lo que se aprende al salir de casa.', en: 'What you learn when you leave home.' } },
