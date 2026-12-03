@@ -1,7 +1,7 @@
 ---
 import { enElIdioma } from '../i18n/origen.js';
 import { SECCIONES, LIBROS, TIPOS, PORTADAS, CARTELERA } from '../data/biblioteca.js';
-import { DEFS, adornoDe } from '../data/adornos.js';
+import { DEFS, adornoDe, accionDe } from '../data/adornos.js';
 import { TERMS } from '../i18n/terms.js';
 import { GLOSS, CARDS } from '../i18n/term-cards.js';
 import { DEEP } from '../i18n/term-book.js';
@@ -150,9 +150,13 @@ const etiqueta = (i, m) => t('lib.shelf.of').replace('{i}', String(i + 1)).repla
               <ul class="estante__libros bahia__fila" role="list">
                 {/* Dentro, al principio: el adorno del tema, de pie en la tabla */}
                 <li class="bahia__cabecera">
-                  <div class="adorno" aria-hidden="true" data-adorno={m.adorno.clave} style={`--ar:${(m.adorno.ancho / 140).toFixed(4)}`}>
-                    <svg viewBox={`0 0 ${m.adorno.ancho} 140`} focusable="false" set:html={m.adorno.cuerpo}></svg>
-                  </div>
+                  {/* El adorno es un juguete: al tocarlo (o con Enter o Espacio) hace lo suyo una vez —el computador
+                      se prende, el abaco corre sus cuentas…— (2026-12, ronda 4). Solo el de la bahia del centro: el
+                      de una bahia de lado primero la trae. scripts/estanteria.js; el movimiento, en biblioteca.css.
+                      Nace apagado (sin foco ni nombre): sin el carrusel no haria nada; el carrusel lo enciende. */}
+                  <button class="adorno" type="button" data-adorno={m.adorno.clave} aria-label={accionDe(m.adorno.clave, lang)} tabindex="-1" aria-hidden="true" data-adorno-apagado style={`--ar:${(m.adorno.ancho / 140).toFixed(4)}`}>
+                    <svg viewBox={`0 0 ${m.adorno.ancho} 140`} aria-hidden="true" focusable="false" set:html={m.adorno.cuerpo}></svg>
+                  </button>
                 </li>
                 {/* Un tema sin libros: un letrero «Pronto» apoyado en la tabla */}
                 {m.vacio && (

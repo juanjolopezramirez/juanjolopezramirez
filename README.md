@@ -49,8 +49,9 @@ resuelve; abrir un archivo suelto, no.
 Cinco secciones × cinco idiomas:
 
 ```
-/es/   /es/trabajos/   /es/proyectos/   /es/recursos/    /es/camino/   /es/contacto/
-/en/   /en/work/       /en/projects/    /en/resources/   /en/about/    /en/contact/
+/es/   /es/trabajos/   /es/proyectos/   /es/recursos/    /es/camino/   /es/contacto/   /es/agendar/
+/en/   /en/work/       /en/projects/    /en/resources/   /en/about/    /en/contact/    /en/meet/
+       legales: /es/privacidad/ y /es/terminos/ (no cambian: Google Cloud Branding) · /en/privacy/ y /en/terms/
 (/pt/ /fr/ /it/ están apagados: solo redirigen al español)
 ```
 
@@ -61,12 +62,14 @@ y **conserva la sección** — desde `/es/trabajos/` te lleva a `/en/work/`.
 
 > **Cada sección tiene su dirección en el idioma de la página** (2026-12): un solo mapa,
 > `src/i18n/rutas.js` (`SLUGS`), y un archivo por sección (`src/pages/[lang]/[trabajos].astro`…). Por dentro
-> cada sección conserva su CLAVE en inglés (`work`, `projects`, `writing`, `about`, `contact`: `NAV`, `active`,
-> los textos). **Las direcciones viejas no se rompen**: `/es/work/`, `/es/projects/`, `/es/writing/`,
-> `/es/about/`, `/es/contact/`, `/en/writing/` y las de `/pt|fr|it/` son páginas de redirección
+> cada sección conserva su CLAVE (`work`, `projects`, `writing`, `about`, `contact`, `meet`, `privacidad`,
+> `terminos`: `NAV`, `active`, los textos). **Las direcciones viejas no se rompen**: `/es/work/`, `/es/projects/`,
+> `/es/writing/`, `/es/about/`, `/es/contact/`, `/es/meet/`, `/en/writing/`, `/en/privacidad/`, `/en/terminos/` y las
+> de `/pt|fr|it/` son páginas de redirección
 > (`tools/idiomas-apagados.mjs` → `rutasMovidas()`) que llevan DIRECTO a la nueva con su `?búsqueda` y su
 > `#ancla`. **No cambian** `/xx/portal/` (Supabase y Google tienen esa dirección apuntada), `/xx/vista/` (los
-> enlaces privados), `/xx/meet/`, `/xx/direct/`, `/xx/privacidad/`, `/xx/terminos/` ni las de las casas.
+> enlaces privados), `/es/privacidad/` y `/es/terminos/` (Google Cloud Branding las tiene registradas),
+> `/xx/direct/` (solo redirige al portal) ni las de las casas.
 
 ---
 
@@ -92,7 +95,7 @@ juanjo-web/
     ├── components/         Header · Hero · SocialRow · Panels · LangPicker · Footer · Icon · Biblioteca
     ├── pages/
     │   ├── index.astro     redirige a /es/
-    │   └── [lang]/         index · [trabajos] · [proyectos] · [recursos] · [camino] · [contacto] · meet · portal …
+    │   └── [lang]/         index · [trabajos] · [proyectos] · [recursos] · [camino] · [contacto] · [agendar] · [privacidad] · [terminos] · portal …
     ├── scripts/
     │   ├── site.js         todo el comportamiento del cliente
     │   └── biblioteca.js   piezas puras: qué idioma abre cada libro, grosor, color del lomo, la ola, la comprobación
@@ -159,7 +162,7 @@ Los colores y las tipografías de la casa no cambian: cambia el soporte y el tra
   primera pantalla va justa en un teléfono bajo (5 px de holgura a 375×667). Desde 1200 px el hero es
   el de siempre: columna verde a la izquierda, hoja a la derecha.
 - **El pinar que queda lleva grano** solo en las pastillas de la cabecera y los discos de las redes.
-  La columna verde del hero de escritorio y las páginas de pinar (`/meet/`, `/direct/`) siguen lisas.
+  La columna verde del hero de escritorio y las páginas de pinar (`/es/agendar/`, `/direct/`) siguen lisas.
 - **La cita (`Rhema.astro`) es una frase, no una ficha.** Su maqueta está en `base.css` y se pinta
   con tres variables locales (`--rh-tinta`, `--rh-suave`, `--rh-oro`, `--rh-trazo`): papel por
   defecto, y la columna verde de escritorio las pone en hueso. La raya sobre la firma y el aro de la
@@ -394,6 +397,13 @@ espera; solo avisa si el PDF se aleja).
   paleta, ábaco, gramófono, máquina de escribir, globo, cámara: dibujos genéricos, sin marcas). Siguen los
   lomos; las revistas (pasta blanda) van al final, de pie en su **revistero**. En el teléfono la placa va
   encima de las tablas (su sitio se mide: texto grande u otra letra no la recortan).
+- **Los adornos son juguetes** (ronda 4): cada objeto es un botón («Prender el computador», «Girar el globo»…, en
+  `ACCIONES` de `data/adornos.js`) y al tocarlo —o con Enter o Espacio— hace UN gesto suyo y vuelve a su sitio: la
+  pantalla se prende, las cuentas del ábaco corren, el disco gira y salen dos notas, la máquina escribe un renglón,
+  el globo gira, la cámara dispara su destello, el pincel moja, la cruz se entibia, el pez nada; la pila de libros
+  de respaldo se ladea. Dura 1,2 s como mucho (`DURACION_ADORNO`), solo `transform` y `opacity`, nada corre sin
+  tocar. Solo juega el de la bahía del centro (el de un lado primero la trae) y un arrastre que empieza en un
+  objeto mueve la estantería. Con movimiento reducido: solo una luz breve. Sin sonido (propuesto para después).
 - **Una o dos tablas:** una bahía cuyos libros caben en una tabla es un mueble de **una** tabla, más bajo;
   dos solo cuando hacen falta (`repartirBahias()`). Todas se apoyan en **la misma línea del suelo** y la
   lámpara cuelga sobre la del centro, a su altura. Respira dos veces y se para (y no respira mientras se
@@ -553,7 +563,7 @@ sobre el funcionamiento (Supabase, estados, demo) no cambio.
 «Caminemos» lleva a `/es/portal/` (y `/en/`, `/pt/`, `/fr/`, `/it/`): entrar con Google o con
 correo, pedir acceso, o escribirme. El acceso lo aprueba una sola persona. Ya aprobado, se llega
 al panel (`/es/portal/panel/`), y solo entonces se abren el test (`/es/contacto/`) y «Cuadremos un
-rato» (`/meet/`). **La guía completa, con el paso a paso de Supabase y Google, es [PORTAL.md](PORTAL.md).**
+rato» (`/es/agendar/`). **La guía completa, con el paso a paso de Supabase y Google, es [PORTAL.md](PORTAL.md).**
 
 Es un sitio estático: no hay servidor. El navegador habla directo con **Supabase** (Auth con
 PKCE, Postgres con RLS en cada tabla, Storage) usando solo la clave pública; lo que protege los

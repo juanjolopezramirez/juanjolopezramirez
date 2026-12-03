@@ -520,6 +520,90 @@ ok('un arrastre de puntero (la secuencia de verdad): hacia la izquierda con impu
   assert.equal(cercano(pos, centro, proyectar(x, v)), 1, 'con el impulso llega a la siguiente');
 });
 
+console.log('estanteria: los adornos se mueven al tocarlos (ronda 4)');
+const { ACCIONES, DURACION_ADORNO, accionDe } = await cargar('src/data/adornos.js');
+const cssBiblio = fs.readFileSync(path.join(raiz, 'src/styles/biblioteca.css'), 'utf8');
+ok('cada tema tiene su reaccion: el nombre de su boton en español e ingles, distinto de los demas (y el de respaldo tambien)', () => {
+  const claves = [...new Set([...SECCIONES.map((s) => adornoDe(s.id).clave), ADORNO_RESPALDO])];
+  for (const k of claves) for (const l of ['es', 'en']) assert.ok(typeof ACCIONES[k]?.[l] === 'string' && ACCIONES[k][l].length > 6, `${k} ${l}`);
+  for (const l of ['es', 'en']) assert.equal(new Set(claves.map((k) => ACCIONES[k][l])).size, claves.length, l + ': sin repetir');
+  assert.equal(accionDe('computador', 'es'), 'Prender el computador');
+  assert.equal(accionDe('computador', 'en'), 'Turn on the computer');
+  assert.equal(accionDe('computador', 'pt'), 'Prender el computador', 'un idioma sin el suyo: español');
+  assert.equal(accionDe('constructor', 'es'), ACCIONES[ADORNO_RESPALDO].es, 'una clave rara: la del respaldo');
+});
+ok('cada dibujo lleva sus piezas que se mueven (clases ad-*) y el CSS le da su gesto', () => {
+  for (const [k, { cuerpo }] of Object.entries(DIBUJOS)) {
+    const piezas = [...cuerpo.matchAll(/class="(ad-[a-z0-9 -]+)"/g)].map((m) => m[1]);
+    assert.ok(piezas.length >= 1, k + ': sin piezas');
+    assert.ok(cssBiblio.includes(`.is-jugando[data-adorno="${k}"]`), k + ': sin animacion en biblioteca.css');
+    for (const p of piezas.flatMap((x) => x.split(' '))) assert.ok(cssBiblio.includes('.' + p), `${k}: la pieza .${p} no se mueve`);
+  }
+});
+ok('ninguna reaccion pasa de DURACION_ADORNO (1,2 s), nada corre sin tocar y con movimiento reducido solo hay luz', () => {
+  assert.equal(DURACION_ADORNO, 1200);
+  const i = cssBiblio.indexOf('LOS ADORNOS SE MUEVEN'), j = cssBiblio.indexOf('Con movimiento reducido nada se mueve');
+  const bloque = cssBiblio.slice(i, j);
+  assert.ok(i > 0 && j > i);
+  assert.match(bloque, /\.adorno\.is-jugando \{ --t: 1\.1s; \}/);
+  for (const m of bloque.matchAll(/animation: ad-[a-z-]+ ([\d.]+)s [^;]*?(?: ([\d.]+)s)? both;/g)) {
+    const dur = parseFloat(m[1]); const retraso = m[2] ? parseFloat(m[2]) : 0;
+    const veces = /linear 3 both/.test(m[0]) ? 3 : 1;
+    assert.ok(dur * veces + retraso <= 1.2 + 1e-9, m[0]);
+  }
+  for (const m of bloque.matchAll(/^\.[^{]*\{[^}]*animation:[^}]*\}/gm)) assert.ok(/\.is-jugando/.test(m[0].split('{')[0]), 'solo con .is-jugando: ' + m[0].slice(0, 60));
+  assert.match(cssBiblio, /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\.adorno\.is-jugando \*, \.adorno\.is-jugando svg \{ animation: none !important; \}[\s\S]*?\.adorno\.is-jugando::after \{ animation: ad-luz-quieta/);
+  assert.ok(!/animation:[^;]*infinite/.test(bloque), 'nada sin fin');
+});
+ok('cada pieza termina su gesto donde descansa: el ultimo fotograma deja la opacidad de reposo y la pieza en su sitio', () => {
+  const bloque = cssBiblio.slice(cssBiblio.indexOf('LOS ADORNOS SE MUEVEN'), cssBiblio.indexOf('Con movimiento reducido nada se mueve'));
+  const fotogramas = {};
+  for (const m of cssBiblio.matchAll(/@keyframes (ad-[a-z-]+) \{([\s\S]*?\})\s*\}/g)) {
+    const pasos = [...m[2].matchAll(/([^{}]+)\{([^}]*)\}/g)].map((p) => ({ en: p[1].trim(), decl: p[2] }));
+    fotogramas[m[1]] = pasos.find((p) => p.en.split(',').map((x) => x.trim()).some((x) => x === '100%' || x === 'to'));
+  }
+  /* el globo termina corrido justo un continente entero: su copia (translate(-76 0)) queda donde estaba el original */
+  const GIRO_COMPLETO = new Set(['ad-gira-globo']);
+  const neutro = (t) => t.replace(/translate[XY]?\(0(px)?(, ?0(px)?)?\)|rotate\(0(deg)?\)|scale[XY]?\(1\)/g, '').trim() === '';
+  let piezas = 0;
+  for (const m of bloque.matchAll(/\.is-jugando\[data-adorno="([a-z]+)"\] \.(ad-[a-z0-9]+) \{[^}]*animation: (ad-[a-z-]+)/g)) {
+    const [, clave, clase, nombre] = m;
+    const ultimo = fotogramas[nombre];
+    assert.ok(ultimo, `${nombre}: sin fotograma final (100% o to)`);
+    const elementos = [...DIBUJOS[clave].cuerpo.matchAll(new RegExp(`<[a-z]+ [^>]*class="[^"]*\\b${clase}\\b[^"]*"[^>]*>`, 'g'))].map((x) => x[0]);
+    assert.ok(elementos.length, `${clave}: .${clase} no esta en su dibujo`);
+    const op = /opacity:\s*([\d.]+)/.exec(ultimo.decl);
+    if (op) for (const el of elementos) {
+      const reposo = /\sopacity="([\d.]+)"/.exec(el);
+      assert.equal(parseFloat(op[1]), reposo ? parseFloat(reposo[1]) : 1, `${clave} .${clase} (${nombre}): termina en opacity ${op[1]} y descansa en ${reposo ? reposo[1] : 1}`);
+    }
+    /* el sitio solo importa si en reposo se ve (un brillo que descansa en opacity 0 puede terminar donde sea) */
+    const seVe = elementos.some((el) => { const r = /\sopacity="([\d.]+)"/.exec(el); return !r || parseFloat(r[1]) > 0; });
+    const tr = /transform:\s*([^;]+)/.exec(ultimo.decl);
+    if (tr && seVe && !GIRO_COMPLETO.has(nombre)) assert.ok(neutro(tr[1]), `${clave} .${clase} (${nombre}): termina en «${tr[1]}», no en su sitio`);
+    piezas++;
+  }
+  assert.ok(piezas >= 20, 'se revisaron las piezas: ' + piezas);
+});
+ok('sin el carrusel los adornos no hacen nada: nacen sin foco ni nombre y el carrusel los enciende', () => {
+  const b = fs.readFileSync(path.join(raiz, 'src/components/Biblioteca.astro'), 'utf8');
+  assert.match(b, /aria-label=\{accionDe\(m\.adorno\.clave, lang\)\} tabindex="-1" aria-hidden="true" data-adorno-apagado/);
+  assert.match(cssBiblio, /\.adorno \{[^}]*pointer-events: none;[^}]*\}/);
+  assert.match(cssBiblio, /\.estanteria\.is-js \.adorno \{ pointer-events: auto; cursor: pointer; \}/);
+  const e = fs.readFileSync(path.join(raiz, 'src/scripts/estanteria.js'), 'utf8');
+  assert.ok(e.indexOf("caja.classList.add('is-js');") < e.indexOf("removeAttribute('aria-hidden')"), 'se encienden despues de is-js');
+  assert.match(e, /a\.removeAttribute\('tabindex'\);\s*a\.removeAttribute\('aria-hidden'\);\s*a\.removeAttribute\('data-adorno-apagado'\);/);
+  assert.match(cssBiblio, /@media \(forced-colors: active\) \{[\s\S]*?\.adorno \{ forced-color-adjust: none; background: transparent; border: 0; \}/);
+});
+ok('el adorno es un boton de verdad y solo juega el de la bahia del centro (el de un lado primero la trae)', () => {
+  const e = fs.readFileSync(path.join(raiz, 'src/scripts/estanteria.js'), 'utf8');
+  assert.match(e, /e\.target\.closest\('\.adorno'\)/);
+  assert.match(e, /if \(i !== idx\) \{ cerrarTemas\(false\); ir\(i\); return; \}/);
+  assert.match(e, /boton\._fin = setTimeout\(\(\) => boton\.classList\.remove\('is-jugando'\), DURACION_ADORNO\)/);
+  const b = fs.readFileSync(path.join(raiz, 'src/components/Biblioteca.astro'), 'utf8');
+  assert.match(b, /<button class="adorno" type="button" data-adorno=\{m\.adorno\.clave\} aria-label=\{accionDe\(m\.adorno\.clave, lang\)\}/);
+});
+
 console.log('estanteria: la fuente');
 ok('site.js baja el carrusel con import() antes de la biblioteca, y la rueda de arriba abajo es de la pagina', () => {
   const s = fs.readFileSync(path.join(raiz, 'src/scripts/site.js'), 'utf8');
@@ -631,7 +715,7 @@ if (!fs.existsSync(distDe('es'))) {
         const bahia = sinPlantilla.slice(sinPlantilla.indexOf(`id="estante-${s.id}"`));
         assert.ok(bahia.indexOf('class="bahia__rotulo"') < bahia.indexOf('class="bahia__mueble"') && bahia.indexOf(`id="tema-${s.id}"`) < bahia.indexOf('class="bahia__mueble"'), s.id + ': la placa cuelga encima, fuera del mueble');
         assert.ok(sinPlantilla.includes(`class="placa__linea">${say(s.lema)}</p>`), s.id + ' lema');
-        assert.match(sinPlantilla, new RegExp(`data-adorno="${adornoDe(s.id).clave}"`));
+        assert.ok(sinPlantilla.includes(`<button class="adorno" type="button" data-adorno="${adornoDe(s.id).clave}" aria-label="${ACCIONES[adornoDe(s.id).clave][l]}"`), s.id + ': su adorno es un boton con su nombre');
       });
       assert.equal((sinPlantilla.match(/class="bahia__pronto"/g) || []).length, SECCIONES.length - conLibros.length);
       assert.ok(sinPlantilla.includes(`<span class="letrero__carta">${t('soon.badge')}</span>`));

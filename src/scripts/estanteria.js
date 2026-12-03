@@ -39,6 +39,7 @@
    el propio libro). */
 import { repartirBahias, filaPara, goma, cercano, proyectar, velocidad, decidirGesto, ruedaSeSuelta, pasoMuelle, asentada } from './biblioteca.js';
 import { estanteria } from './estanteria-puente.js';
+import { DURACION_ADORNO } from '../data/adornos.js';
 
 const d = document;
 
@@ -326,6 +327,25 @@ export function initEstanteria() {
     if (recienArrastrado) { e.preventDefault(); e.stopPropagation(); }
   }, true);
 
+  /* ---- LOS ADORNOS SON JUGUETES (ronda 4): al tocar uno —o con Enter o Espacio— hace lo suyo una vez
+     (biblioteca.css: «Los adornos se mueven»). Solo el de la bahia del centro: el de una bahia de lado
+     primero la trae. Un arrastre que empieza en un adorno mueve la estanteria y su clic ya se tiro arriba
+     (`recienArrastrado`). Mientras se mueve no se vuelve a empezar; al terminar no queda nada corriendo. ---- */
+  const jugar = (boton) => {
+    if (boton.classList.contains('is-jugando')) return;
+    boton.classList.add('is-jugando');
+    clearTimeout(boton._fin);
+    boton._fin = setTimeout(() => boton.classList.remove('is-jugando'), DURACION_ADORNO);
+  };
+  carril.addEventListener('click', (e) => {
+    const boton = e.target.closest && e.target.closest('.adorno');
+    if (!boton || !carril.contains(boton)) return;
+    const i = bahias.indexOf(bahiaDe(boton));
+    if (i < 0) return;
+    if (i !== idx) { cerrarTemas(false); ir(i); return; }
+    jugar(boton);
+  });
+
   /* ---- la rueda y el trackpad: SOLO de lado (o Mayus + rueda). De arriba abajo, la pagina. ---- */
   let ruedaFin = 0, ruedaBloqueo = 0;
   ventana.addEventListener('wheel', (e) => {
@@ -437,6 +457,12 @@ export function initEstanteria() {
   const bahiaDeLibro = (id) => { const a = enlaceDe(id); return a ? bahias.indexOf(bahiaDe(a)) : -1; };
 
   caja.classList.add('is-js');
+  /* Los adornos nacen apagados (sin foco ni nombre: sin el carrusel no harian nada); aqui se encienden */
+  carril.querySelectorAll('.adorno[data-adorno-apagado]').forEach((a) => {
+    a.removeAttribute('tabindex');
+    a.removeAttribute('aria-hidden');
+    a.removeAttribute('data-adorno-apagado');
+  });
   medir(true);
   const inicio = Math.max(0, bahiaDeLibro(libroDeHash()));
   anunciado = inicio;                                      // al cargar no se anuncia nada
