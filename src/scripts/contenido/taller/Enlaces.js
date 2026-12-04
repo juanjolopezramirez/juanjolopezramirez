@@ -56,6 +56,10 @@ export async function huella(token) {
   return { bytes: h, hex, bytea: `\\x${hex}` };
 }
 
+/* EN QUE IDIOMA VA LA DIRECCION de un enlace nuevo: el del LIBRO (la edicion), si la web lo tiene en vivo; si no, el del
+   panel. Asi quien abre el enlace ve la pagina (y la carga) en el idioma del libro. Los enlaces viejos no cambian. */
+export const idiomaDelEnlace = (libro, panel, activos = ['es', 'en']) => (activos.includes(libro) ? libro : activos.includes(panel) ? panel : 'es');
+
 export function direccion(origen, lang, token) {
   const base = String(origen || '').replace(/\/+$/, '');
   return `${base}/${/^[a-z]{2}$/.test(lang) ? lang : 'es'}/vista/#k=${token}`;

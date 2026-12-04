@@ -4700,6 +4700,15 @@ main:has(> .camino:last-child) + .site-footer .site-footer__meta { color: rgb(24
 @keyframes compartir-sube { from { translate: 0 105%; } }
 .compartir__t { margin: .35rem .75rem .5rem; font-family: var(--serif); font-size: 1.15rem; font-weight: 400; line-height: 1.2; color: inherit; }
 .compartir__lista { list-style: none; margin: 0; padding: 0; }
+/* «Abrir en…»: un selector discreto bajo el titulo, en la tinta del lector (las opciones las pinta el aparato) */
+.compartir__abrir { display: grid; gap: .3rem; margin: 0 .75rem .55rem; font-size: .8rem; font-weight: 500; color: var(--l-tenue, rgb(241 239 233 / .72)); }
+.compartir__abrir select {
+  min-height: 2.75rem; padding: 0 .75rem; border-radius: .7rem;
+  border: 1px solid var(--l-hilo, rgb(241 239 233 / .14)); background: var(--l-velo, rgb(241 239 233 / .06));
+  color: var(--l-tinta, var(--bone)); font: inherit; font-size: .95rem; font-weight: 500;
+}
+.compartir__abrir select:focus-visible { outline: 2px solid var(--l-tinta, var(--bone)); outline-offset: 1px; }
+.compartir__abrir option { color: #151515; background: #fff; }
 .compartir__op {
   display: flex; align-items: center; gap: .9rem;
   width: 100%; min-height: 3.25rem; padding: 0 .75rem;

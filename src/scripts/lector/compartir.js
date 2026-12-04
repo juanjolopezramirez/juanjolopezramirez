@@ -23,11 +23,28 @@ function tituloLimpio(t) {
   return Array.from(una).slice(0, TITULO_MAX).join('').trim();
 }
 
-/* Lo que va a navigator.share: { title, url } (sin titulo, solo { url }). Nunca `files`. null si el enlace no vale. */
+/* Lo que va a navigator.share: { title, text, url } (el mismo mensaje como titulo y como texto: unas apps leen uno y otras el
+   otro); sin mensaje, solo { url }. Nunca `files`. null si el enlace no vale. */
 export function datosParaCompartir(titulo, url) {
   if (!enlaceBueno(url)) return null;
   const title = tituloLimpio(titulo);
-  return title ? { title, url } : { url };
+  return title ? { title, text: title, url } : { url };
+}
+
+/* EL MENSAJE: «Título · Día 5» (el capitulo o dia donde abre), «Título · Pág. 12» (una pagina), «Título · Contraportada» o
+   solo «Título» (el libro entero, o la portada). Fijo, sin una linea propia (decision del dueño). `pagina`: un numero o el
+   nombre de una tapa (lector/destino.js); `idioma`: el del LIBRO ('en' o, si no, español). */
+const PAGINA = { es: 'Pág. {n}', en: 'Page {n}' };
+const TAPAS = {
+  es: { 'respaldo-portada': 'Respaldo de portada', 'respaldo-contraportada': 'Respaldo de contraportada', contraportada: 'Contraportada' },
+  en: { 'respaldo-portada': 'Inside cover', 'respaldo-contraportada': 'Inside back cover', contraportada: 'Back cover' }
+};
+export function textoParaCompartir({ titulo, rotulo, pagina, idioma } = {}) {
+  const l = idioma === 'en' ? 'en' : 'es', t = tituloLimpio(titulo), r = tituloLimpio(rotulo);
+  let donde = r;
+  if (!donde && Number.isInteger(pagina) && pagina > 0) donde = PAGINA[l].replace('{n}', String(pagina));
+  if (!donde && typeof pagina === 'string' && Object.prototype.hasOwnProperty.call(TAPAS[l], pagina)) donde = TAPAS[l][pagina];
+  return [t, donde].filter(Boolean).join(' · ');
 }
 
 /* Las tres direcciones del menu de repuesto, con todo codificado (tildes, «&», «#»…). null si el enlace no vale.

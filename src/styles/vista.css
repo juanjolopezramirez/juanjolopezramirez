@@ -24,6 +24,12 @@
   font-size: 1.05rem;
   opacity: .8;
 }
+/* La brujula de la espera (Rosa.astro, en tinta como la de la guardia): sola, sin palabras, hasta saber el idioma del libro.
+   Tarda 0,3 s en aparecer: si el libro llega antes, no se ve. */
+.vista__rosa { --bone: var(--pine, #263B28); color: var(--pine, #263B28); animation: carga-entra .45s .3s var(--ease, ease-out) both; }
+.vista__rosa .carga__rosa { width: 6rem; height: 6rem; margin: 0; }
+.vista__rosa .carga__norte { fill: color-mix(in srgb, var(--pine, #263B28) 14%, transparent); }
+@media (prefers-reduced-motion: reduce) { .vista__rosa { animation: none; } }
 .vista__ayuda {
   margin: 0;
   max-width: 28rem;

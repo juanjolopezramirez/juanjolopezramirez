@@ -277,7 +277,9 @@ await ok('la pagina: los dos mensajes son distintos, el de conexion trae «Inten
   }
   const pag = leer('src/pages/[lang]/vista.astro');
   assert.match(pag, /data-red=\{t\('vista\.red'\)\}/);
-  assert.match(pag, /data-vista-reintentar hidden>\{t\('vista\.reintentar'\)\}/);
+  assert.match(pag, /data-vista-reintentar hidden[\s\S]{0,200}?\}>\{t\('vista\.reintentar'\)\}/);
+  /* y, sabido el idioma del libro, el boton pasa a ese idioma (vista.js lee data-es / data-en) */
+  assert.match(pag, /data-vista-reintentar hidden \{\.\.\.Object\.fromEntries\(IDIOMAS_ACTIVOS\.map\(\(l\) => \[`data-\$\{l\}`, useT\(l\)\('vista\.reintentar'\)\]\)\)\}/);
   const js = leer('src/scripts/lector/vista.js');
   assert.match(js, /if \(primera && primera\.red\) \{\s*noAbre\(true\);\s*await otraVez\(\);/, 'sin conexion: espera el boton (o la red) y vuelve a preguntar');
   assert.match(js, /if \(!libro\) \{ token = ''; noAbre\(\); return; \}/, 'el 404 olvida el secreto y dice «ya no abre»');

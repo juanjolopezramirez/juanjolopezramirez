@@ -106,10 +106,20 @@ const { tx } = Astro.props;
           </div>
           <div class="tal-comp__nuevo" data-cp-nuevo hidden>
             <p class="tal-ayuda">{tx.cpNuevo}</p>
+            <!-- «Abrir en…»: la pagina, el capitulo o el dia donde abre el enlace (Publicar.js); solo mientras se ve este enlace -->
+            <label class="tal-comp__campo"><span>{tx.cpAbrirEn}</span><select class="portal__entrada" data-cp-abrir></select></label>
             <div class="tal-fila">
               <input class="portal__entrada tal-comp__direccion" data-cp-direccion readonly aria-label={tx.cpDireccion} spellcheck="false" autocomplete="off" />
               <button class="tal-btn" type="button" data-cp-copiar>{tx.cpCopiar}</button>
+              <button class="tal-btn tal-btn--fuerte" type="button" data-cp-compartir>{tx.cpCompartir}</button>
             </div>
+            <!-- Sin la hoja de compartir del aparato: WhatsApp, correo o copiar (con el mismo mensaje «Título · Día 5») -->
+            <div class="tal-acciones" data-cp-menu hidden>
+              <a class="tal-btn" data-cp-op="whatsapp" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">WhatsApp</a>
+              <a class="tal-btn" data-cp-op="correo">{tx.cpCorreo}</a>
+              <button class="tal-btn" type="button" data-cp-op="copiar">{tx.cpCopiar}</button>
+            </div>
+            <p class="tal-ayuda">{tx.cpAbrirEnAyuda}</p>
             <p class="tal-ayuda" data-cp-dicho role="status"></p>
           </div>
           <ul class="tal-comp__lista" role="list" data-cp-lista></ul>

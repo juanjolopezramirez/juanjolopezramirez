@@ -24,7 +24,8 @@ import { crearRecorrido } from './lector/recorrido.js';
 import { estanteria } from './estanteria-puente.js';
 import { armarGemelo, botonDeEnlace, caraDibujable, crearPulsador, fuenteDeBoton, GEMELOS_MAX, pareceBoton, rotuloCopiado } from './lector/gemeloBoton.js';
 import { almacenDisponible, claveRecursos, claveValida, crearMarcadores, decirHoja, nombreDeHoja, opcionesDeMarca, rotuloDeCinta } from './lector/marcadores.js';
-import { datosParaCompartir, enlacesParaCompartir } from './lector/compartir.js';
+import { datosParaCompartir, enlacesParaCompartir, textoParaCompartir } from './lector/compartir.js';
+import { abrirEnDestino, anclaDeLibro, conDestino, destinoDeHoja, indiceDeDestino, leerDestino, parametrosDe } from './lector/destino.js';
 /* Las notas (lector/notaEnPdf.js), el indice (lector/indiceLector.js) y la hoja de la nota (lector/hojaNota.js) NO van aqui:
    traen la tabla de la Biblia y solo hacen falta en un libro que las use. Se piden con import() la primera vez. */
 /* El salto al hiperespacio va DENTRO (1.3 KB): traerlo al pulsar lo hacia arrancar tarde
@@ -963,6 +964,8 @@ function initBook() {
   };
   let lectorLang = idiomaDelLector(null, lang);
   const tl = (k) => (UI[lectorLang] && UI[lectorLang]['lector.' + k]) || UI.en['lector.' + k] || k;
+  /* Cualquier texto de ui.js en el idioma del LIBRO (la carga: «Preparando…», «Va más lento…»), no en el de la pagina */
+  const tb = (k) => (UI[lectorLang] && UI[lectorLang][k]) || UI.en[k] || k;
   let otroIdioma = null;      // la otra edicion del libro abierto ('es' | 'en'), o null
   let solo = false;           // el asa: la banda y el muelle estan escondidos (dura lo que dura la pagina; no se guarda)
   let hojaVuelve = null;      // a donde vuelve el foco al cerrar «Más»
@@ -1003,12 +1006,14 @@ function initBook() {
     }
   };
   /* `enLector`: lo pide el muelle o la hoja de «Más» (libro en PDF); si no, el boton de arriba del libro escrito */
-  const copiarEnlace = async (desde, enLector) => {
+  const copiarEnlace = async (desde, enLector, conPagina = null) => {
     const id = abiertoId;
     /* Solo un libro de la biblioteca (lista positiva), y nunca el privado */
     if (!id || privado.has(id) || !LIBRO.has(id)) return;
-    const largo = enlaceCorto(import.meta.env.SITE, id);
-    if (!largo) return;
+    const corto = enlaceCorto(import.meta.env.SITE, id);
+    if (!corto) return;
+    /* Desde el menu de repuesto: la direccion con la pagina elegida en «Abrir en…» (siempre la del mismo libro) */
+    const largo = typeof conPagina === 'string' && conPagina.startsWith(corto) ? conPagina : corto;
     const bien = await copiarAlPortapapeles(largo, desde);
     clearTimeout(copiarTimer);
     if (enLector) {
@@ -1056,15 +1061,28 @@ function initBook() {
   };
   /* `enLector`: lo pide el lector de PDF (rotulos del libro, es/en); si no, el boton de arriba del libro escrito (rotulos de
      la pagina, en sus cinco idiomas) */
+  /* «ABRIR EN…» (lector/destino.js): el enlace que se comparte puede abrir el libro en una pagina. Lo de siempre es «Esta
+     página» (la que se mira; en la tapa, el libro entero). El mensaje la nombra: «Título · Pág. 12» (compartir.js). */
+  const destinoAqui = () => {
+    if (!fb || !lastVis.length) return null;
+    const conNumero = lastVis.find((x) => folioNum(x) != null);
+    return destinoDeHoja(conNumero != null ? conNumero : lastVis[0], num, count());
+  };
+  const paqueteCompartir = (id, f, destino, enLector) => {
+    const pagina = destino ? destino.p : null;
+    const texto = textoParaCompartir({ titulo: f && f.titulo, pagina, idioma: enLector ? lectorLang : lang });
+    return datosParaCompartir(texto, conDestino(enlaceCorto(import.meta.env.SITE, id), destino, 'corto'));
+  };
   const compartir = (desde, enLector) => {
     const id = abiertoId;
     if (!id || privado.has(id) || !LIBRO.has(id) || compartiendo) return;
     const f = cur && cur.id === id && cur.f ? cur.f : ficha(id);
-    const datos = datosParaCompartir(f && f.titulo, enlaceCorto(import.meta.env.SITE, id));
+    const destino = enLector ? destinoAqui() : null;
+    const datos = paqueteCompartir(id, f, destino, enLector);
     /* Un enlace que no es https (una copia de prueba con otro `site`): no se ofrece a nadie, pero el boton no se queda mudo:
        se copia (y si tampoco, se ve la direccion) */
     if (!datos) { copiarEnlace(desde, enLector); return; }
-    const repuesto = () => abrirMenuCompartir(desde, enLector, datos);
+    const repuesto = () => abrirMenuCompartir(desde, enLector, datos, enLector ? { id, f, destino } : null);
     if (!puedeCompartir(datos)) { repuesto(); return; }
     let pedido;
     try { pedido = navigator.share(datos); } catch (err) { repuesto(); return; }
@@ -1096,11 +1114,53 @@ function initBook() {
     if (r.top + r.height / 2 > innerHeight / 2) m.style.bottom = Math.round(innerHeight - r.top + 8) + 'px';
     else m.style.top = Math.round(r.bottom + 8) + 'px';
   }
-  function abrirMenuCompartir(desde, enLector, datos) {
+  /* «Abrir en…» del menu de repuesto (solo en el lector de PDF): «Esta página», el libro entero (la portada) o cualquier pagina
+     por su numero o por el nombre de su tapa. Al cambiarlo se rehacen el mensaje y las direcciones. */
+  const abrirEnSel = menuCompartir ? menuCompartir.querySelector('[data-compartir-abrir]') : null;
+  const abrirEnCaja = menuCompartir ? menuCompartir.querySelector('[data-compartir-abrir-caja]') : null;
+  let menuLibro = null;       // { id, f, destino } del libro que se comparte desde el lector
+  let menuUrl = '';           // la direccion que copia «Copiar enlace»
+  function llenarAbrirEn(aqui) {
+    const n = count(), op = (valor, texto) => { const o = d.createElement('option'); o.value = valor; o.textContent = texto; return o; };
+    const nombreDe = (dd) => (dd && typeof dd.p === 'number' ? tl('pagN').replace('{n}', dd.p) : dd ? tl(({ portada: 'portada', 'respaldo-portada': 'respaldoPortada', 'respaldo-contraportada': 'respaldoContra', contraportada: 'contratapa' })[dd.p]) : '');
+    const lista = [op('aqui', aqui ? tl('estaPagina').replace('{n}', nombreDe(aqui)) : tl('libroEntero')), op('p=portada', tl('libroEntero'))];
+    const vistos = new Set(['p=portada']);
+    for (let i = 0; i < n && lista.length < 2 + 2000; i++) {
+      const dd = destinoDeHoja(i, num, n), v = parametrosDe(dd);
+      if (!v || vistos.has(v)) continue;
+      vistos.add(v);
+      lista.push(op(v, nombreDe(dd)));
+    }
+    abrirEnSel.replaceChildren(...lista);
+    abrirEnSel.value = 'aqui';
+  }
+  function pintarLigas(datos) {
+    let ligas = null;
+    try { ligas = enlacesParaCompartir(datos.title, datos.url); } catch (err) { ligas = null; }
+    if (!ligas) return false;
+    menuUrl = datos.url;
+    opcionesMenu().forEach((op) => { const k = op.dataset.compartirOp; if (k !== 'copiar') op.href = ligas[k]; });
+    return true;
+  }
+  if (abrirEnSel) {
+    abrirEnSel.addEventListener('change', () => {
+      if (!menuLibro) return;
+      const dd = abrirEnSel.value === 'aqui' ? menuLibro.destino : leerDestino(abrirEnSel.value);
+      const datos = paqueteCompartir(menuLibro.id, menuLibro.f, dd, true);
+      if (datos) pintarLigas(datos);
+    });
+  }
+  function abrirMenuCompartir(desde, enLector, datos, libro = null) {
     /* Un titulo raro nunca deja el boton sin hacer nada: si las direcciones no se pueden armar, se copia */
     let ligas = null;
     try { ligas = enlacesParaCompartir(datos.title, datos.url); } catch (err) { ligas = null; }
     if (!menuCompartir || !ligas) { copiarEnlace(desde, enLector); return; }
+    menuUrl = datos.url;
+    menuLibro = libro;
+    if (abrirEnCaja) {
+      abrirEnCaja.hidden = !(libro && abrirEnSel && fb);
+      if (!abrirEnCaja.hidden) { abrirEnCaja.querySelector('[data-compartir-abrir-rotulo]').textContent = tl('abrirEn'); llenarAbrirEn(libro.destino); }
+    }
     /* Desde «Más» (telefono): «Más» se cierra y el menu ocupa su sitio; el foco volvera a «Más» */
     let vuelve = desde;
     if (enLector && hojaMas.classList.contains('is-abierta')) { vuelve = hojaVuelve && hojaVuelve !== d.body ? hojaVuelve : masBtn; cerrarHoja(true); }
@@ -1142,10 +1202,12 @@ function initBook() {
       const a = menuVuelve, enLector = menuEnLector;
       /* Un enlace sigue su camino (otra pestaña o el correo); el menu se cierra igual */
       cerrarMenuCompartir(true);
-      if (op.dataset.compartirOp === 'copiar') copiarEnlace(a && a.isConnected && seVe(a) ? a : null, enLector);
+      if (op.dataset.compartirOp === 'copiar') copiarEnlace(a && a.isConnected && seVe(a) ? a : null, enLector, menuUrl);
     });
     menuCompartir.addEventListener('keydown', (e) => {
       if (!/^(ArrowDown|ArrowUp|Home|End)$/.test(e.key)) return;
+      /* En «Abrir en…» las flechas son del selector */
+      if (e.target === abrirEnSel) { e.stopPropagation(); return; }
       e.preventDefault();
       e.stopPropagation();
       const ops = opcionesMenu();
@@ -1777,21 +1839,21 @@ function initBook() {
     ld.text.hidden = !((ld.late || err) && cur && cur.f.v.texto);   // un libro solo en PDF no tiene texto que ofrecer
     ld.acts.hidden = ld.now.hidden && ld.retry.hidden && ld.text.hidden;
     ld.note.hidden = !(ld.late || err);
-    put(ld.note, ld.note.hidden ? '' : t(err ? 'book.load.fail' : 'book.load.slow'));
+    put(ld.note, ld.note.hidden ? '' : tb(err ? 'book.load.fail' : 'book.load.slow'));
   }
   /* Solo se escribe si cambia: la region es `role="status"`, y reescribir el
      mismo texto en cada pagina que llega haria que el lector de pantalla lo
      repitiera una y otra vez. */
   const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
   function ldStep(key) {
-    put(ld.step, t('book.load.s.' + key));
+    put(ld.step, tb('book.load.s.' + key));
     ld.count.textContent = '';
   }
   function ldPage(i) {
     ld.ok.add(i);
     const m = ld.marks.children[i];
     if (m) m.classList.add('is-lista');
-    ld.count.textContent = t('book.load.count').replace('{n}', ld.ok.size).replace('{t}', ld.n);
+    ld.count.textContent = tb('book.load.count').replace('{n}', ld.ok.size).replace('{t}', ld.n);
     ld.root.style.setProperty('--p', String(ld.ok.size / ld.n));
     ldSync();
   }
@@ -1799,8 +1861,13 @@ function initBook() {
     clearTimeout(ld.timer);
     ld.n = n; ld.ok = new Set(); ld.late = false; ld.skip = null;
     ld.t0 = performance.now();
-    ld.title.textContent = t('book.load.title').replace('{w}', fbInfo.titulo);
-    ld.see.textContent = t('book.load.see').replace('{t}', n);
+    ld.title.textContent = tb('book.load.title').replace('{w}', fbInfo.titulo);
+    ld.see.textContent = tb('book.load.see').replace('{t}', n);
+    /* Sus botones, tambien en el idioma del libro (Panels.astro los trae en el de la pagina) */
+    ld.now.textContent = tb('book.load.now');
+    ld.retry.textContent = tb('book.load.retry');
+    ld.text.textContent = tb('book.load.text');
+    if (lectorLang !== lang) ld.root.setAttribute('lang', lectorLang); else ld.root.removeAttribute('lang');
     /* Una marca por pagina, repartidas en el aro desde arriba, hacia la
        derecha. Cada una es una raya corta y un poco distinta de su vecina
        —el angulo, donde empieza, lo larga que es y cuanto se curva—, como
@@ -1861,7 +1928,7 @@ function initBook() {
     clearTimeout(ld.timer);
     const seen = performance.now() - ld.t0 - SHOW;
     if (seen > 0 && !quiet.matches) {
-      put(ld.step, t('book.load.s.done'));
+      put(ld.step, tb('book.load.s.done'));
       ld.count.textContent = '';
       ld.root.classList.add('is-listo');
       await nap(Math.max(0, MIN_SHOW - seen) + 520);
@@ -2185,6 +2252,8 @@ function initBook() {
 
   function closeFlip() {
     fbGen++;
+    /* Un viaje de «Abrir en…» que esperaba en la tapa no sigue con el libro cerrado */
+    if (destinoEnCurso) { const x = destinoEnCurso; destinoEnCurso = null; x.cancelar(); }
     /* Al cerrar el libro se olvida de donde se salto, y lo que giraba se corta */
     rec.reiniciar();
     cerrarRuta();
@@ -3880,12 +3949,54 @@ function initBook() {
         if (arrived === 'enseguida' && tapped != null && !quiet.matches) slam(tapped);
         else slam(null, true);
       }
-      if (quiet.matches) return;
       /* Como el de HTML: se ve la tapa y al momento se abre solo */
-      autoOpen = setTimeout(() => { if (fb === book && fb.getCurrentPageIndex() === 0) step(1); }, 1500);
+      const abrirSolo = () => { if (quiet.matches) return; autoOpen = setTimeout(() => { if (fb === book && fb.getCurrentPageIndex() === 0) step(1); }, 1500); };
+      /* «Abrir en…» (el enlace trae una pagina): la tapa se ve un momento y el libro viaja hasta alli. Se usa UNA vez: cerrar y
+         volver a abrir el libro en la misma visita no vuelve a viajar. Si no hay esa pagina, se dice y se abre como siempre. */
+      if (destinoPendiente) { const dd = destinoPendiente; destinoPendiente = null; irAlDestino(book, dd, false, abrirSolo); return; }
+      abrirSolo();
     }).catch(() => {
       if (gen === fbGen) ldFail();     // si ya no es esta apertura, no hay nadie a quien avisar
     });
+  }
+
+  /* «ABRIR EN…» (lector/destino.js): el enlace dice en que pagina abrir. La tapa se ve un segundo (el libro ya llego: la tapa
+     y el primer pliego estan dibujados) y el libro viaja hasta alli con las hojas que giran rapido (el mismo viaje del
+     contenido, recorrido.js); con movimiento reducido, salta. La tapa queda en «Volver». Tocar el libro (o una tecla) antes de
+     que empiece lo cancela: se queda donde la persona quiso. Al llegar se dice donde («Abierto en la pág. 12»); un numero que
+     se sale del libro va a la ultima (o primera) con numero y se dice. `ya`: el libro ya estaba abierto (sin la espera). */
+  let destinoPendiente = null;
+  let destinoEnCurso = null;  // el que espera en la tapa (se cancela con un toque, o al cerrar el libro)
+  /* `normal`: lo que hace el libro si no hay a donde ir (la tapa y, a su rato, se abre solo). El paso a paso es puro
+     (lector/destino.js → abrirEnDestino, probado con un reloj de mentira): aqui solo se le dan el reloj, el viaje y los avisos. */
+  function irAlDestino(book, dd, ya, normal = () => {}) {
+    const hojas = cur && cur.f && cur.f.v.pdf && Array.isArray(cur.f.v.pdf.textos) ? cur.f.v.pdf.textos : [];
+    const r = indiceDeDestino(dd, { num, n: count(), hojas });
+    if (destinoEnCurso) destinoEnCurso.cancelar();
+    const soltar = () => { s.panel.removeEventListener('pointerdown', cancelar, true); s.panel.removeEventListener('keydown', cancelar, true); destinoEnCurso = null; };
+    function cancelar() { if (destinoEnCurso) destinoEnCurso.cancelar(); soltar(); }
+    const avisar = (aviso, x) => {
+      if (fb !== book) return;
+      if (aviso === 'noEncontrada') decir(tl('noEncontrada'), 3600);
+      else if (aviso === 'alto' || aviso === 'bajo') decir(tl(aviso === 'alto' ? 'llega' : 'empieza').replace('{n}', aviso === 'alto' ? num.ultimo : num.primero), 3200);
+      else if (aviso === 'abierto') decir(tl('abiertoEn').replace('{n}', () => decirHoja(nombreDeHoja(x.indice, num.folioDe(x.indice), count()), tl, 'frase')), 3200);
+    };
+    /* El viaje (recorrido.js); el aviso, cuando el libro se posa (o a lo sumo en 15 s) */
+    const viajar = (indice, alLlegar) => {
+      soltar();
+      if (fb !== book) return;
+      clearTimeout(autoOpen);
+      if (indice !== fb.getCurrentPageIndex()) goTo(indice);
+      const t0 = performance.now();
+      const mirar = () => { if (fb !== book) return; if (rec.enViaje() && performance.now() - t0 < 15000) setTimeout(mirar, 120); else alLlegar(); };
+      setTimeout(mirar, 120);
+    };
+    destinoEnCurso = abrirEnDestino(r, { ya, esperar: (ms, fn) => setTimeout(fn, ms), quitar: (id) => clearTimeout(id), viajar, avisar, normal });
+    if (destinoEnCurso.plan.accion === 'esperar') {
+      clearTimeout(autoOpen);
+      s.panel.addEventListener('pointerdown', cancelar, true);
+      s.panel.addEventListener('keydown', cancelar, true);
+    } else destinoEnCurso = null;
   }
 
   /* El libro escrito (el de HTML): lo que se abre cuando no hay PDF y,
@@ -4099,9 +4210,17 @@ function initBook() {
     const silent = !!(opts && opts.silent);
     const f = ficha(id);
     if (!f) return;
+    /* Donde abrir (lector/destino.js), revisado otra vez: lo que no es un destino se olvida */
+    const destino = opts && opts.destino ? leerDestino(parametrosDe(opts.destino)) : null;
     /* Ya esta a la vista (recargar en #libro tras «Intentar otra vez» lo
-       abre dos veces): no se vuelve a armar. */
-    if (abiertoId === id && openSheets.includes(s.panel)) return;
+       abre dos veces): no se vuelve a armar. Si la direccion trae una pagina, va alli sin esperar. */
+    if (abiertoId === id && openSheets.includes(s.panel)) {
+      /* Mientras llega, el destino espera su turno (lo toma openFlip al llegar); ya abierto, va sin esperar la tapa */
+      if (destino && fb && !booting) irAlDestino(fb, destino, true);
+      else if (destino) destinoPendiente = destino;
+      return;
+    }
+    destinoPendiente = destino;
     cerrarMenuCompartir();
     compartiendo = false;
     /* «Copiar enlace»: solo los libros de la biblioteca; el privado (/vista/) no lo trae */
@@ -4146,7 +4265,7 @@ function initBook() {
     privado.set('privado', { libro: null, v: { lang: idioma, pdf, cual: 'privado', texto: false, marca: null }, blando: !!x.blando, titulo: String(x.titulo || ''), glosa: '',
                              ficha: x.ficha && typeof x.ficha === 'object' ? x.ficha : null });
     alCerrar = typeof x.alCerrar === 'function' ? x.alCerrar : null;
-    open('privado');
+    open('privado', { destino: x.destino });
   });
   d.documentElement.dataset.lector = 'listo';
   d.dispatchEvent(new Event('lector:listo'));
@@ -4242,9 +4361,13 @@ function initBiblioteca(openBook) {
   };
 
   const alHash = () => {
-    const id = idDeHash(location.hash, validos);
+    /* «#ahava» o «#ahava&p=12» (lector/destino.js): la pagina se usa una vez y sale de la barra (una recarga no vuelve a viajar) */
+    const leido = anclaDeLibro(location.hash, validos);
+    const id = leido ? leido.id : null;
     if (id) {
-      if (abierto !== id) { abierto = id; estanteria.irALibro(id, { instante: true }); openBook(id, { silent: true }); }
+      if (leido.destino || location.hash !== '#' + id) { try { history.replaceState(history.state, '', location.pathname + location.search + '#' + id); } catch (err) { /* sin historial */ } }
+      if (abierto !== id) { abierto = id; estanteria.irALibro(id, { instante: true }); openBook(id, { silent: true, destino: leido.destino }); }
+      else if (leido.destino) openBook(id, { silent: true, destino: leido.destino });
       return;
     }
     if (abierto) {

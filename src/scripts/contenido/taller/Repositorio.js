@@ -149,6 +149,11 @@ export class RepositorioTallerMemoria {
     this.quitarEdicion(id);
     return { ok: true };
   }
+  /* Las hojas de UNA edicion (sus numeros, capitulos y anclas): para «Abrir en…» de la ventana Compartir */
+  async hojasDeEdicion(id) {
+    const e = this.edicionesM.get(id);
+    return e ? { ok: true, hojas: copiaProfunda(e.hojas), paginas: e.paginas } : { error: 'noExiste' };
+  }
   async enlaces(edicionId) {
     const filas = [...this.enlacesM.values()].filter((e) => e.edicionId === edicionId)
       .sort((a, b) => (a.creado < b.creado ? 1 : a.creado > b.creado ? -1 : 0))
@@ -368,6 +373,12 @@ export class RepositorioTallerSupabase {
     const r = await this.pedir(this.sb.from('taller_ediciones').delete().eq('id', id).select('id'));
     if (r.error) return r;
     return Array.isArray(r.data) && r.data.length === 1 ? { ok: true } : { error: 'noExiste' };
+  }
+  /* Las hojas de UNA edicion (nunca en una lista): para «Abrir en…» de la ventana Compartir */
+  async hojasDeEdicion(id) {
+    const r = await this.pedir(this.sb.from('taller_ediciones').select('hojas,paginas').eq('id', id).maybeSingle());
+    if (r.error) return r;
+    return r.data ? { ok: true, hojas: Array.isArray(r.data.hojas) ? r.data.hojas : [], paginas: r.data.paginas } : { error: 'noExiste' };
   }
   async enlaces(edicionId) {
     const r = await this.pedir(this.sb.from('taller_enlaces').select('id,edicion_id,nombre,creado,vence,revocado,vistas,ultima_vista').eq('edicion_id', edicionId).order('creado', { ascending: false }).limit(100));

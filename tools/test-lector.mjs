@@ -1353,11 +1353,11 @@ await ok('la cinta en la pagina: junto al lomo (las esquinas de fuera doblan la 
 
 console.log('«Compartir»');
 const C = await import('../src/scripts/lector/compartir.js');
-await ok('compartir.js: solo { title, url } del enlace corto, y las tres direcciones bien codificadas', () => {
+await ok('compartir.js: solo { title, text, url } del enlace corto, y las tres direcciones bien codificadas', () => {
   const url = 'https://juanjolopezramirez.com/ahava';
-  assert.deepEqual(C.datosParaCompartir('Ahavá', url), { title: 'Ahavá', url });
+  assert.deepEqual(C.datosParaCompartir('Ahavá', url), { title: 'Ahavá', text: 'Ahavá', url });
   assert.deepEqual(C.datosParaCompartir('', url), { url });
-  assert.deepEqual(C.datosParaCompartir('  Uno\n\tdos  ', url), { title: 'Uno dos', url });
+  assert.deepEqual(C.datosParaCompartir('  Uno\n\tdos  ', url), { title: 'Uno dos', text: 'Uno dos', url });
   /* nunca un archivo, y solo un enlace https limpio */
   assert.ok(!('files' in C.datosParaCompartir('x', url)));
   for (const malo of ['http://a.co/x', 'javascript:alert(1)', 'https://a.co/ x', 'https://a.co/"x', '', null, 'https://a.co/' + 'x'.repeat(400)]) {
@@ -1405,8 +1405,10 @@ await ok('compartir en site.js: la hoja del aparato (tambien en el ordenador) co
   assert.match(c, /navigator\.canShare\(datos\) !== false/);
   /* el libro privado no se comparte */
   assert.match(c, /if \(!id \|\| privado\.has\(id\) \|\| !LIBRO\.has\(id\) \|\| compartiendo\) return;/);
-  assert.match(site, /if \(!id \|\| privado\.has\(id\) \|\| !LIBRO\.has\(id\)\) return;\s*const largo = enlaceCorto/, 'copiarEnlace: solo libros de la biblioteca');
-  assert.match(c, /const datos = datosParaCompartir\(f && f\.titulo, enlaceCorto\(import\.meta\.env\.SITE, id\)\);/);
+  assert.match(site, /if \(!id \|\| privado\.has\(id\) \|\| !LIBRO\.has\(id\)\) return;\s*const corto = enlaceCorto/, 'copiarEnlace: solo libros de la biblioteca');
+  /* el enlace corto del libro, con la pagina de «Abrir en…» (por omision, la que se mira) y el mensaje «Título · Pág. 12» */
+  assert.match(c, /const datos = paqueteCompartir\(id, f, destino, enLector\);/);
+  assert.match(site, /return datosParaCompartir\(texto, conDestino\(enlaceCorto\(import\.meta\.env\.SITE, id\), destino, 'corto'\)\);/);
   /* un enlace que no es https no deja el boton mudo: se copia */
   assert.match(c, /if \(!datos\) \{ copiarEnlace\(desde, enLector\); return; \}/);
   /* una hoja que nunca contesto no deja «Compartir» muerto: al volver a la pagina o al abrir otro libro */
@@ -1854,6 +1856,215 @@ console.log('las tapas de un enlace privado');
 }
 
 /* Las notas y el indice (etapa 5a): tools/test-notas.mjs, con el mismo contador */
+console.log('compartir y «Abrir en…» (S1–S3)');
+{
+  const D = await import('../src/scripts/lector/destino.js');
+  const PE3 = await import('../src/scripts/contenido/taller/PaginasEdicion.js');
+  const validos = new Set(['ahava', 'emet']);
+  await ok('leerDestino: «p» es un numero de pagina o el nombre de una tapa; «c» el ancla de un capitulo; lo demas no', () => {
+    assert.deepEqual(D.leerDestino('p=12'), { p: 12 });
+    assert.deepEqual(D.leerDestino('p=portada'), { p: 'portada' });
+    assert.deepEqual(D.leerDestino('p=respaldo-contraportada'), { p: 'respaldo-contraportada' });
+    assert.deepEqual(D.leerDestino('c=cap-5'), { c: 'cap-5' });
+    assert.deepEqual(D.leerDestino('p=12&c=cap-5'), { p: 12 }, 'la pagina manda');
+    for (const malo of ['', 'p=', 'p=0', 'p=-3', 'p=1.5', 'p=123456', 'p=hola', 'c=x', 'c=cap-', 'c=cap-99999', 'p=%E0', 'p=12x', 'q=12', null, 5, 'p=' + '1'.repeat(400)]) assert.equal(D.leerDestino(malo), null, String(malo));
+    assert.equal(D.parametrosDe({ p: 12 }), 'p=12');
+    assert.equal(D.parametrosDe({ p: 'portada' }), 'p=portada');
+    assert.equal(D.parametrosDe({ c: 'cap-5' }), 'c=cap-5');
+    assert.equal(D.parametrosDe(null), '');
+    assert.equal(D.parametrosDe({ p: 'malo' }), '');
+  });
+  await ok('el ancla de Recursos: «#ahava» y «#ahava&p=12» abren el libro; lo demas, como antes', () => {
+    assert.deepEqual(D.anclaDeLibro('#ahava', validos), { id: 'ahava', destino: null });
+    assert.deepEqual(D.anclaDeLibro('#ahava&p=12', validos), { id: 'ahava', destino: { p: 12 } });
+    assert.deepEqual(D.anclaDeLibro('#AHAVA&p=portada', validos), { id: 'ahava', destino: { p: 'portada' } });
+    assert.deepEqual(D.anclaDeLibro('#ahava&p=nada', validos), { id: 'ahava', destino: null }, 'un destino malo no impide abrir el libro');
+    for (const malo of ['#foo&p=1', '#&p=1', '', '#', null, '#__proto__&p=1']) assert.equal(D.anclaDeLibro(malo, validos), null, String(malo));
+  });
+  await ok('el enlace privado: «#k=…» y «#k=…&p=12»; el secreto y el destino salen de la barra juntos', () => {
+    const k = 'A'.repeat(43);
+    assert.deepEqual(D.hashDeVista(`#k=${k}`), { token: k, destino: null });
+    assert.deepEqual(D.hashDeVista(`#k=${k}&p=12`), { token: k, destino: { p: 12 } });
+    assert.deepEqual(D.hashDeVista(`#k=${k}&c=cap-3`), { token: k, destino: { c: 'cap-3' } });
+    assert.deepEqual(D.hashDeVista(`#k=${k}&p=mal`), { token: k, destino: null });
+    assert.deepEqual(D.hashDeVista('#x=1'), { token: '', destino: null });
+    assert.deepEqual(D.hashDeVista(''), { token: '', destino: null });
+  });
+  await ok('las direcciones con destino: corta (?p=), larga (#ahava&p=) y privada (#k=…&p=)', () => {
+    assert.equal(D.conDestino('https://juanjolopezramirez.com/ahava', { p: 12 }, 'corto'), 'https://juanjolopezramirez.com/ahava?p=12');
+    assert.equal(D.conDestino('https://juanjolopezramirez.com/es/recursos/#ahava', { p: 12 }, 'ancla'), 'https://juanjolopezramirez.com/es/recursos/#ahava&p=12');
+    assert.equal(D.conDestino('https://juanjolopezramirez.com/en/vista/#k=AAA', { c: 'cap-2' }, 'ancla'), 'https://juanjolopezramirez.com/en/vista/#k=AAA&c=cap-2');
+    assert.equal(D.conDestino('https://juanjolopezramirez.com/ahava', null, 'corto'), 'https://juanjolopezramirez.com/ahava');
+    assert.equal(D.conDestino('https://juanjolopezramirez.com/ahava', { p: 'portada' }, 'corto'), 'https://juanjolopezramirez.com/ahava', 'la portada es el libro entero');
+    assert.equal(D.conDestino(null, { p: 3 }, 'corto'), null);
+  });
+  await ok('el enlace corto pasa a la direccion larga un «p» o «c» que vale (y nada mas)', () => {
+    const f = D.destinoDeBusqueda;
+    assert.equal(f('?p=5'), '&p=5');
+    assert.equal(f('?p=contraportada'), '&p=contraportada');
+    assert.equal(f('?c=cap-12'), '&c=cap-12');
+    assert.equal(f('?p=5&c=cap-1'), '&p=5');
+    for (const malo of ['', '?', '?p=', '?p=0', '?p=<script>', '?p=5%26x=1', '?x=1', '?p=999999', null]) assert.equal(f(malo), '', String(malo));
+    /* Se escribe tal cual en la pagina (como idiomaDeEnlace): no puede depender de nada de fuera */
+    const g = new Function(`return (${f.toString()})`)();
+    assert.equal(g('?p=7'), '&p=7');
+    const corto = leer('src/pages/[book]/index.astro');
+    assert.match(corto, /destinoDeBusqueda\.toString\(\)/);
+    assert.match(corto, /\+'#'\+\$\{JSON\.stringify\(book\)\}\+d\(location\.search\)/);
+  });
+  await ok('a que hoja lleva un destino: el numero, el nombre de una tapa o el capitulo; fuera del libro, la ultima con aviso', () => {
+    const folios = [null, null, 1, 2, 3, 4, 5, 6, 7, 8, null, null], n = 12, num = P.numeracion(n, { folios });
+    const hojas = Array.from({ length: n }, (_, i) => (i === 2 ? { ancla: 'cap-2' } : i === 6 ? { ancla: 'cap-3' } : {}));
+    const ir = (d) => D.indiceDeDestino(d, { num, n, hojas });
+    assert.deepEqual(ir({ p: 5 }), { indice: 6, ajustado: null });
+    assert.deepEqual(ir({ p: 'portada' }), { indice: 0, ajustado: null });
+    assert.deepEqual(ir({ p: 'respaldo-portada' }), { indice: 1, ajustado: null });
+    assert.deepEqual(ir({ p: 'respaldo-contraportada' }), { indice: 10, ajustado: null });
+    assert.deepEqual(ir({ p: 'contraportada' }), { indice: 11, ajustado: null });
+    assert.deepEqual(ir({ c: 'cap-3' }), { indice: 6, ajustado: null });
+    assert.deepEqual(ir({ p: 99 }), { indice: 9, ajustado: 'alto' });
+    assert.equal(ir({ c: 'cap-9' }), null, 'un capitulo que no esta: se queda en la portada');
+    assert.equal(ir(null), null);
+    /* Un libro sin numeros impresos (cuenta las imagenes) */
+    assert.deepEqual(D.indiceDeDestino({ p: 3 }, { num: P.numeracion(10), n: 10, hojas: [] }), { indice: 3, ajustado: null });
+  });
+  await ok('«Esta página»: la que se mira, por su numero o por el nombre de su tapa (una sin numero de en medio: el libro entero)', () => {
+    const folios = [null, null, 1, 2, 3, null, 4, null, null], n = 9, num = P.numeracion(n, { folios });
+    assert.deepEqual(D.destinoDeHoja(3, num, n), { p: 2 });
+    assert.deepEqual(D.destinoDeHoja(0, num, n), { p: 'portada' });
+    assert.deepEqual(D.destinoDeHoja(1, num, n), { p: 'respaldo-portada' });
+    assert.deepEqual(D.destinoDeHoja(7, num, n), { p: 'respaldo-contraportada' });
+    assert.deepEqual(D.destinoDeHoja(8, num, n), { p: 'contraportada' });
+    assert.equal(D.destinoDeHoja(5, num, n), null);
+  });
+  await ok('el mensaje: «Título · Día 5», «Título · Pág. 12» o solo «Título»; va como title Y text', () => {
+    assert.equal(C.textoParaCompartir({ titulo: 'Jesús es la razón', rotulo: 'Día 5', pagina: 23, idioma: 'es' }), 'Jesús es la razón · Día 5');
+    assert.equal(C.textoParaCompartir({ titulo: 'Jesús es la razón', pagina: 12, idioma: 'es' }), 'Jesús es la razón · Pág. 12');
+    assert.equal(C.textoParaCompartir({ titulo: 'Ahava', pagina: 12, idioma: 'en' }), 'Ahava · Page 12');
+    assert.equal(C.textoParaCompartir({ titulo: 'Ahava', pagina: 'portada', idioma: 'es' }), 'Ahava');
+    assert.equal(C.textoParaCompartir({ titulo: 'Ahava', pagina: 'contraportada', idioma: 'es' }), 'Ahava · Contraportada');
+    assert.equal(C.textoParaCompartir({ titulo: 'Ahava', pagina: 'respaldo-portada', idioma: 'en' }), 'Ahava · Inside cover');
+    assert.equal(C.textoParaCompartir({ titulo: 'Ahava' }), 'Ahava');
+    assert.equal(C.textoParaCompartir({ titulo: '  Uno\n dos ', rotulo: ' Día\t5 ' }), 'Uno dos · Día 5');
+    assert.equal(C.textoParaCompartir({ titulo: '', rotulo: 'Día 5' }), 'Día 5');
+    assert.equal(C.textoParaCompartir({}), '');
+    const url = 'https://juanjolopezramirez.com/ahava?p=12';
+    assert.deepEqual(C.datosParaCompartir('Ahava · Pág. 12', url), { title: 'Ahava · Pág. 12', text: 'Ahava · Pág. 12', url });
+    assert.equal(new URL(C.enlacesParaCompartir('Ahava · Pág. 12', url).whatsapp).searchParams.get('text'), 'Ahava · Pág. 12\n' + url);
+  });
+  await ok('la etiqueta del capitulo de cada hoja viaja en la edicion (al subirla) y vuelve revisada', () => {
+    const n = 4, caps = [null, { cap: 'Día 1', ancla: 'cap-2' }, { cap: 'Día 1' }, { cap: 'Día 2\x07 y mas', ancla: 'cap-3' }];
+    const r = PE3.hojasDeEdicion(Array.from({ length: n }, () => ({ texto: '' })), 100, 140, null, null, caps);
+    assert.equal(r.hojas[1].cap, 'Día 1'); assert.equal(r.hojas[1].ancla, 'cap-2');
+    assert.equal(r.hojas[2].ancla, undefined);
+    assert.equal(r.hojas[3].cap, 'Día 2 y mas', 'sin controles');
+    assert.equal(PE3.hojasDeEdicion([{ texto: '' }], 100, 140, null, null, [{ cap: 'Día\x075' }]).hojas[0].cap, 'Día 5', 'un control separa como un espacio: no pega dos palabras');
+    assert.equal(r.hojas[0].cap, undefined);
+    const crudo = [{ text: '', cap: 5 }, { text: '', cap: 'x'.repeat(500), ancla: 'cap-2' }, { text: '', cap: 'Bien', ancla: 'javascript:x' }, { text: '', ancla: 'cap-123456' }];
+    const s2 = PE3.hojasSeguras(crudo, 4);
+    assert.equal(s2[0].cap, undefined);
+    assert.equal(s2[1].cap.length, PE3.CAP_MAX);
+    assert.equal(s2[1].ancla, 'cap-2');
+    assert.equal(s2[2].cap, 'Bien'); assert.equal(s2[2].ancla, undefined);
+    assert.equal(s2[3].ancla, undefined);
+  });
+  await ok('el enlace corto y el lector aceptan EXACTAMENTE lo mismo (destinoDeBusqueda frente a leerDestino)', () => {
+    const valores = ['1', '12', '99999', '100000', '0', '01', '-1', '1.5', '1e3', ' 5', '5 ', '%35', 'portada', 'PORTADA', 'respaldo-portada', 'respaldo-contraportada', 'contraportada', 'tapa', '', 'cap-1', 'cap-0', 'cap-9999', 'cap-10000', '<b>'];
+    const pares = [];
+    for (const v of valores) { pares.push(`p=${v}`); pares.push(`c=${v}`); }
+    pares.push('p=5&c=cap-1', 'c=cap-2&p=7', 'c=cap-2&p=mal', 'p=mal&c=cap-2', 'x=1&p=3', 'p=3&p=4', '&p=3', 'p', '=3', 'p=3&');
+    for (const q of pares) {
+      const corto = D.destinoDeBusqueda('?' + q), lector = D.leerDestino(q);
+      const esperado = lector ? '&' + D.parametrosDe(lector) : '';
+      assert.equal(corto, esperado, q);
+    }
+  });
+  await ok('abrir en un destino: la tapa un momento, el viaje, y el aviso AL LLEGAR; un toque lo cancela; sin destino, lo de siempre con aviso', () => {
+    const reloj = () => {
+      const tareas = new Map(); let id = 0, ahora = 0;
+      return { esperar: (ms, fn) => { tareas.set(++id, { cuando: ahora + ms, fn }); return id; }, quitar: (i) => tareas.delete(i),
+        avanzar(ms) { ahora += ms; for (const [i, t] of [...tareas]) if (t.cuando <= ahora) { tareas.delete(i); t.fn(); } }, cuantas: () => tareas.size };
+    };
+    const registro = () => { const l = []; return { l, viajar: (i, llego) => { l.push(`viaje ${i}`); l.push(() => llego()); }, avisar: (a) => l.push(`aviso ${a}`), normal: () => l.push('normal') }; };
+    /* La tapa 1 s y luego el viaje; el aviso solo cuando el libro se posa */
+    let rl = reloj(), g = registro();
+    D.abrirEnDestino({ indice: 6, ajustado: null }, { ...rl, ...g });
+    assert.deepEqual(g.l, []);
+    rl.avanzar(999); assert.deepEqual(g.l, []);
+    rl.avanzar(1); assert.equal(g.l[0], 'viaje 6'); assert.equal(g.l.length, 2, 'aun sin aviso: el libro va girando');
+    g.l[1](); assert.equal(g.l[2], 'aviso abierto');
+    /* Un toque durante la tapa: nada mas pasa */
+    rl = reloj(); g = registro();
+    const c = D.abrirEnDestino({ indice: 6, ajustado: null }, { ...rl, ...g });
+    c.cancelar(); rl.avanzar(5000);
+    assert.deepEqual(g.l, []); assert.equal(rl.cuantas(), 0);
+    /* No se encontro (un capitulo que no esta, un libro sin numeros): lo de siempre, y se dice */
+    rl = reloj(); g = registro();
+    D.abrirEnDestino(null, { ...rl, ...g });
+    assert.deepEqual(g.l, ['normal', 'aviso noEncontrada']);
+    /* La portada: lo de siempre, sin aviso */
+    g = registro(); D.abrirEnDestino({ indice: 0, ajustado: null }, { ...reloj(), ...g });
+    assert.deepEqual(g.l, ['normal']);
+    /* Ya abierto: el viaje sin esperar; fuera del libro: el aviso del ajuste */
+    g = registro(); D.abrirEnDestino({ indice: 9, ajustado: 'alto' }, { ya: true, ...reloj(), ...g });
+    assert.equal(g.l[0], 'viaje 9'); g.l[1](); assert.equal(g.l[2], 'aviso alto');
+    assert.deepEqual(D.planDeApertura({ indice: 3, ajustado: 'bajo' }), { accion: 'esperar', aviso: 'bajo' });
+    for (const k of ['noEncontrada', 'abiertoEn']) assert.ok(UI.es['lector.' + k] && UI.en['lector.' + k], k);
+    /* site.js usa este paso a paso, y el destino no se vuelve a usar al cerrar y abrir otra vez */
+    const site = leer('src/scripts/site.js');
+    assert.match(site, /abrirEnDestino\(r, \{/);
+    assert.match(site, /destinoPendiente = null;/);
+    assert.match(leer('src/scripts/lector/vista.js'), /destino = null;/);
+  });
+  await ok('la ventana del Taller: las paginas de «Abrir en…» salen de la edicion subida (no de la mesa de ahora)', async () => {
+    const { RepositorioTallerMemoria } = await import('../src/scripts/contenido/taller/Repositorio.js');
+    const rp = new RepositorioTallerMemoria();
+    const o = await rp.crearObra({ titulo: 'L', idioma: 'es', pagina: {}, fuentes: [] });
+    const hs = [{ text: '' }, { text: '', sinFolio: true }, { text: '', folio: 1, cap: 'Día 1', ancla: 'cap-2' }, { text: '', folio: 2 }];
+    const e = await rp.crearEdicion({ obraId: o.id, titulo: 'L', idioma: 'es', paginas: 4, ratio: 0.7, blando: true, hojas: hs, ficha: {} });
+    const r = await rp.hojasDeEdicion(e.id);
+    assert.equal(r.ok, true); assert.equal(r.hojas.length, 4); assert.equal(r.hojas[2].ancla, 'cap-2');
+    assert.equal((await rp.hojasDeEdicion('nada')).error, 'noExiste');
+    const pub = leer('src/scripts/portal/panel/dev/taller/Publicar.js');
+    assert.match(pub, /be\.taller\.hojasDeEdicion\(this\.ultima\.id\)/);
+    const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+    assert.ok(PORTAL_TEXTOS.es.panel.taller.cpAbrirEnSubir);
+  });
+  await ok('S1: la carga habla en el idioma del LIBRO; /vista/ no dice nada hasta saberlo; el enlace nuevo va al idioma del libro', async () => {
+    const site = leer('src/scripts/site.js');
+    const carga = site.slice(site.indexOf('function ldSync()'), site.indexOf('async function reveal('));
+    assert.ok(!/\bt\('book\.load/.test(carga), 'ni una palabra de la carga en el idioma de la pagina');
+    assert.match(carga, /tb\('book\.load\.s\.' \+ key\)/);
+    assert.match(site, /const tb = \(k\) => \(UI\[lectorLang\] && UI\[lectorLang\]\[k\]\) \|\| UI\.en\[k\] \|\| k;/);
+    const vista = leer('src/pages/[lang]/vista.astro');
+    assert.match(vista, /data-vista-rosa/);
+    assert.match(vista, /<h1 class="vista__titulo" data-vista-titulo hidden>/);
+    assert.match(leer('src/scripts/portal/panel/dev/taller/Publicar.js'), /direccion\(window\.location\.origin, idiomaDelEnlace\(/);
+    const { idiomaDelEnlace, direccion } = await import('../src/scripts/contenido/taller/Enlaces.js');
+    assert.equal(idiomaDelEnlace('en', 'es', ['es', 'en']), 'en', 'el del libro');
+    assert.equal(idiomaDelEnlace('pt', 'es', ['es', 'en']), 'es', 'uno apagado: el del panel');
+    assert.equal(idiomaDelEnlace(null, 'en', ['es', 'en']), 'en');
+    assert.equal(idiomaDelEnlace(null, 'xx', ['es', 'en']), 'es');
+    assert.equal(direccion('https://juanjolopezramirez.com', idiomaDelEnlace('en', 'es'), 'A'.repeat(43)), 'https://juanjolopezramirez.com/en/vista/#k=' + 'A'.repeat(43));
+  });
+  await ok('la ventana «Compartir» del Taller: «Abrir en…», «Compartir» y su menu de repuesto, con sus textos', async () => {
+    const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+    const tx = PORTAL_TEXTOS.es.panel.taller;
+    for (const k of ['cpAbrirEn', 'cpCompartir', 'cpCorreo', 'cpAbrirEnAyuda', 'cpLibroEntero', 'cpEstaPagina', 'cpPagN', 'cpCapitulos', 'cpPaginas', 'cpRespaldoPortada', 'cpRespaldoContra', 'cpContraportada']) assert.ok(typeof tx[k] === 'string' && tx[k], k);
+    assert.match(tx.cpPagina, /\{total\}/, 'la clave vieja (el avance de la subida) sigue siendo la suya');
+    const pub = leer('src/scripts/portal/panel/dev/taller/Publicar.js');
+    /* el mismo cuidado que el lector: la hoja del aparato en el mismo toque, sin esperar; sin ella, el menu */
+    const c = pub.slice(pub.indexOf('  compartir() {'), pub.indexOf('  menuDeRepuesto('));
+    assert.ok(c.length > 100 && !/await|\.then\(/.test(c.slice(0, c.indexOf('navigator.share(datos)'))));
+    assert.match(c, /err\.name !== 'AbortError'/);
+    assert.match(pub, /textoParaCompartir\(\{ titulo: this\.tituloLibro, rotulo: o \? o\.rotulo : '', pagina: destino \? destino\.p : null, idioma: this\.idiomaLibro \}\)/);
+    /* el secreto y lo armado con el se olvidan al cerrar */
+    assert.match(pub, /olvidarSecreto\(\) \{\s*this\.direccion\.value = '';\s*this\.base = '';\s*this\.opciones = \[\];/);
+    /* y el lector privado sigue sin boton de compartir */
+    assert.match(leer('src/scripts/site.js'), /if \(!id \|\| privado\.has\(id\) \|\| !LIBRO\.has\(id\) \|\| compartiendo\) return;/);
+  });
+}
+
 const { probarNotas } = await import('./test-notas.mjs');
 await probarNotas(ok);
 

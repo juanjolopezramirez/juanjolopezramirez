@@ -4,6 +4,7 @@ import { IDIOMAS_ACTIVOS, IDIOMAS_APAGADOS, DEFAULT_LANG, UI } from '../../i18n/
 import { rutaDe } from '../../i18n/rutas.js';
 import { enlacesDeLibros } from '../../data/enlaces-libros.js';
 import { enlaceLargo, idiomaDeEnlace } from '../../scripts/biblioteca.js';
+import { destinoDeBusqueda } from '../../scripts/lector/destino.js';
 
 /* EL ENLACE CORTO DE UN LIBRO: https://juanjolopezramirez.com/ahava  (y /ahava/)
 
@@ -41,7 +42,8 @@ const larga = enlaceLargo(sitio, DEFAULT_LANG, book);
    tal cual, sin importar nada. La politica de contenido le pone su huella al compilar. Solo los idiomas en vivo
    (i18n/activos.js); uno apagado lleva al español. */
 const rutas = Object.fromEntries(IDIOMAS_ACTIVOS.map((l) => [l, rutaDe(l, 'writing')]));
-const guion = `var f=${idiomaDeEnlace.toString()};var r=${JSON.stringify(rutas)};var l=f(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||''],${JSON.stringify(IDIOMAS_ACTIVOS)},${JSON.stringify(DEFAULT_LANG)},${JSON.stringify(IDIOMAS_APAGADOS)});location.replace((Object.prototype.hasOwnProperty.call(r,l)?r[l]:r[${JSON.stringify(DEFAULT_LANG)}])+'#'+${JSON.stringify(book)});`;
+/* «Abrir en…»: /ahava?p=12 (o ?c=cap-5) lleva a #ahava&p=12; lo que no vale no pasa (lector/destino.js, la misma funcion probada) */
+const guion = `var d=${destinoDeBusqueda.toString()};var f=${idiomaDeEnlace.toString()};var r=${JSON.stringify(rutas)};var l=f(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||''],${JSON.stringify(IDIOMAS_ACTIVOS)},${JSON.stringify(DEFAULT_LANG)},${JSON.stringify(IDIOMAS_APAGADOS)});location.replace((Object.prototype.hasOwnProperty.call(r,l)?r[l]:r[${JSON.stringify(DEFAULT_LANG)}])+'#'+${JSON.stringify(book)}+d(location.search));`;
 const titulo = og.title;
 ---
 <!DOCTYPE html>

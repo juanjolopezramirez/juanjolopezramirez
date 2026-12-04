@@ -11,8 +11,12 @@
 
    Aqui no se guarda el secreto en ninguna parte: vive en el cuadro de «tu enlace» hasta que se cierra la ventana o se crea otro.
    Todo texto de la pagina se escribe con textContent. Lo que sube y baja pasa por be.taller (real.js / demo.js). */
-import { crearToken, direccion, diasValidos, estadoDe, huella, nombreLimpio, vencimiento, DIAS, DIAS_POR_DEFECTO, EDICIONES_MAX } from '../../../../contenido/taller/Enlaces.js';
-import { hojasDeEdicion, foliosDeEdicion, ponerLomo, ponerTapas } from '../../../../contenido/taller/PaginasEdicion.js';
+import { crearToken, direccion, diasValidos, estadoDe, huella, idiomaDelEnlace, nombreLimpio, vencimiento, DIAS, DIAS_POR_DEFECTO, EDICIONES_MAX } from '../../../../contenido/taller/Enlaces.js';
+import { IDIOMAS_ACTIVOS } from '../../../../../i18n/activos.js';
+import { conDestino, destinoDeHoja, parametrosDe, leerDestino } from '../../../../lector/destino.js';
+import { datosParaCompartir, enlacesParaCompartir, textoParaCompartir } from '../../../../lector/compartir.js';
+import { hojasDeEdicion, foliosDeEdicion, foliosDeHojas, hojasSeguras, ponerLomo, ponerTapas } from '../../../../contenido/taller/PaginasEdicion.js';
+import { numeracion } from '../../../../lector/pliegos.js';
 import { edicionDeMesa } from '../../../../contenido/taller/Numeracion.js';
 import { lomoDeEdicion } from './LomoSubido.js';
 import { notasDelPdf, revisarPdf } from '../../../../contenido/taller/RevisarPdf.js';
@@ -60,6 +64,12 @@ export class Publicar {
     this.copiar = q('[data-cp-copiar]');
     this.dicho = q('[data-cp-dicho]');
     this.cerrarBoton = q('[data-cp-cerrar]');
+    /* «Abrir en…» y «Compartir» (S2–S3): pueden faltar si la ventana es de antes; todo lo que los usa lo mira */
+    this.abrirEn = q('[data-cp-abrir]');
+    this.compartirBoton = q('[data-cp-compartir]');
+    this.menu = q('[data-cp-menu]');
+    this.base = '';               // la direccion del enlace nuevo, sin pagina (vive solo mientras se ve)
+    this.opciones = [];           // las de «Abrir en…»: { valor, texto, destino, rotulo }
     /* La segunda mitad de la ventana: publicar la ultima edicion en Recursos (PublicarRecursos.js) */
     this.recursos = new PublicarRecursos(q('[data-rc]'), { tx, be, obraId, textoDe, fecha, lang });
     this.ocupado = false;
@@ -82,6 +92,16 @@ export class Publicar {
     this.parar.addEventListener('click', () => { this.turno++; this.avance.textContent = ''; this.estado.textContent = this.tx.cpParando; });
     this.crear.addEventListener('click', () => this.nuevoEnlace());
     this.copiar.addEventListener('click', () => this.copiarEnlace());
+    if (this.abrirEn) this.abrirEn.addEventListener('change', () => this.ponerDestino());
+    if (this.compartirBoton) this.compartirBoton.addEventListener('click', () => this.compartir());
+    if (this.menu) {
+      this.menu.addEventListener('click', (e) => {
+        const op = e.target.closest('[data-cp-op]');
+        if (!op) return;
+        if (op.dataset.cpOp === 'copiar') this.copiarEnlace();
+        this.menu.hidden = true;
+      });
+    }
     this.direccion.addEventListener('focus', () => this.direccion.select());
     this.cerrarBoton.addEventListener('click', () => this.cerrar());
     /* Mientras sube no se cierra con Escape: se para con «Parar» y se limpia lo subido */
@@ -102,8 +122,98 @@ export class Publicar {
 
   olvidarSecreto() {
     this.direccion.value = '';
+    this.base = '';
+    this.opciones = [];
+    if (this.abrirEn) this.abrirEn.replaceChildren();
+    if (this.menu) this.menu.hidden = true;
     this.nuevo.hidden = true;
     this.dicho.textContent = '';
+  }
+
+  /* «ABRIR EN…» (lector/destino.js): solo mientras se ve el enlace nuevo (el Taller no guarda el secreto: despues no hay con
+     que armarlo). Las opciones salen de la mesa (Taller.contextoDeCompartir → hojasMesa, actual): «Esta página» (la que se
+     mira en la mesa), el libro entero (la portada), cada capitulo o dia por su nombre, y cada pagina por su numero (o el nombre
+     de su tapa). La direccion lleva «&p=12» (o «&c=cap-5» si el comienzo del capitulo no tiene numero). */
+  llenarAbrirEn(c, hojasEd = null) {
+    if (!this.abrirEn) return;
+    const tx = this.tx, n = this.ultima && Number.isInteger(this.ultima.paginas) ? this.ultima.paginas : 0;
+    const mesa = Array.isArray(c && c.hojasMesa) ? c.hojasMesa : [];
+    /* El enlace abre la ULTIMA EDICION SUBIDA, no la mesa de ahora: los numeros, capitulos y anclas salen de sus hojas. Una
+       edicion de antes (sin capitulos guardados) usa la mesa solo si tiene las mismas hojas; si no, solo el libro entero. */
+    let hs = null;
+    if (Array.isArray(hojasEd) && n > 0 && hojasEd.length === n) hs = hojasSeguras(hojasEd, n);
+    else if (n > 0 && mesa.length === n) hs = mesa.map((h) => ({ ...(h.folio > 0 ? { folio: h.folio } : { sinFolio: true }), cap: h.cap || '', ancla: h.ancla || '' }));
+    const num = hs ? numeracion(n, { folios: foliosDeHojas(hs) }) : null;
+    const nombreTapa = { 'respaldo-portada': tx.cpRespaldoPortada || 'Respaldo de portada', 'respaldo-contraportada': tx.cpRespaldoContra || 'Respaldo de contraportada', contraportada: tx.cpContraportada || 'Contraportada' };
+    const nombreDe = (d) => (typeof d.p === 'number' ? poner(tx.cpPagN || 'Pág. {n}', { n: d.p }) : nombreTapa[d.p] || '');
+    const lista = [], vistos = new Set();
+    const agregar = (o) => { if (!vistos.has(o.valor)) { vistos.add(o.valor); lista.push(o); } };
+    agregar({ valor: 'todo', texto: tx.cpLibroEntero || 'El libro entero (portada)', destino: null, rotulo: '' });
+    if (hs) {
+      /* «Esta página» (la que se mira en la mesa): solo si la mesa tiene las mismas hojas que la edicion */
+      const actual = (Number(c && c.actual) || 0) - 1;
+      const aqui = mesa.length === n && actual >= 0 && actual < n ? destinoDeHoja(actual, num, n) : null;
+      if (aqui && aqui.p !== 'portada') lista.unshift({ valor: 'aqui', texto: poner(tx.cpEstaPagina || 'Esta página ({n})', { n: nombreDe(aqui) }), destino: aqui, rotulo: '' });
+      /* Los capitulos o dias, por su nombre: van a su primera hoja (por su numero; sin el, por su ancla) */
+      hs.forEach((h, k) => {
+        if (!h.ancla || !h.cap) return;
+        const d = destinoDeHoja(k, num, n);
+        const destino = d && typeof d.p === 'number' ? d : leerDestino(`c=${h.ancla}`);
+        if (destino) agregar({ valor: `cap:${k}`, texto: h.cap, destino, rotulo: h.cap, grupo: 'cap' });
+      });
+      /* Cada pagina, por su numero o por el nombre de su tapa */
+      for (let k = 0; k < n; k++) {
+        const d = destinoDeHoja(k, num, n);
+        if (d && d.p !== 'portada') agregar({ valor: parametrosDe(d), texto: nombreDe(d), destino: d, rotulo: '', grupo: 'pag' });
+      }
+    }
+    this.opciones = lista;
+    const op = (o) => { const e = document.createElement('option'); e.value = o.valor; e.textContent = o.texto; return e; };
+    const grupo = (k, etiqueta) => { const g = document.createElement('optgroup'); g.label = etiqueta; g.append(...lista.filter((o) => o.grupo === k).map(op)); return g.children.length ? [g] : []; };
+    this.abrirEn.replaceChildren(...lista.filter((o) => !o.grupo).map(op), ...grupo('cap', tx.cpCapitulos || 'Capítulos o días'), ...grupo('pag', tx.cpPaginas || 'Páginas'));
+    this.abrirEn.value = lista[0] ? lista[0].valor : '';
+    /* Sin hojas con que elegir: se dice por que solo queda el libro entero */
+    this.sinPaginas = !hs;
+  }
+
+  /* La opcion elegida: { url, texto } (el mensaje «Título · Día 5», compartir.js) */
+  elegido() {
+    const o = this.opciones.find((x) => this.abrirEn && x.valor === this.abrirEn.value) || null;
+    const destino = o ? o.destino : null;
+    return {
+      url: conDestino(this.base, destino, 'ancla') || this.base,
+      texto: textoParaCompartir({ titulo: this.tituloLibro, rotulo: o ? o.rotulo : '', pagina: destino ? destino.p : null, idioma: this.idiomaLibro })
+    };
+  }
+
+  ponerDestino() {
+    if (!this.base) return;
+    this.direccion.value = this.elegido().url;
+    if (this.menu) this.menu.hidden = true;
+    this.dicho.textContent = '';
+  }
+
+  /* «COMPARTIR»: la hoja del aparato con el mensaje y el enlace; donde no la hay (o falla), el menu de repuesto (WhatsApp,
+     correo, copiar). Se pide en el mismo toque: nada se espera antes de navigator.share. */
+  compartir() {
+    if (!this.base) return;
+    const e = this.elegido(), datos = datosParaCompartir(e.texto, e.url);
+    const repuesto = () => this.menuDeRepuesto(e);
+    let puede = !!datos && typeof navigator.share === 'function';
+    if (puede && typeof navigator.canShare === 'function') { try { puede = navigator.canShare(datos) !== false; } catch (err) { puede = false; } }
+    if (!puede) { repuesto(); return; }
+    let pedido;
+    try { pedido = navigator.share(datos); } catch (err) { repuesto(); return; }
+    Promise.resolve(pedido).catch((err) => { if (!err || err.name !== 'AbortError') repuesto(); });
+  }
+
+  menuDeRepuesto(e) {
+    const ligas = enlacesParaCompartir(e.texto, e.url);
+    if (!this.menu || !ligas) { this.copiarEnlace(); return; }
+    for (const a of this.menu.querySelectorAll('a[data-cp-op]')) a.href = ligas[a.dataset.cpOp] || '#';
+    this.menu.hidden = false;
+    const primera = this.menu.querySelector('[data-cp-op]');
+    if (primera) primera.focus();
   }
 
   async abrir() {
@@ -255,7 +365,18 @@ export class Publicar {
       if (vida !== this.vida) return;
       if (r.error) { this.estado.textContent = this.textoDe(r.error); return; }
       this.estado.textContent = '';
-      this.direccion.value = direccion(window.location.origin, this.lang, token);
+      /* La direccion va en el idioma del LIBRO (el de la edicion), no en el del panel */
+      this.base = direccion(window.location.origin, idiomaDelEnlace(this.ultima.idioma, this.lang, IDIOMAS_ACTIVOS), token);
+      this.tituloLibro = this.ultima.titulo || '';
+      this.idiomaLibro = this.ultima.idioma;
+      this.direccion.value = this.base;
+      /* «Abrir en…»: las paginas y capitulos de la mesa, medidos ahora (sin ellos, solo el libro entero) */
+      const ctx = this.abrirEn ? await this.contexto().catch(() => null) : null;
+      const ed = this.abrirEn && typeof be.taller.hojasDeEdicion === 'function' ? await be.taller.hojasDeEdicion(this.ultima.id).catch(() => null) : null;
+      if (vida !== this.vida) return;
+      this.llenarAbrirEn(ctx, ed && ed.ok ? ed.hojas : null);
+      this.ponerDestino();
+      if (this.sinPaginas) this.dicho.textContent = this.tx.cpAbrirEnSubir || 'Sube el PDF de nuevo para elegir una página.';
       this.nuevo.hidden = false;
       this.nombre.value = '';
       this.direccion.focus();
@@ -268,7 +389,7 @@ export class Publicar {
   }
 
   async copiarEnlace() {
-    const url = this.direccion.value;
+    const url = this.base ? this.elegido().url : this.direccion.value;
     if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
@@ -349,7 +470,10 @@ export class Publicar {
          para que el lector no les invente uno, aunque el PDF no traiga numeros que leer (escaneado, o «Sin número»). Si no,
          los numeros impresos, como siempre. */
       const mesa = edicionDeMesa(c.folios, leido.paginas);
-      const hojas = mesa ? hojasDeEdicion(leido.datos, leido.anchos, leido.altos, mesa.folios, mesa.sin)
+      /* El capitulo o dia de cada hoja («Día 5») y el ancla del capitulo que empieza en ella: para el mensaje de compartir y
+         «Abrir en…» (solo si el PDF tiene las mismas hojas que la mesa) */
+      const capitulos = Array.isArray(c.hojasMesa) && c.hojasMesa.length === leido.paginas ? c.hojasMesa : null;
+      const hojas = mesa ? hojasDeEdicion(leido.datos, leido.anchos, leido.altos, mesa.folios, mesa.sin, capitulos)
         : hojasDeEdicion(leido.datos, leido.anchos, leido.altos, foliosDeEdicion(leido.candidatos, leido.paginas));
       if (hojas.error) { id = ''; this.falla(hojas.error === 'grande' ? 'edGrande' : 'edLargo', { max: 300 }); return; }
       rev.avisos.forEach((x) => this.falla(x.clave, x));

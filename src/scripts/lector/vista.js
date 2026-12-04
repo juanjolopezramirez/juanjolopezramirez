@@ -20,6 +20,7 @@ import { hojasSeguras, foliosDeHojas, lomoDeHojas, tapasDeHojas, PAGINAS_MAX } f
 import { preguntar } from './preguntar.js';
 import { claveDeEnlace } from './marcadores.js';
 import { limpiarFicha } from './ficha.js';
+import { hashDeVista } from './destino.js';
 
 const RENOVAR_MS = 7 * 60 * 1000;
 
@@ -33,7 +34,9 @@ function noAbre(red = false) {
   const texto = (red ? caja.dataset.red : caja.dataset.malo) || '';
   const estado = q('[data-vista-estado]');
   q('[data-vista-titulo]').hidden = true;
+  q('[data-vista-rosa]').hidden = true;
   estado.hidden = false;
+  estado.classList.remove('sr-only');
   estado.textContent = texto;
   q('[data-vista-abrir]').hidden = true;
   q('[data-vista-ayuda]').hidden = red;
@@ -111,9 +114,10 @@ function cuandoListo(fn) {
 
 async function iniciar() {
   if (!caja) return;
-  /* El secreto sale de la barra ANTES de hacer nada mas, tenga o no sentido */
-  const m = /^#k=([^&]*)$/.exec(location.hash);
-  let token = m ? m[1] : '';
+  /* El secreto sale de la barra ANTES de hacer nada mas, tenga o no sentido; con el, donde abrir («&p=12», lector/destino.js) */
+  const leido = hashDeVista(location.hash);
+  let token = leido.token;
+  let destino = leido.destino;
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* sin historial: sigue */ }
   if (!leerToken(token)) { noAbre(); return; }
 
@@ -161,8 +165,16 @@ async function iniciar() {
   setInterval(() => { if (!document.hidden) renovar(); }, RENOVAR_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultima > RENOVAR_MS - 60000) renovar(); });
 
+  q('[data-vista-rosa]').hidden = true;
   q('[data-vista-titulo]').textContent = libro.titulo;
   q('[data-vista-titulo]').hidden = false;
+  /* Ya se sabe el idioma del libro: la pagina lo dice (titulo y lectores de pantalla) */
+  if (libro.idioma) q('[data-vista-titulo]').setAttribute('lang', libro.idioma);
+  /* Los botones de la pagina, tambien en el idioma del libro (vista.astro trae los de cada idioma en vivo) */
+  for (const b of [q('[data-vista-abrir]'), q('[data-vista-reintentar]')]) {
+    const texto = b && libro.idioma ? b.getAttribute(`data-${libro.idioma}`) : '';
+    if (texto) { b.textContent = texto; b.setAttribute('lang', libro.idioma); }
+  }
   document.title = libro.titulo;
   const estado = q('[data-vista-estado]');
   estado.textContent = '';
@@ -176,10 +188,12 @@ async function iniciar() {
     document.dispatchEvent(new CustomEvent('lector:abrir', {
       detail: {
         titulo: libro.titulo, idioma: libro.idioma, paginas: libro.n, ratio: libro.ratio, blando: libro.blando,
-        board: libro.blando ? null : libro.tapas, lomo: libro.lomo, textos: libro.hojas, folios: libro.folios, marcas, src, ficha: libro.ficha,
+        board: libro.blando ? null : libro.tapas, lomo: libro.lomo, textos: libro.hojas, folios: libro.folios, marcas, src, ficha: libro.ficha, destino,
         alCerrar: () => { boton.hidden = false; boton.focus(); }
       }
     }));
+    /* La pagina del enlace se usa una vez: cerrar el libro y volver a abrirlo empieza en la tapa, como siempre */
+    destino = null;
   };
   boton.addEventListener('click', abrir);
   /* Si el lector no esta listo en unos segundos (site.js no cargo), el boton queda para intentarlo */

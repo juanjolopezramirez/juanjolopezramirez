@@ -32,6 +32,17 @@ import { limpiarLomoEdicion } from '../../lector/lomo.js';
 export const ENLACES_MAX = 200;
 export const AREA_MAX = 0.25;
 export const TEXTO_MAX = 30000;               // letras por pagina
+/* El capitulo o dia de cada hoja («Día 5», «Capítulo 2 · El desierto»): lo pone la mesa al subir la edicion, para el mensaje de
+   compartir y para «Abrir en…» (lector/destino.js: `ancla`, la del capitulo que empieza en esa hoja) */
+export const CAP_MAX = 120;
+const ANCLA_CAP = /^cap-[1-9][0-9]{0,3}$/;
+// eslint-disable-next-line no-control-regex
+const capLimpio = (v) => (typeof v === 'string' ? Array.from(v.replace(/[\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, CAP_MAX).join('').trim() : '');
+const ponerCapitulo = (hoja, c) => {
+  const cap = capLimpio(c && c.cap);
+  if (cap) hoja.cap = cap;
+  if (c && typeof c.ancla === 'string' && ANCLA_CAP.test(c.ancla)) hoja.ancla = c.ancla;
+};
 export const HOJAS_MAX_BYTES = 3500000;       // la base deja 4 MB (supabase/013_publicar.sql): aqui queda margen
 export const PAGINAS_MAX = 300;
 const HREF_MAX = 2000;
@@ -152,7 +163,7 @@ export function foliosDeHojas(hojas) {
 
 /* { text, links?, folio?, sinFolio? }, como una fila de pages.json (mas su numero impreso, si lo tiene, y `sinFolio: true` si el
    Taller sabe que esa hoja no lleva numero) */
-export function hojaDe(pagina, ancho, alto, paginas, folio = null, sinFolio = false) {
+export function hojaDe(pagina, ancho, alto, paginas, folio = null, sinFolio = false, capitulo = null) {
   const texto = String((pagina && pagina.texto) || '').replace(/\s+/g, ' ').trim().slice(0, TEXTO_MAX);
   const links = [];
   for (const a of Array.isArray(pagina && pagina.enlaces) ? pagina.enlaces : []) {
@@ -163,19 +174,20 @@ export function hojaDe(pagina, ancho, alto, paginas, folio = null, sinFolio = fa
   const hoja = links.length ? { text: texto, links } : { text: texto };
   if (folioBueno(folio)) hoja.folio = folio;
   if (sinFolio === true) hoja.sinFolio = true;
+  ponerCapitulo(hoja, capitulo);
   return hoja;
 }
 
 /* Todas las paginas: { hojas } o { error: 'paginas' | 'grande' }. Si no cabe en 4 MB se recorta el texto de cada
    pagina (lo que ayuda a quien no ve la imagen, no lo que se ve) y, si ni asi, no se guarda. `folios`: los de
    foliosDeEdicion (o nada: el lector contara las imagenes). */
-export function hojasDeEdicion(paginas, ancho, alto, folios = null, sinFolio = null) {
+export function hojasDeEdicion(paginas, ancho, alto, folios = null, sinFolio = null, capitulos = null) {
   const n = Array.isArray(paginas) ? paginas.length : 0;
   if (n < 1 || n > PAGINAS_MAX) return { error: 'paginas' };
   const medidas = (i) => (Array.isArray(ancho) ? ancho[i] : ancho);
   const altos = (i) => (Array.isArray(alto) ? alto[i] : alto);
   const folioDe = (i) => (Array.isArray(folios) ? folios[i] : null);
-  let hojas = paginas.map((p, i) => hojaDe(p, medidas(i), altos(i), n, folioDe(i), Array.isArray(sinFolio) && sinFolio[i] === true));
+  let hojas = paginas.map((p, i) => hojaDe(p, medidas(i), altos(i), n, folioDe(i), Array.isArray(sinFolio) && sinFolio[i] === true, Array.isArray(capitulos) ? capitulos[i] : null));
   const peso = () => new TextEncoder().encode(JSON.stringify(hojas)).length;
   if (peso() > HOJAS_MAX_BYTES) {
     hojas = hojas.map((h) => ({ ...h, text: h.text.slice(0, 1500) }));
@@ -210,6 +222,8 @@ export function hojasSeguras(hojas, n) {
     if (h && folioBueno(h.folio)) hoja.folio = h.folio;
     /* Una hoja que el Taller dijo sin numero (el respaldo de una tapa…): solo `true` */
     if (h && h.sinFolio === true) hoja.sinFolio = true;
+    /* El capitulo de la hoja y su ancla: texto en una linea con tope, y solo un ancla «cap-N» */
+    if (h) ponerCapitulo(hoja, h);
     /* El color de una tapa: solo en la primera y la ultima fila, y solo si es un color */
     const tapa = h && (i === 0 || i === n - 1) ? colorValido(h.tapa) : '';
     if (tapa) hoja.tapa = tapa;

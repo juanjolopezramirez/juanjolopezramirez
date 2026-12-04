@@ -185,6 +185,8 @@ const creditos = [...new Set(VIDEOS.map((v) => v.for).filter(Boolean))]
   <div class="compartir__fondo" data-compartir-fondo hidden></div>
   <section class="compartir" id="compartir-menu" role="dialog" aria-labelledby="compartir-t" data-compartir hidden>
     <h3 class="compartir__t" id="compartir-t" data-compartir-titulo></h3>
+    <!-- «Abrir en…» (solo desde el lector de PDF): la pagina donde abre el enlace; lo llena site.js -->
+    <label class="compartir__abrir" data-compartir-abrir-caja hidden><span data-compartir-abrir-rotulo></span><select data-compartir-abrir></select></label>
     <ul class="compartir__lista">
       <li><a class="compartir__op" data-compartir-op="whatsapp" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><Icon id="whatsapp" /><span>WhatsApp</span></a></li>
       <li><a class="compartir__op" data-compartir-op="correo"><Icon id="mail" /><span data-compartir-correo></span></a></li>

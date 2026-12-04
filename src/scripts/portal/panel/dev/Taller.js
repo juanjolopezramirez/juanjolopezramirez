@@ -1210,8 +1210,21 @@ export class Taller extends Seccion {
       /* Las tapas que eligio el autor («Lomo ▾»: su color, o el del lomo); vacias si no eligio nada: gana el color medido */
       tapas: ((e) => [e.delante, e.detras])(estiloDeLomo(p.lomo, this.obra.titulo, {})),
       /* El lomo para el enlace privado (Publicar.js le pone una copia pequeña de su imagen: taller/LomoSubido.js) */
-      lomo: contextoDeLomo(p, (r) => this.imagenes.dame(r), this.obra.id)
+      lomo: contextoDeLomo(p, (r) => this.imagenes.dame(r), this.obra.id),
+      /* Cada hoja de la mesa: su numero (o el nombre de su tapa), el capitulo o dia donde esta («Día 5») y, en la primera hoja de
+         cada capitulo, su ancla: para el mensaje de compartir y «Abrir en…» (Publicar.js); y la hoja que se mira ahora */
+      hojasMesa: this.hojasParaCompartir(),
+      actual: this.mesa.paginaActual()
     };
+  }
+
+  hojasParaCompartir() {
+    const m = this.mesa, nombres = m.nombresDeCapitulos(), portada = m.conPortada();
+    return m.paginas.map((q, k) => {
+      const n = m.nombreDePagina(k + 1), i = q.vivo ? m.vivos.indexOf(q.vivo) : -1;
+      const tapa = i < 0 || (portada && i === 0) || q.vivo.rol === 'contraportada';
+      return { folio: n.folio || 0, clave: n.clave || '', cap: tapa || nombres[i] === this.tx.capituloSinNombre ? '' : nombres[i] || '', ancla: !tapa && q.vivo.primera === k + 1 ? `cap-${i + 1}` : '' };
+    });
   }
 
   /* ---- Copias ---- */
