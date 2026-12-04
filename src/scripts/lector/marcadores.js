@@ -168,7 +168,9 @@ export function crearMarcadores(almacen, clave, n, { ahora = () => Math.floor(Da
   };
 }
 
-/* COMO SE NOMBRA UNA HOJA: por su numero impreso; sin el, la portada, la contratapa, o la hoja contada desde 1.
+/* COMO SE NOMBRA UNA HOJA: por su numero (el mismo que la barra y el campo «Pág.», pliegos.js → etiquetaDeHoja); sin el, la
+   portada, la contratapa, o una hoja de en medio sin numero (las de antes del «1» impreso), que se dice «Hoja 2 (sin número)»
+   con su lugar en el libro para que no se confunda con la «Pág. 2» de verdad.
      nombreDeHoja(p, folio, n) → { k: 'pag' | 'portada' | 'contratapa' | 'hoja', n: <numero> | null } */
 export function nombreDeHoja(p, folio, n) {
   if (Number.isInteger(folio)) return { k: 'pag', n: folio };

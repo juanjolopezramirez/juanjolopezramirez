@@ -102,19 +102,25 @@ export function folioDeTextos(items, alto) {
 }
 
 /* LOS FOLIOS DE TODO EL LIBRO, de los numeros que se leyeron pagina por pagina (`candidatos`: un numero o null por pagina).
-   Como tools/books.py offset(): cada numero vota por un desfase (pagina + 1 - numero) y gana el que mas votos tiene. Entre la
-   primera y la ultima pagina que votaron por el ganador, cada pagina lleva su numero (tambien las que no lo tienen impreso,
-   como el comienzo de un capitulo); fuera de ahi (tapa, portadilla, contratapa), ninguno. Si el voto es flojo (menos de dos
-   paginas de acuerdo, o no son mas de la mitad de las que tienen un numero) no se inventa nada: todo null. */
+   Como tools/books.py offset(): cada numero vota por un desfase (pagina + 1 - numero) y gana el que mas votos tiene.
+   La cuenta es UNA sola, la misma que la del PDF impreso: la tapa (la primera hoja) y la contratapa no llevan numero, y TODA hoja
+   de en medio lleva el suyo con el desfase ganador (pagina + 1 - desfase), lleve o no el numero impreso (el comienzo de un
+   capitulo, las hojas de PDF escaneado sin texto del principio, las del final). Lo unico que queda sin numero es lo que el
+   desfase deja en 0 o menos (las hojas de antes del «1» impreso: no hay numeros romanos) o lo que pasa de FOLIO_MAX.
+   La ultima hoja es la contratapa, salvo que lleve impreso un numero que concuerda con el desfase ganador (un libro sin contratapa).
+   Si el voto es flojo (menos de dos paginas de acuerdo, o no son mas de la mitad de las que tienen un numero) o no hay ningun
+   numero impreso, el desfase es 1: la hoja que sigue a la tapa es la 1. */
 export const VOTOS_MIN = 2;
+export const DESFASE_SIN_VOTOS = 1;
 export function foliosDeEdicion(candidatos, n) {
   const total = Number.isInteger(n) && n > 0 ? Math.min(n, PAGINAS_MAX) : 0;
   const salida = new Array(total).fill(null);
-  if (!Array.isArray(candidatos)) return salida;
+  if (total < 2) return salida;                     // una sola hoja es la tapa: sin numero
+  const lista = Array.isArray(candidatos) ? candidatos : [];
   const votos = new Map();
   let numerados = 0;
   for (let i = 0; i < total; i++) {
-    const c = candidatos[i];
+    const c = lista[i];
     if (!folioBueno(c)) continue;
     numerados++;
     const d = i + 1 - c;
@@ -122,24 +128,23 @@ export function foliosDeEdicion(candidatos, n) {
   }
   let off = null, mas = 0;
   for (const [d, v] of votos) if (v > mas) { off = d; mas = v; }
-  if (off == null || mas < VOTOS_MIN || mas * 2 <= numerados) return salida;
-  let a = -1, b = -1;
-  for (let i = 0; i < total; i++) {
-    if (folioBueno(candidatos[i]) && i + 1 - candidatos[i] === off) { if (a < 0) a = i; b = i; }
-  }
-  for (let i = a; i <= b; i++) {
+  if (off == null || mas < VOTOS_MIN || mas * 2 <= numerados) off = DESFASE_SIN_VOTOS;
+  for (let i = 1; i < total; i++) {
     const f = i + 1 - off;
-    salida[i] = folioBueno(f) ? f : null;
+    if (!folioBueno(f)) continue;
+    if (i === total - 1 && !(folioBueno(lista[i]) && lista[i] === f)) continue;   // la contratapa
+    salida[i] = f;
   }
   return salida;
 }
 
-/* Los folios que trae una edicion ya guardada (las filas de hojasSeguras): la lista, o null si no hay ninguno (un enlace
-   de antes de los folios, o un libro sin numeros) y el lector cuenta las imagenes, de la 1 a la n. */
+/* Los folios que trae una edicion ya guardada (las filas de hojasSeguras): la lista, o null si no hay hojas. Una edicion de antes
+   solo traia los numeros de la primera a la ultima hoja con numero impreso (y un enlace mas viejo, ninguno): se vuelve a hacer la
+   cuenta con esos numeros como candidatos, asi que un enlace ya compartido queda numerado igual que uno nuevo, sin volver a subirlo. */
 export function foliosDeHojas(hojas) {
   if (!Array.isArray(hojas) || !hojas.length) return null;
-  const lista = hojas.map((h) => (h && folioBueno(h.folio) ? h.folio : null));
-  return lista.some((f) => f != null) ? lista : null;
+  const candidatos = hojas.map((h) => (h && folioBueno(h.folio) ? h.folio : null));
+  return foliosDeEdicion(candidatos, hojas.length);
 }
 
 /* { text, links?, folio? }, como una fila de pages.json (mas su numero impreso, si lo tiene) */

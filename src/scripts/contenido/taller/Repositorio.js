@@ -253,7 +253,8 @@ const CAMPOS = {
 /* Si la red falla, el cliente de Supabase no lanza: devuelve un error SIN codigo. Eso es «sin red»,
    y el guardado lo reintenta; confundirlo con otro error lo dejaria callado para siempre. */
 const CLAVES = { 42501: 'permiso', P0002: 'noExiste', 23514: 'lleno', TA001: 'lleno' };
-const claveError = (e) => (!e.code ? 'red' : CLAVES[e.code] || 'generico');
+/* Una columna o tabla que la base no tiene (42703, 42P01, PGRST2xx): fallo nuestro, no «intenta otra vez» (ver claveDeErrorBase) */
+const claveError = (e) => (!e.code ? 'red' : CLAVES[e.code] || (/^(42703|42P01|PGRST20[0-5])$/.test(e.code) ? 'base' : 'generico'));
 
 export class RepositorioTallerSupabase {
   constructor(sb) { this.sb = sb; }

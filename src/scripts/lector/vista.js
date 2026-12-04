@@ -83,8 +83,8 @@ async function pedir(cfg, token, renovar) {
    `ficha`: la del «ⓘ» (016), otra vez limpia (lector/ficha.js); {} si la edicion no trae.
    `tapas`: [delante, detras], los colores del carton que trae la edicion (PaginasEdicion.tapasDeHojas), o null: el lector usa
    el de su hoja de estilo.
-   `folios`: los numeros impresos de cada pagina (las ediciones nuevas los traen en sus hojas), o null: el lector cuenta las
-   imagenes como antes. `idioma`: el del libro, si tiene la forma de un idioma; si no, null (el lector usa el de la pagina). */
+   `folios`: el numero de cada pagina (PaginasEdicion.foliosDeHojas): TODA hoja entre las tapas lleva el suyo, tambien en un enlace
+   viejo que solo traia los de la primera a la ultima hoja con numero impreso; la tapa y la contratapa, ninguno. `idioma`: el del libro, si tiene la forma de un idioma; si no, null (el lector usa el de la pagina). */
 function revisar(d, cfg) {
   if (!d || typeof d !== 'object') return null;
   const n = d.paginas;

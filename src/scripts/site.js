@@ -17,7 +17,7 @@ import { idDeHash, leerUltimo, guardarUltimo, variante, ola, coincide, normaliza
 import { estiloLomoLector, limpiarLomoEdicion } from './lector/lomo.js';
 import { LIBROS, TIPOS, SECCIONES } from '../data/biblioteca.js';
 /* Las ayudas para recorrer un libro largo (Volver, la barra, Contenido, RePag/AvPag): una sola cuenta, en scripts/lector/ */
-import { barraDePliego, hojaDelContenido, idiomaDelLector, leerPagina, numeracion, otraEdicion, paginasDe, pliegoALaVuelta, pliegoDe, rotuloDeVuelta } from './lector/pliegos.js';
+import { barraDePliego, etiquetaDeHoja, hojaDelContenido, idiomaDelLector, leerPagina, numeracion, otraEdicion, paginasDe, pliegoALaVuelta, pliegoDe, rotuloDeVuelta } from './lector/pliegos.js';
 import { crearRecorrido } from './lector/recorrido.js';
 /* La estanteria de «Libros» que se pasa de lado (Recursos): lo que se le puede pedir. El
    carrusel (scripts/estanteria.js) se baja con import() solo donde hay estanteria. */
@@ -2069,10 +2069,10 @@ function initBook() {
       : el('book-title').textContent);
     /* El campo «Pág.» y la pastilla del asa dicen lo mismo que el folio. Lo que se esta escribiendo no se pisa. */
     if (d.activeElement !== campo && !dragBar) campo.value = rotuloDe(vis);
-    /* Sin numero: la tapa, la contratapa, o (unas guardas, o un libro sin numeros) las hojas tal cual, contadas desde 1 */
+    /* Sin numero: la tapa, la contratapa o una hoja de antes del «1» impreso (pliegos.js → etiquetaDeHoja). Nunca se cuentan
+       imagenes: una sola numeracion en el campo, la barra y el asa. */
     asaFolio.textContent = nums.length ? nums.join('–') + ' / ' + total
-      : vis[0] === 0 ? tl('portada') : vis[vis.length - 1] >= n - 1 ? tl('contratapa')
-      : vis.map((x) => x + 1).join('–') + ' / ' + n;
+      : tl(etiquetaDeHoja(num, vis[0] === 0 ? 0 : vis[vis.length - 1], n).clave);
 
     flipBox.querySelectorAll('.flip__page').forEach((p, x) => {
       const on = vis.includes(x);
@@ -2116,11 +2116,8 @@ function initBook() {
   let dragBar = false;        // el dedo (o el raton) esta sobre la barra
   const textoBarra = (valor) => {
     const x = Math.max(0, Math.min(count() - 1, Math.round(Number(valor)) - 1));
-    const num = folioNum(x);
-    if (num != null) return tl('paginaDe').replace('{n}', num).replace('{t}', folioTotal());
-    if (x === 0) return tl('portada');
-    if (x === count() - 1) return tl('contratapa');
-    return tl('paginaDe').replace('{n}', x + 1).replace('{t}', count());
+    const e = etiquetaDeHoja(num, x, count());
+    return e.folio != null ? tl('paginaDe').replace('{n}', e.folio).replace('{t}', folioTotal()) : tl(e.clave);
   };
   function pintarBarra() {
     if (!ruta || !fb) return;

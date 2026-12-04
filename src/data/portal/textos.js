@@ -383,7 +383,7 @@ export const PORTAL_TEXTOS = {
         notaPuesta: 'Nota puesta.', notaGuardada: 'Nota guardada.', notaQuitada: 'Nota quitada.', notaCitasPuestas: '{n} referencias marcadas.',
         otraFuenteAyuda: 'El nombre exacto en Google Fonts', usarFuente: 'Usar esta letra', etiquetaEditor: 'El texto del capítulo',
         llavesEnPdf: 'Estas llaves saldrán tal cual en el PDF: {llaves}.', imagenesSinAlt: 'A {n} imágenes les falta decir qué muestran.', preparandoPdf: 'Preparando el PDF…',
-        estados: { sucio: 'Sin guardar…', guardando: 'Guardando…', guardado: 'Guardado', red: 'Sin conexión. Lo volveré a intentar.', conflicto: 'Guardado detenido', permiso: 'Sin permiso', lleno: 'No cabe' },
+        estados: { sucio: 'Sin guardar…', guardando: 'Guardando…', guardado: 'Guardado', red: 'Sin conexión. Lo volveré a intentar.', conflicto: 'Guardado detenido', permiso: 'Sin permiso', lleno: 'No cabe', base: 'No pude guardarlo en la base de datos. El fallo no es tuyo.' },
         tituloVista: 'El libro listo para imprimir', paginasDelLibro: 'Páginas del libro', opciones: 'Opciones de lo elegido', palabras: 'palabras', pagDe: 'Pág. {n} de {total}', pagina2: 'Página',
         arrastrarCapitulo: 'Arrástralo para mover el capítulo', arrastrarPagina: 'Arrástrala para cambiarla de lugar',
         verZonaSegura: 'Zona segura', zonaSegura: 'Zona segura', pasaMargen: 'Algo pasa el margen', llegaAlBorde: 'Llega al borde de la hoja',
@@ -970,6 +970,7 @@ export const PORTAL_TEXTOS = {
       faltaCodigo: 'Para esto hace falta el código de tu app. Sal y vuelve a entrar.',
       tableroSemana: 'Esa semana no vale. Recarga la página.',
       tableroPiedraVacia: 'Elige un área.',
+      base: 'No pude guardarlo en la base de datos. El fallo no es tuyo.',
       generico: 'Algo no salió bien. Intenta otra vez.'
     }
   }

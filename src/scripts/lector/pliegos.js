@@ -155,9 +155,11 @@ export function proximaVuelta(pila, actual) {
 }
 
 /* LA NUMERACION QUE SE VE. La barra cuenta imagenes (de 0 a n - 1); la gente lee el numero impreso al pie de la hoja.
-   - sin `offset`: cada imagen es una pagina, de la 1 a la n (la tapa es la 1).
-   - con `offset` (tools/books.py lo lee del pie de las paginas): la tapa y la contratapa no llevan numero, y la imagen `x`
-     lleva el `x + 1 - offset` (si da 1 o mas).
+   UNA SOLA cuenta para los libros de Recursos y para los enlaces privados: la tapa y la contratapa NUNCA llevan numero.
+   - sin `offset` (el libro no imprime numeros, o el que trae no vale): la hoja que sigue a la tapa es la 1, y asi hasta la
+     que va antes de la contratapa (es lo mismo que `offset: 1`).
+   - con `offset` (tools/books.py lo lee del pie de las paginas): la imagen `x` lleva el `x + 1 - offset` (si da 1 o mas;
+     las hojas de antes del «1» impreso no llevan numero).
    - con `folios`: la lista ya hecha, un numero (o null) por imagen; manda sobre `offset`.
    Devuelve { folioDe(indice) → numero | null, indiceDe(folio) → indice | -1, anterior(folio) → el numero que existe igual
    o justo por debajo (o null), total (el ultimo numero), primero, ultimo }.
@@ -177,8 +179,10 @@ export function numeracion(n, { offset = null, folios = null } = {}) {
   for (let x = 0; x < cuantas; x++) {
     let f;
     if (Array.isArray(folios)) f = bueno(folios[x]) ? folios[x] : null;
-    else if (off == null) f = x + 1;
-    else f = x > 0 && x < cuantas - 1 && x + 1 - off >= 1 ? x + 1 - off : null;
+    else {
+      const o = off == null ? 1 : off;
+      f = x > 0 && x < cuantas - 1 && x + 1 - o >= 1 ? x + 1 - o : null;
+    }
     if (f != null && !bueno(f)) f = null;
     lista[x] = f;
     if (f == null) continue;
@@ -201,6 +205,19 @@ export function numeracion(n, { offset = null, folios = null } = {}) {
     total: ultimo == null ? 0 : ultimo,
     primero, ultimo,
   };
+}
+
+/* COMO SE LLAMA UNA HOJA EN LA BARRA Y EN EL ASA (una sola cuenta, la de numeracion()): { folio } si lleva numero; si no, la
+   tapa ({ clave: 'portada' }), la contratapa ({ clave: 'contratapa' }) o una hoja sin numero de en medio ({ clave: 'sinNumero':
+   las de antes del «1» impreso). Nunca «x / n» contando imagenes: esa era una segunda numeracion que no coincidia con la del campo. */
+export function etiquetaDeHoja(num, x, n) {
+  const ultima = Number.isInteger(n) && n > 0 ? n - 1 : 0;
+  const i = Number.isFinite(x) ? Math.max(0, Math.min(ultima, Math.round(x))) : 0;
+  const f = num && typeof num.folioDe === 'function' ? num.folioDe(i) : null;
+  if (f != null) return { folio: f };
+  if (i === 0) return { clave: 'portada' };
+  if (i === ultima) return { clave: 'contratapa' };
+  return { clave: 'sinNumero' };
 }
 
 /* «VOLVER», CON SU NOMBRE. A donde lleva el proximo «Volver» (un pliego por su primera pagina) dicho como se lee:

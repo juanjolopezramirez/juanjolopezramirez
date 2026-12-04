@@ -6,11 +6,11 @@
    decide si hubo conflicto es Repositorio.decidir(), nunca el reloj.
 
    `guardar()` devuelve { ok } o { error }. Estados: sucio, guardando, guardado, red, conflicto,
-   permiso, lleno.
+   permiso, lleno, base.
 
    LO QUE PASA SI FALLA. Lo escrito sigue marcado como sin guardar, siempre:
      conflicto        se detiene hasta que el fundador decida (`seguir`)
-     lleno, permiso   no se reintenta solo, pero el proximo cambio vuelve a probar: al recortar
+     lleno, permiso, base   no se reintenta solo, pero el proximo cambio vuelve a probar: al recortar
                       el capitulo, o al volver a entrar, se guarda
      cualquier otro   se reintenta solo, cada vez mas espaciado (la red va y viene) */
 const INACTIVO_MS = 2000;
@@ -62,7 +62,7 @@ export class Autoguardado {
     this.desde = Date.now();
     const motivo = (r && r.error) || 'red';
     if (motivo === 'conflicto') { this.parado = true; this.alEstado('conflicto'); return; }
-    if (motivo === 'lleno' || motivo === 'permiso') { this.alEstado(motivo); return; }
+    if (motivo === 'lleno' || motivo === 'permiso' || motivo === 'base') { this.alEstado(motivo); return; }
     this.alEstado('red');
     this.reloj = setTimeout(() => this.correr(), this.espera);
     this.espera = Math.min(this.espera * 2, this.reintentoTopeMs);

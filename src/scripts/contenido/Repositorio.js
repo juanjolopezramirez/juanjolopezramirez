@@ -30,6 +30,9 @@ export function claveDeErrorBase(error) {
   if (codigo === '42501' || codigo === 'PGRST301' || codigo === 'PGRST302') return 'permiso';
   if (codigo === '23505') return 'repetido';
   if (codigo === '23514' || codigo === '22P02' || codigo === '23502') return 'invalido';
+  /* Una columna o una tabla que la base no tiene (42703, 42P01; PGRST2xx: PostgREST no la ve): el fallo es de nuestro lado,
+     no de quien escribe. Se dice aparte para no confundirlo con «intenta otra vez», que aqui no arregla nada. */
+  if (codigo === '42703' || codigo === '42P01' || /^PGRST20[0-5]$/.test(codigo)) return 'base';
   /* (sin red, supabase-js trae el TypeError del navegador en el mensaje) */
   if (error && /TypeError|NetworkError|network|Load failed/i.test(String(error.message || ''))) return 'red';
   return 'generico';
@@ -141,11 +144,16 @@ export class RepositorioSupabase {
       return { entradas: juntar(this.Tipo, a.data || [], b.data || []) };
     } catch (e) { return { error: 'red', entradas: [] }; }
   }
-  /* ¿Hay ya algo con ese id (en su tabla o en borradores)? Y si lo hay, ¿de otra clase? */
+  /* ¿Hay ya algo con ese id (en su tabla o en borradores)? Y si lo hay, ¿de otra clase?
+     Solo `casas` tiene la columna `clase` (007): pedirla a `biblioteca` o a `etapas` es un 400 de la base («column
+     biblioteca.clase does not exist») y ni se guardaba ni se publicaba. Se pide solo si el Tipo tiene clase.
+     (`borradores` si la tiene siempre, pero tampoco hace falta pedirla si el Tipo no tiene clase.) */
+  columnasDeId() { return this.Tipo.clase ? 'id,clase' : 'id'; }
   async ocupado(id) {
+    const cols = this.columnasDeId();
     const [a, b] = await Promise.all([
-      this.tabla().select('id,clase').eq('id', id).maybeSingle(),
-      this.sb.from('borradores').select('id,clase').eq('tabla', this.Tipo.tabla).eq('id', id).maybeSingle()
+      this.tabla().select(cols).eq('id', id).maybeSingle(),
+      this.sb.from('borradores').select(cols).eq('tabla', this.Tipo.tabla).eq('id', id).maybeSingle()
     ]);
     if (a.error || b.error) return { error: claveDeErrorBase(a.error || b.error) };
     const otra = (x) => !!(x && this.Tipo.clase && x.clase !== this.Tipo.clase);

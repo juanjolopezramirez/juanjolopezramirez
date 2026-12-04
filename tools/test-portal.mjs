@@ -429,7 +429,7 @@ ok('ni en lo compilado (dist/), si existe', () => {
 ok('«service_role» solo aparece en el guardian (estado.js y config.js)', () => {
   const donde = aBuscar.filter((f) => /service_role/i.test(leer(f)) && !f.startsWith('supabase/') && f !== 'PORTAL.md' && f !== 'README.md');
   /* `.env.example` la nombra solo para decir que NO se ponga. */
-  const permitidos = ['src/scripts/portal/estado.js', 'src/scripts/portal/config.js', '.env.example', 'tools/test-taller-base.mjs', 'tools/test-lectores.mjs'];   // las dos ultimas solo crean el ROL de mentira de sus pruebas
+  const permitidos = ['src/scripts/portal/estado.js', 'src/scripts/portal/config.js', '.env.example', 'tools/test-taller-base.mjs', 'tools/test-lectores.mjs', 'tools/test-publicar-base.mjs'];   // las tres ultimas solo crean el ROL de mentira de sus pruebas (013 y 014 lo nombran)
   assert.deepEqual(donde.filter((f) => !permitidos.includes(f)), []);
 });
 ok('.env no se sube, .env.example no lleva valores', () => {

@@ -361,12 +361,23 @@ await ok('el sonido en un viaje: una hoja de cada tres, las de carton siempre', 
 });
 
 console.log('la numeracion que se ve y el campo «Pág.»');
-await ok('numeracion sin offset: cada imagen es una pagina, de la 1 a la n', () => {
+await ok('numeracion sin offset: la tapa y la contratapa no llevan numero, y las de en medio van de la 1 a la n - 2', () => {
   const N = P.numeracion(11);
-  assert.equal(N.total, 11); assert.equal(N.primero, 1); assert.equal(N.ultimo, 11);
-  assert.equal(N.folioDe(0), 1); assert.equal(N.folioDe(10), 11);
+  assert.equal(N.total, 9); assert.equal(N.primero, 1); assert.equal(N.ultimo, 9);
+  assert.equal(N.folioDe(0), null); assert.equal(N.folioDe(1), 1); assert.equal(N.folioDe(9), 9); assert.equal(N.folioDe(10), null);
   assert.equal(N.folioDe(11), null); assert.equal(N.folioDe(-1), null); assert.equal(N.folioDe(1.5), null);
-  assert.equal(N.indiceDe(7), 6); assert.equal(N.indiceDe(12), -1); assert.equal(N.indiceDe(0), -1);
+  assert.equal(N.indiceDe(7), 7); assert.equal(N.indiceDe(10), -1); assert.equal(N.indiceDe(0), -1);
+  /* es lo mismo que decir que el 1 va justo despues de la tapa */
+  const M = P.numeracion(11, { offset: 1 });
+  assert.deepEqual([...Array(11).keys()].map(N.folioDe), [...Array(11).keys()].map(M.folioDe));
+});
+await ok('numeracion sin offset: un libro de una o dos hojas es solo tapa (y contratapa), sin numeros', () => {
+  for (const n of [1, 2]) {
+    const N = P.numeracion(n);
+    assert.equal(N.primero, null); assert.equal(N.total, 0);
+    for (let i = 0; i < n; i++) assert.equal(N.folioDe(i), null);
+  }
+  assert.equal(P.numeracion(3).folioDe(1), 1);
 });
 await ok('numeracion con offset: tapa y contratapa sin numero, y lo de antes del 1 tampoco', () => {
   const N = P.numeracion(12, { offset: 2 });          // tapa, guarda, 1 … 9, contratapa
@@ -389,20 +400,20 @@ await ok('numeracion con una lista de folios: manda sobre el offset; sin paginas
   assert.deepEqual(P.leerPagina('3', V), { error: 'no-numero' });
 });
 await ok('leerPagina: solo cifras, «p. 12» vale, de «4–5» se lee el 4', () => {
-  const N = P.numeracion(11);
-  assert.deepEqual(P.leerPagina('7', N), { indice: 6, ajustado: null });
-  assert.deepEqual(P.leerPagina(' p. 10 ', N), { indice: 9, ajustado: null });
-  assert.deepEqual(P.leerPagina('4–5', N), { indice: 3, ajustado: null });
-  assert.deepEqual(P.leerPagina('4-5', N), { indice: 3, ajustado: null });
-  assert.deepEqual(P.leerPagina('6—7', N), { indice: 5, ajustado: null });
-  assert.deepEqual(P.leerPagina(7, N), { indice: 6, ajustado: null });
+  const N = P.numeracion(13);                        // tapa, 1 … 11, contratapa
+  assert.deepEqual(P.leerPagina('7', N), { indice: 7, ajustado: null });
+  assert.deepEqual(P.leerPagina(' p. 10 ', N), { indice: 10, ajustado: null });
+  assert.deepEqual(P.leerPagina('4–5', N), { indice: 4, ajustado: null });
+  assert.deepEqual(P.leerPagina('4-5', N), { indice: 4, ajustado: null });
+  assert.deepEqual(P.leerPagina('6—7', N), { indice: 6, ajustado: null });
+  assert.deepEqual(P.leerPagina(7, N), { indice: 7, ajustado: null });
 });
 await ok('leerPagina: fuera del libro se ajusta a la primera o a la ultima; «0» es bajo', () => {
   const N = P.numeracion(11);
-  assert.deepEqual(P.leerPagina('99', N), { indice: 10, ajustado: 'alto' });
-  assert.deepEqual(P.leerPagina('0', N), { indice: 0, ajustado: 'bajo' });
-  assert.deepEqual(P.leerPagina('000', N), { indice: 0, ajustado: 'bajo' });
-  assert.deepEqual(P.leerPagina('99999999999999', N), { indice: 10, ajustado: 'alto' });
+  assert.deepEqual(P.leerPagina('99', N), { indice: 9, ajustado: 'alto' });
+  assert.deepEqual(P.leerPagina('0', N), { indice: 1, ajustado: 'bajo' });
+  assert.deepEqual(P.leerPagina('000', N), { indice: 1, ajustado: 'bajo' });
+  assert.deepEqual(P.leerPagina('99999999999999', N), { indice: 9, ajustado: 'alto' });
   const O = P.numeracion(12, { offset: 2 });
   assert.deepEqual(P.leerPagina('1', O), { indice: 2, ajustado: null });
   assert.deepEqual(P.leerPagina('9', O), { indice: 10, ajustado: null });
@@ -423,11 +434,11 @@ await ok('leerPagina: vacio y letras son errores distintos', () => {
 await ok('el campo cae en el pliego correcto con numero par e impar de paginas', () => {
   for (const n of [10, 11]) {
     const N = P.numeracion(n);
-    for (let f = 1; f <= n; f++) {
+    for (let f = 1; f <= n - 2; f++) {
       const r = P.leerPagina(String(f), N);
-      assert.ok(P.paginasDe(P.pliegoDe(r.indice, n), n).includes(f - 1), `${n}: pag ${f}`);
+      assert.ok(P.paginasDe(P.pliegoDe(r.indice, n), n).includes(f), `${n}: pag ${f}`);
     }
-    assert.equal(P.pliegoDe(P.leerPagina('999', N).indice, n), P.pliegoDe(n - 1, n));
+    assert.equal(P.leerPagina('999', N).indice, n - 2, 'la contratapa no tiene numero: la ultima con numero');
   }
 });
 await ok('folios hostiles: enormes, negativos, no enteros, repetidos y listas largas responden rapido y con sentido', () => {
@@ -458,8 +469,8 @@ await ok('folios hostiles: enormes, negativos, no enteros, repetidos y listas la
   assert.deepEqual(P.leerPagina('99999', F), { indice: 99998, ajustado: null });
   assert.equal(F.folioDe(P.PAGINAS_LECTOR_MAX), null, 'mas imagenes que el tope: no se cuentan');
   /* un offset fuera de sitio no rompe nada */
-  assert.equal(P.numeracion(5, { offset: -3 }).total, 5);
-  assert.equal(P.numeracion(5, { offset: 1e9 }).total, 5);
+  assert.equal(P.numeracion(5, { offset: -3 }).total, 3, 'sin un offset que valga: como si el 1 fuera la hoja que sigue a la tapa');
+  assert.equal(P.numeracion(5, { offset: 1e9 }).total, 3);
   assert.ok(performance.now() - t0 < 3000, `rapido (${Math.round(performance.now() - t0)} ms)`);
 });
 await ok('el rotulo de «Volver»: numero impreso, tapa, contratapa o solo «Volver» para las guardas', () => {
@@ -478,10 +489,11 @@ await ok('el rotulo de «Volver»: numero impreso, tapa, contratapa o solo «Vol
   assert.deepEqual(P.rotuloDeVuelta(9, 11, H.folioDe), { clave: 'volverContra' });
   assert.equal(P.rotuloDeVuelta(null, 11, H.folioDe), null);
   assert.equal(P.rotuloDeVuelta(20, 11, H.folioDe), null);
-  /* sin offset (Ahavá): la tapa es la 1 */
+  /* sin offset (Ahavá): la tapa y la contratapa no llevan numero, la hoja que sigue a la tapa es la 1 */
   const S = P.numeracion(11);
-  assert.deepEqual(P.rotuloDeVuelta(0, 11, S.folioDe), { folios: '1' });
-  assert.deepEqual(P.rotuloDeVuelta(1, 11, S.folioDe), { folios: '2–3' });
+  assert.deepEqual(P.rotuloDeVuelta(0, 11, S.folioDe), { clave: 'volverTapa' });
+  assert.deepEqual(P.rotuloDeVuelta(1, 11, S.folioDe), { folios: '1–2' });
+  assert.deepEqual(P.rotuloDeVuelta(9, 11, S.folioDe), { folios: '9' }, 'el ultimo pliego: la 9 junto a la contratapa, que no lleva numero');
   for (const k of ['volverTapa', 'volverContra', 'volverSolo']) for (const l of ['es', 'en']) assert.ok(UI[l]['lector.' + k], `${l} lector.${k}`);
 });
 await ok('proximaVuelta mira sin sacar, y dice lo mismo que sacarVuelta', () => {
@@ -802,10 +814,10 @@ await ok('foliosDeEdicion: tapa sin numero y 4 hojas de principio, luego 1, 2, 3
   assert.equal(num.indiceDe(1), 5);
   assert.equal(P.leerPagina('5', num).indice, 9);
 });
-await ok('foliosDeEdicion: un «139» suelto al pie de 2 paginas no inventa numeros', () => {
+await ok('foliosDeEdicion: un «139» suelto al pie de 2 paginas no inventa numeros: la cuenta empieza en la 1 tras la tapa', () => {
   const n = 12;
   const f = PE.foliosDeEdicion(leerLibro(n, (i) => (i === 3 || i === 8 ? 139 : null)), n);
-  assert.deepEqual(f, new Array(n).fill(null));
+  assert.deepEqual(f, [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, null]);
   /* y en un libro numerado, el 139 suelto pierde la votacion y su pagina lleva el numero de verdad */
   const g = PE.foliosDeEdicion(leerLibro(n, (i) => (i === 4 ? 139 : i >= 1 && i <= 10 ? i : null)), n);
   assert.equal(g[4], 4);
@@ -813,25 +825,124 @@ await ok('foliosDeEdicion: un «139» suelto al pie de 2 paginas no inventa nume
   assert.equal(g[10], 10);
   assert.equal(g[0], null);
 });
-await ok('foliosDeEdicion: sin numeros, todo null; foliosDeHojas da null y el lector cuenta las imagenes', () => {
+await ok('foliosDeEdicion: sin ningun numero impreso, la hoja tras la tapa es la 1; tapa y contratapa sin numero', () => {
   const n = 8;
   const f = PE.foliosDeEdicion(leerLibro(n, () => null), n);
-  assert.deepEqual(f, new Array(n).fill(null));
+  assert.deepEqual(f, [null, 1, 2, 3, 4, 5, 6, null]);
   const r = PE.hojasDeEdicion(Array.from({ length: n }, () => ({ texto: 'x' })), 100, 200, f);
-  assert.ok(r.hojas.every((h) => !('folio' in h)));
-  assert.equal(PE.foliosDeHojas(PE.hojasSeguras(r.hojas, n)), null);
+  assert.deepEqual(r.hojas.map((h) => h.folio), [undefined, 1, 2, 3, 4, 5, 6, undefined]);
+  assert.deepEqual(PE.foliosDeHojas(PE.hojasSeguras(r.hojas, n)), f);
   const num = P.numeracion(n, { folios: PE.foliosDeHojas(r.hojas) });
-  assert.equal(num.folioDe(0), 1, 'como antes: la tapa es la 1');
-  assert.equal(num.total, n);
+  assert.equal(num.folioDe(0), null, 'la tapa no lleva numero');
+  assert.equal(num.primero, 1); assert.equal(num.total, 6);
+  assert.deepEqual(P.leerPagina('0', num), { indice: 1, ajustado: 'bajo' });
+  assert.deepEqual(P.leerPagina('4', num), { indice: 4, ajustado: null });
+});
+await ok('foliosDeEdicion: TODA hoja entre las tapas lleva numero con el desfase ganador (PDF escaneado sin texto al principio)', () => {
+  /* tapa, 5 hojas de PDF sin texto (1-5), texto numerado de la 6 a la 17 (el 6 al 17 impreso), un comienzo de capitulo sin numero, contratapa */
+  const n = 20;
+  const f = PE.foliosDeEdicion(leerLibro(n, (i) => (i >= 6 && i <= 17 && i !== 10 ? i : null)), n);
+  assert.deepEqual(f, [null, ...Array.from({ length: 18 }, (_, i) => i + 1), null]);
+  assert.equal(f[1], 1, 'la primera hoja de PDF sin texto ya es la 1');
+  assert.equal(f[18], 18, 'y las de despues del ultimo numero impreso tambien');
+  const num = P.numeracion(n, { folios: f });
+  assert.equal(num.primero, 1);
+  assert.equal(num.indiceDe(1), 1);
+  assert.deepEqual(P.leerPagina('3', num), { indice: 3, ajustado: null });
+  assert.deepEqual(P.leerPagina('0', num), { indice: 1, ajustado: 'bajo' });
+  for (let i = 1; i < n - 1; i++) assert.notEqual(num.folioDe(i), null, 'hoja ' + i);
+});
+await ok('foliosDeEdicion: numeros impresos que no concuerdan: manda el desfase que mas votos tiene, para todas las hojas', () => {
+  const n = 14;
+  /* 9 hojas dicen «i» (desfase 1); la 4 dice «40» y la 7 dice «2»: dos intrusos */
+  const f = PE.foliosDeEdicion(leerLibro(n, (i) => (i === 4 ? 40 : i === 7 ? 2 : i >= 1 && i <= 11 ? i : null)), n);
+  assert.deepEqual(f, [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, null]);
+});
+await ok('foliosDeEdicion: el desfase ganador pasa de 1 (el libro numera desde otro numero) y las hojas de antes del «1» quedan sin numero', () => {
+  /* el 1 impreso cae en la hoja 3: las hojas 1 y 2 serian la -1 y la 0, que no existen */
+  const n = 9;
+  const f = PE.foliosDeEdicion(leerLibro(n, (i) => (i >= 3 && i <= 6 ? i - 2 : null)), n);
+  assert.deepEqual(f, [null, null, null, 1, 2, 3, 4, 5, null]);
+  assert.equal(f[7], 5, 'despues del ultimo impreso, sigue la cuenta');
+});
+await ok('foliosDeEdicion: un libro SIN contratapa (la ultima hoja lleva su numero impreso) la numera', () => {
+  const n = 8;
+  const f = PE.foliosDeEdicion(leerLibro(n, (i) => (i >= 1 ? i : null)), n);
+  assert.deepEqual(f, [null, 1, 2, 3, 4, 5, 6, 7]);
+  /* y si la ultima no lleva numero, es la contratapa */
+  const g = PE.foliosDeEdicion(leerLibro(n, (i) => (i >= 1 && i <= 6 ? i : null)), n);
+  assert.deepEqual(g, [null, 1, 2, 3, 4, 5, 6, null]);
+});
+await ok('foliosDeEdicion: hojas sueltas: una sola es tapa; dos son tapa y contratapa; tres, una con numero', () => {
+  assert.deepEqual(PE.foliosDeEdicion([null], 1), [null]);
+  assert.deepEqual(PE.foliosDeEdicion([null, null], 2), [null, null]);
+  assert.deepEqual(PE.foliosDeEdicion([null, null, null], 3), [null, 1, null]);
+  assert.deepEqual(PE.foliosDeEdicion([5], 1), [null], 'una hoja sola: la tapa, aunque lleve un numero');
+});
+await ok('foliosDeHojas: arregla al leer un enlace de antes (solo traia los numeros de la primera a la ultima hoja impresa)', () => {
+  const hoja = (folio) => (folio ? { text: 'x', folio } : { text: 'x' });
+  /* un PDF escaneado al principio: las hojas 1 y 2 sin texto, el 3 impreso en la hoja 3 (desfase 1), el 8 en la 8; la 9 y la 10 sin numero impreso */
+  const viejo = [0, 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 0].map(hoja);
+  assert.deepEqual(PE.foliosDeHojas(PE.hojasSeguras(viejo, 12)), [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, null]);
+  /* un enlace de antes de los folios (ninguna hoja lo trae): lo mismo que un libro sin numeros */
+  assert.deepEqual(PE.foliosDeHojas(PE.hojasSeguras([{ text: 'a' }, { text: 'b' }, { text: 'c' }, { text: 'd' }], 4)), [null, 1, 2, null]);
+  /* los numeros de una edicion nueva (ya completos) quedan como estan */
+  const nuevo = PE.foliosDeEdicion(leerLibro(10, (i) => (i >= 1 && i <= 8 ? i : null)), 10);
+  assert.deepEqual(PE.foliosDeHojas(nuevo.map(hoja)), nuevo);
+  /* una edicion con el desfase en otra parte: 6 hojas de antes del «1» siguen sin numero */
+  const otro = [0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 0].map(hoja);
+  assert.deepEqual(PE.foliosDeHojas(otro), [null, null, null, null, 1, 2, 3, 4, 5, 6, 7].map((x, i, a) => (i === a.length - 1 ? null : x)));
+  /* sin hojas: nada; una hoja: solo la tapa */
+  assert.equal(PE.foliosDeHojas([]), null);
+  assert.equal(PE.foliosDeHojas(null), null);
+  assert.deepEqual(PE.foliosDeHojas([{ text: 'a' }]), [null]);
+  /* lo hostil (hojas sin forma, folios como texto o enormes) no rompe la cuenta */
+  assert.deepEqual(PE.foliosDeHojas([null, 5, { folio: '2' }, { folio: 1e9 }, undefined]), [null, 1, 2, 3, null]);
+});
+await ok('el campo «Pág.» de un enlace privado: la hoja de antes del texto ya tiene numero y escribir 1, 2, 3… llega a cada una', () => {
+  const viejo = [0, 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 0].map((f) => (f ? { text: 'x', folio: f } : { text: 'x' }));
+  const num = P.numeracion(12, { folios: PE.foliosDeHojas(PE.hojasSeguras(viejo, 12)) });
+  for (let p = 1; p <= 10; p++) assert.deepEqual(P.leerPagina(String(p), num), { indice: p, ajustado: null }, 'pag ' + p);
+  assert.equal(num.folioDe(1), 1, 'la hoja 1 de PDF sin texto ya no marca «—»');
+  assert.deepEqual(P.leerPagina('11', num), { indice: 10, ajustado: 'alto' });
+});
+await ok('etiquetaDeHoja: una sola cuenta para la barra: numero, portada, contratapa, o sin numero; nunca «x / n» de imagenes', () => {
+  const N = P.numeracion(8);
+  assert.deepEqual(P.etiquetaDeHoja(N, 0, 8), { clave: 'portada' });
+  assert.deepEqual(P.etiquetaDeHoja(N, 1, 8), { folio: 1 });
+  assert.deepEqual(P.etiquetaDeHoja(N, 6, 8), { folio: 6 });
+  assert.deepEqual(P.etiquetaDeHoja(N, 7, 8), { clave: 'contratapa' });
+  /* una hoja de antes del «1» impreso (offset 3): ni portada ni contratapa, ni un numero de imagen */
+  const O = P.numeracion(8, { offset: 3 });
+  assert.deepEqual(P.etiquetaDeHoja(O, 2, 8), { clave: 'sinNumero' });
+  assert.deepEqual(P.etiquetaDeHoja(O, 3, 8), { folio: 1 });
+  /* fuera del libro: lo mas cercano */
+  assert.deepEqual(P.etiquetaDeHoja(N, -4, 8), { clave: 'portada' });
+  assert.deepEqual(P.etiquetaDeHoja(N, 99, 8), { clave: 'contratapa' });
+  assert.deepEqual(P.etiquetaDeHoja(N, 'x', 8), { clave: 'portada' });
+  for (const l of ['es', 'en']) for (const k of ['portada', 'contratapa', 'sinNumero']) assert.ok(UI[l]['lector.' + k], `${l} lector.${k}`);
+  /* un libro de una hoja: solo es la tapa */
+  assert.deepEqual(P.etiquetaDeHoja(P.numeracion(1), 0, 1), { clave: 'portada' });
+});
+await ok('el lector usa esa misma cuenta en la barra y en el asa (site.js ya no cuenta imagenes «x / n»)', () => {
+  const fuente = leer('src/scripts/site.js');
+  assert.ok(fuente.includes('etiquetaDeHoja'), 'site.js usa etiquetaDeHoja');
+  assert.ok(!/vis.map((x) => x + 1).join('–')/.test(fuente), 'el asa ya no cuenta imagenes');
+  assert.ok(!/replace('{n}', x + 1)/.test(fuente), 'la barra ya no cuenta imagenes');
+});
+await ok('foliosDeEdicion: respeta PAGINAS_MAX y no numera mas alla de FOLIO_MAX', () => {
+  const f = PE.foliosDeEdicion(null, PE.PAGINAS_MAX + 50);
+  assert.equal(f.length, PE.PAGINAS_MAX);
+  assert.equal(f[0], null); assert.equal(f[1], 1); assert.equal(f[PE.PAGINAS_MAX - 2], PE.PAGINAS_MAX - 2); assert.equal(f[PE.PAGINAS_MAX - 1], null);
 });
 await ok('foliosDeEdicion: numeros en la cabeza, y un voto flojo (menos de la mitad) no vale', () => {
   const n = 10;
   const f = PE.foliosDeEdicion(leerLibro(n, (i) => (i >= 2 && i <= 8 ? i + 10 : null), 'cabeza'), n);
-  assert.deepEqual(f, [null, null, 12, 13, 14, 15, 16, 17, 18, null]);
+  assert.deepEqual(f, [null, 11, 12, 13, 14, 15, 16, 17, 18, null]);
   /* dos de acuerdo y tres sueltos: no son mas de la mitad */
   const g = PE.foliosDeEdicion([null, 50, 2, 3, 70, 90, null], 7);
-  assert.deepEqual(g, new Array(7).fill(null));
-  assert.deepEqual(PE.foliosDeEdicion(null, 3), [null, null, null]);
+  assert.deepEqual(g, [null, 1, 2, 3, 4, 5, null], 'voto flojo: la cuenta empieza en la 1 tras la tapa');
+  assert.deepEqual(PE.foliosDeEdicion(null, 3), [null, 1, null]);
   assert.deepEqual(PE.foliosDeEdicion([1, 2, 3], 0), []);
 });
 await ok('los folios viajan en las hojas y lo hostil se tira: «3», -1, 2.5, 1e9', () => {
@@ -842,7 +953,7 @@ await ok('los folios viajan en las hojas y lo hostil se tira: «3», -1, 2.5, 1e
   const sucias = [{ text: 'a', folio: '3' }, { text: 'b', folio: -1 }, { text: 'c', folio: 2.5 }, { text: 'd', folio: 1e9 }, { text: 'e', folio: 0 }, { text: 'f', folio: true }, { text: 'g', folio: 7 }];
   const s = PE.hojasSeguras(sucias, 7);
   assert.deepEqual(s.map((h) => h.folio), [undefined, undefined, undefined, undefined, undefined, undefined, 7]);
-  assert.deepEqual(PE.foliosDeHojas(s), [null, null, null, null, null, null, 7]);
+  assert.deepEqual(PE.foliosDeHojas(s), [null, 1, 2, 3, 4, 5, null], 'un solo numero suelto no es un voto: la cuenta empieza en la 1 tras la tapa');
   /* y numeracion() tampoco se fia */
   const num = P.numeracion(3, { folios: ['3', -1, 1e9] });
   assert.equal(num.primero, null);
@@ -1058,17 +1169,29 @@ await ok('opcionesDeMarca: una pagina a la vista es un toque; dos, elegir; la de
 await ok('las palabras de una hoja: «Pág. 12» en el selector, y la cinta dice lo que hara', () => {
   const es = palabras('es'), en = palabras('en');
   assert.equal(M.decirHoja({ k: 'pag', n: 12 }, es), 'Pág. 12');
-  assert.equal(M.decirHoja({ k: 'hoja', n: 3 }, es), 'Hoja 3');
+  assert.equal(M.decirHoja({ k: 'hoja', n: 3 }, es), 'Hoja 3 (sin número)');
   assert.equal(M.decirHoja({ k: 'portada', n: null }, en), 'Front cover');
   assert.equal(M.rotuloDeCinta({ marcada: false, nombre: { k: 'pag', n: 12 } }, es), 'Marcar la pág. 12');
   assert.equal(M.rotuloDeCinta({ marcada: true, nombre: { k: 'pag', n: 12 } }, es), 'Quitar la marca de la pág. 12');
-  assert.equal(M.rotuloDeCinta({ marcada: false, nombre: { k: 'hoja', n: 2 } }, es), 'Marcar la hoja 2');
+  assert.equal(M.rotuloDeCinta({ marcada: false, nombre: { k: 'hoja', n: 2 } }, es), 'Marcar la hoja 2 (sin número)');
   assert.equal(M.rotuloDeCinta({ marcada: true, nombre: { k: 'contratapa', n: null } }, es), 'Quitar la marca de la contratapa');
   assert.equal(M.rotuloDeCinta({ marcada: false, nombre: { k: 'pag', n: 12 } }, en), 'Bookmark page 12');
   assert.equal(M.rotuloDeCinta({ marcada: true, nombre: { k: 'portada', n: null } }, en), 'Remove the bookmark from the front cover');
   /* un «$&» en lo que llega no se vuelve otra cosa al reemplazar */
   assert.equal(M.decirHoja({ k: 'pag', n: '$&' }, es), 'Pág. $&');
   for (const k of M.CLAVES_HOJA) assert.ok(UI.es['lector.' + k] && UI.en['lector.' + k], `falta lector.${k}`);
+});
+await ok('los nombres de las marcas no se repiten: una hoja sin numero (antes del «1» impreso) no se confunde con una «Pág. N»', () => {
+  const es = palabras('es'), en = palabras('en');
+  const n = 12, N = P.numeracion(n, { offset: 4 });          // tapa, 3 hojas sin numero, 1 … 7, contratapa
+  const nombres = [...Array(n).keys()].map((p) => M.decirHoja(M.nombreDeHoja(p, N.folioDe(p), n), es));
+  assert.equal(new Set(nombres).size, n, nombres.join(' | '));
+  assert.equal(nombres[0], 'Portada'); assert.equal(nombres[n - 1], 'Contratapa');
+  assert.equal(nombres[1], 'Hoja 2 (sin número)'); assert.equal(nombres[5], 'Pág. 2');
+  const ingles = [...Array(n).keys()].map((p) => M.decirHoja(M.nombreDeHoja(p, N.folioDe(p), n), en));
+  assert.equal(new Set(ingles).size, n, ingles.join(' | '));
+  assert.ok(M.decirHoja({ k: 'hoja', n: 2 }, en, 'frase').includes('no page number'));
+  assert.equal(M.rotuloDeCinta({ marcada: false, nombre: M.nombreDeHoja(1, N.folioDe(1), n) }, es), 'Marcar la hoja 2 (sin número)');
 });
 await ok('marcar una pagina del pliego no toca la otra; quitar una deja la otra', () => {
   const mk = M.crearMarcadores(almacenDe(), 'r:ahava:es', 20, { ahora: () => 1700000000 });
