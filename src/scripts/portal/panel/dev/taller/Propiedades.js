@@ -297,6 +297,9 @@ export class Propiedades {
     }, 'text', TITULO_INDICE_MAX);
     nombre.querySelector('input').placeholder = tx.nombreEnContenidoAyuda;
     l.append(nombre);
+    /* El numero y el encabezado del libro van encima de esta pagina (MarcasLibre); aqui se le quitan solo a ella */
+    l.append(this.par(tx.libreSinCabeza || 'Sin encabezado', a.sinCabeza === true, (s) => v.cambiarHoja({ sinCabeza: s }), 'checkbox'),
+      this.par(tx.libreSinNumero || 'Sin número', a.sinNumero === true, (s) => v.cambiarHoja({ sinNumero: s }), 'checkbox'));
     if (a.fondo) {
       l.append(crear('p', '', tx.pdfSinColor), this.par(tx.altPagina, a.alt, (t) => v.cambiarHoja({ alt: t }), 'text'));
       l.append(this.segmento([['contener', tx.ajusteContener], ['cubrir', tx.ajusteCubrir]], a.ajuste, (k) => v.cambiarHoja({ ajuste: k })));

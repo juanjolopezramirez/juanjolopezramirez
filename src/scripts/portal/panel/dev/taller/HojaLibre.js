@@ -81,6 +81,14 @@ export class HojaLibre {
   }
   destroy() { this.mesa.soltar(this); }
 
+  /* El encabezado y el numero que esta hoja lleva encima (CapituloVivo.marcarLibre → MarcasLibre), ya armados; null = ninguno.
+     Se guardan para volver a ponerlos cada vez que la hoja se repinta. */
+  ponerMarcas(e) {
+    if (this.marcas && this.marcas.parentNode === this.hoja) this.marcas.remove();
+    this.marcas = e || null;
+    if (this.marcas) this.hoja.append(this.marcas);
+  }
+
   /* Una sola transaccion por cambio: un solo Ctrl+Z */
   guardar(extra = {}) {
     const pos = this.getPos();
@@ -130,6 +138,8 @@ export class HojaLibre {
       hoja.append(f);
     }
     for (const o of this.objetos) hoja.append(this.pintarObjeto(o));
+    /* Encima de todo lo de la hoja, como en el PDF */
+    if (this.marcas) hoja.append(this.marcas);
     /* El sello de PDF es solo de la mesa («PDF · 3», o «Sobra del PDF anterior»): no recibe el puntero, las copias
        lo quitan y el PDF del libro se arma con los datos, asi que nunca sale impreso */
     if (grupoDe(attrs)) {

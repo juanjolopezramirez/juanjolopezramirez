@@ -3121,6 +3121,148 @@ console.log('las figuras (D1)');
   });
 }
 
+console.log('encabezado y numero en paginas de PDF y de diseño (pasos 2 y 3)');
+{
+  const { capitulosParaIndice } = await import('../src/scripts/contenido/taller/hoja.js');
+  const C = await import('../src/scripts/contenido/taller/CabezaLibro.js');
+  const ML = await import('../src/scripts/contenido/taller/MarcasLibre.js');
+  const { datos: datosLibre } = await import('../src/scripts/contenido/taller/tipos/paginaLibre.js');
+  const hoja = (extra = {}) => ({ type: 'paginaLibre', attrs: { objetos: [], ...extra } });
+  const capi = (id, titulo, extra, ...bloques) => ({ id, titulo, contenido: { ...extra, doc: { type: 'doc', content: bloques } } });
+  const todos = (n, f, l = []) => { if (n && typeof n === 'object') { if (f(n)) l.push(n); (n.hijos || []).forEach((h) => todos(h, f, l)); } return l; };
+  const textos = (n) => todos(n, (x) => typeof x.texto === 'string').map((x) => x.texto);
+  const conClase = (n, c) => todos(n, (x) => (x.clase || '').split(' ').includes(c));
+  await ok('B0: sin nombre, el encabezado dice el papel («Día 1»); con nombre, lo de siempre', () => {
+    const cs = capitulosParaIndice([capi('a', 'Portada', {}, hoja()), capi('b', '', { rol: 'custom', rolTexto: 'Día 1' }, hoja(), parrafo('x')),
+      capi('c', 'Lo que dice', { titulo: 'Lo que dice', rol: 'custom', rolTexto: 'Día 2' }, parrafo('y')), capi('d', '', { rol: 'introduccion' }, parrafo('z'))]);
+    const ctx = C.contextosDeCabeza(cs, { rotulo: {}, portada: true });
+    const partes = { rotulo: true, nombre: true, rol: false, subetapa: false };
+    assert.equal(C.textoDeCabeza(ctx[1], '', partes), 'Día 1');
+    assert.equal(C.textoDeCabeza(ctx[2], '', partes), 'Lo que dice', 'con nombre, el nombre');
+    assert.equal(C.textoDeCabeza(ctx[3], '', partes), 'Introducción', 'un papel de la lista, con su nombre');
+    assert.equal(C.textoDeCabeza(ctx[1], '', { ...partes, rol: true }), 'Día 1', 'no se repite');
+    assert.equal(C.textoDeCabeza(ctx[1], '', { nombre: false, rotulo: false }), '', 'apagado sigue apagado');
+  });
+  await ok('B0: el contenido lleva el capitulo sin nombre con su papel; con «verRol», como antes', () => {
+    const cs = capitulosParaIndice([capi('b', '', { rol: 'custom', rolTexto: 'Día 1' }, parrafo('x')), capi('c', 'Uno', {}, parrafo('y'))]);
+    assert.deepEqual(I.entradasDe(cs, { subtemas: false }).map((f) => `${f.rotulo || ''}|${f.titulo}`), ['|Día 1', '|Uno']);
+    assert.deepEqual(I.entradasDe(cs, { subtemas: false, verRol: true }).map((f) => `${f.rotulo || ''}|${f.titulo}`), ['Día 1|', '|Uno']);
+  });
+  await ok('B1: en automatico, el capitulo 1 es portada solo con dos hojas o menos; «si» sigue siendo si', () => {
+    const resto = capi('z', 'Uno', {}, parrafo('a'));
+    const de = (n) => capitulosParaIndice([capi('p', '', {}, ...Array.from({ length: n }, () => hoja())), resto]);
+    assert.equal(I.hayPortada(de(1), 'auto'), true);
+    assert.equal(I.hayPortada(de(2), 'auto'), true);
+    assert.equal(I.hayPortada(de(3), 'auto'), false);
+    assert.equal(I.hayPortada(de(6), 'auto'), false);
+    assert.equal(I.hayPortada(de(6), 'si'), true);
+    assert.equal(I.debeFijarPortada(de(6), 'auto'), false);
+    assert.equal(I.debeFijarPortada(de(2), 'auto'), true);
+    /* Dos hojas y texto debajo son tres: ya no es portada */
+    assert.equal(I.hayPortada(capitulosParaIndice([capi('p', '', {}, hoja(), hoja(), parrafo('texto')), resto]), 'auto'), false);
+    assert.equal(I.hayPortada(capitulosParaIndice([capi('p', '', {}, { type: 'paragraph' }, hoja(), hoja(), { type: 'paragraph' }), resto]), 'auto'), true, 'renglones vacios no cuentan');
+  });
+  await ok('el libro y cada pagina: encendido por omision, «Sin encabezado» y «Sin número» por pagina', () => {
+    assert.equal(new ConfigPagina({}).enLibres, true);
+    assert.equal(new ConfigPagina({ enLibres: false }).enLibres, false);
+    assert.equal(new ConfigPagina({ enLibres: 'no' }).enLibres, true);
+    assert.equal(new ConfigPagina(new ConfigPagina({ enLibres: false }).aDatos()).enLibres, false);
+    const a = datosLibre(null, { sinCabeza: true, sinNumero: true, objetos: [] });
+    assert.deepEqual([a.sinCabeza, a.sinNumero], [true, true]);
+    const b = datosLibre(null, { sinCabeza: 'si', sinNumero: 1, objetos: [] });
+    assert.deepEqual([b.sinCabeza, b.sinNumero], [false, false]);
+    const l = limpiarContenido(doc(hoja({ sinNumero: true }))).contenido.doc.content[0].attrs;
+    assert.deepEqual([l.sinCabeza, l.sinNumero], [false, true]);
+  });
+  await ok('las marcas: el mismo texto, lado y lugar que una hoja de texto; nada en las tapas ni sin numero', () => {
+    const config = new ConfigPagina({ numeros: { lugar: 'pie-exterior' }, cabeza: { ver: true, lados: C.lugaresDeCombinacion('clasico') }, autor: 'Ana' });
+    const p = config.enPixeles(), ctx = { rotulo: '', nombre: 'Día 1', rol: '', inicial: '' }, datos = { titulo: 'El libro', autor: 'Ana' };
+    const base = { config, attrs: datosLibre(null, { objetos: [] }), ctx, sub: '', datos, papelCapitulo: '#ffffff' };
+    const izq = ML.marcasDeLibre({ ...base, numero: 4 }), der = ML.marcasDeLibre({ ...base, numero: 5 });
+    assert.deepEqual(izq.lista.map((m) => `${m.tipo}:${m.texto}:${m.alinear}`), ['cabeza:Ana:izq', 'cabeza:El libro:der', 'numero:4:izq']);
+    assert.deepEqual(der.lista.map((m) => `${m.tipo}:${m.texto}:${m.alinear}`), ['cabeza:Día 1:centro', 'numero:5:der']);
+    const cab = der.lista[0], num = der.lista[1];
+    assert.equal(cab.y, Math.round((10 / 25.4) * 96 * 100) / 100);
+    assert.equal(cab.pt, 9);
+    assert.deepEqual([num.x, num.ancho, num.y, num.pt], [p.ml, p.ancho, p.H - p.mb / 2, 9]);
+    /* Sin fondo de imagen no hay etiqueta; con fondo, una del papel del capitulo; la tinta, la que se lee sobre ese papel */
+    assert.deepEqual([der.fondo, der.tinta], ['', '#111111']);
+    const sobre = ML.marcasDeLibre({ ...base, attrs: datosLibre(null, { fondo: 'taller/o/p/1.webp', objetos: [] }), papelCapitulo: '#1a1a1a', numero: 5 });
+    assert.deepEqual([sobre.fondo, sobre.tinta], ['#1a1a1a', '#ffffff']);
+    assert.equal(ML.marcasDeLibre({ ...base, numero: 5, tapa: true }), null);
+    assert.equal(ML.marcasDeLibre({ ...base, numero: 0 }), null);
+    assert.equal(ML.marcasDeLibre({ ...base, numero: 1.5 }), null);
+    assert.deepEqual(ML.marcasDeLibre({ ...base, attrs: datosLibre(null, { sinCabeza: true, objetos: [] }), numero: 5 }).lista.map((m) => m.tipo), ['numero']);
+    assert.deepEqual(ML.marcasDeLibre({ ...base, attrs: datosLibre(null, { sinNumero: true, objetos: [] }), numero: 5 }).lista.map((m) => m.tipo), ['cabeza']);
+    assert.equal(ML.marcasDeLibre({ ...base, attrs: datosLibre(null, { sinNumero: true, sinCabeza: true, objetos: [] }), numero: 5 }), null);
+    assert.equal(ML.marcasDeLibre({ ...base, config: new ConfigPagina({ enLibres: false, cabeza: { ver: true } }), numero: 5 }), null);
+    assert.deepEqual(ML.marcasDeLibre({ ...base, ctx: null, numero: 5 }).lista.map((m) => m.tipo), ['numero'], 'sin encabezado en el libro');
+    assert.equal(ML.marcasDeLibre({ ...base, config: new ConfigPagina({ numeros: { ver: false } }), ctx: null, numero: 5 }), null);
+    /* El numero dentro del encabezado tambien es el de la hoja */
+    const conNum = new ConfigPagina({ numeros: { ver: false }, cabeza: { ver: true, lados: { izquierda: {}, derecha: { der: { que: 'numero' } } } } });
+    assert.deepEqual(ML.marcasDeLibre({ ...base, config: conNum, numero: 7 }).lista.map((m) => `${m.tipo}:${m.texto}`), ['cabeza:7']);
+    /* El arbol pasa la puerta de la hoja */
+    const arbol = ML.arbolDeMarcas(sobre, config);
+    permitido(arbol);
+    assert.equal(arbol.clase, 'marcas-libre');
+    assert.ok(JSON.stringify(arbol).includes('"background-color":"#1a1a1a"'));
+    assert.ok(!JSON.stringify(ML.arbolDeMarcas(der, config)).includes('background-color'));
+  });
+  await ok('la hoja de impresion: cada pagina libre lleva sus marcas dentro de su caja, con el numero que mide la mesa', () => {
+    const caps = [
+      capi('p', '', {}, hoja({ fondo: 'taller/o/p/1.webp' })),
+      capi('d1', '', { rol: 'custom', rolTexto: 'Día 1' }, hoja({ fondo: 'taller/o/p/2.webp' }), parrafo('Texto')),
+      capi('d2', 'Día 2', { titulo: 'Día 2' }, hoja({ sinNumero: true }), parrafo('Más')),
+      capi('f', '', { rol: 'contraportada' }, hoja())
+    ];
+    const pagina = { portada: 'si', cabeza: { ver: true } };
+    const h = aHoja(new Obra({ titulo: 'L', pagina }).aDatos(), caps, { libres: [[1], [2], [4], [6]] });
+    h.nodos.forEach(permitido);
+    const libres = conClase(h.nodos[0], 'pag-libre');
+    assert.equal(libres.length, 4);
+    const marcas = libres.map((l) => conClase(l, 'marcas-libre'));
+    assert.deepEqual(marcas.map((m) => m.length), [0, 1, 1, 0], 'ni la portada ni la contraportada');
+    assert.deepEqual(textos(marcas[1][0]), ['Día 1', '2']);
+    assert.deepEqual(textos(marcas[2][0]), ['Día 2'], 'sin numero en esa pagina');
+    /* Dentro de la caja, despues de lo demas: va encima de la imagen */
+    const caja = libres[1].hijos[0];
+    assert.equal(caja.clase, 'pag-libre__caja');
+    assert.equal(caja.hijos[caja.hijos.length - 1].clase, 'marcas-libre');
+    assert.match(h.css, /\.marcas-libre \{/);
+    /* Sin numeros medidos (otra llamada vieja), nada: mejor sin marca que con un numero inventado */
+    assert.equal(conClase(aHoja(new Obra({ titulo: 'L', pagina }).aDatos(), caps, {}).nodos[0], 'marcas-libre').length, 0);
+    assert.equal(conClase(aHoja(new Obra({ titulo: 'L', pagina: { ...pagina, enLibres: false } }).aDatos(), caps, { libres: [[1], [2], [4], [6]] }).nodos[0], 'marcas-libre').length, 0);
+    /* Lo que no es un numero de verdad no entra */
+    assert.equal(conClase(aHoja(new Obra({ titulo: 'L', pagina }).aDatos(), caps, { libres: [[1], ['2'], [-4], null] }).nodos[0], 'marcas-libre').length, 0);
+    /* El estilo de las marcas es el mismo en la mesa (cssLibro) y en el PDF */
+    assert.match(cssLibro({}), /\.marca-libre--pie \{[^}]*translateY\(-50%\)/);
+  });
+  await ok('al sacar el PDF: cuantas paginas llevaran marcas (aviso de una vez) y cuantas se quedan sin ellas', async () => {
+    const caps = capitulosParaIndice([
+      capi('p', '', {}, hoja({ fondo: 'taller/o/p/1.webp' })),
+      capi('d1', '', { rol: 'custom', rolTexto: 'Día 1' }, hoja({ fondo: 'taller/o/p/2.webp' }), hoja({ sinCabeza: true, sinNumero: true }), parrafo('Texto')),
+      capi('d2', 'Día 2', { titulo: 'Día 2' }, hoja(), parrafo('Más')),
+      capi('f', '', { rol: 'contraportada' }, hoja())
+    ]);
+    const pagina = { portada: 'si' };
+    assert.deepEqual(ML.avisoDeLibres(pagina, caps, [[1], [2, 3], [5], [7]]), { lleva: 2, faltan: 0 }, 'ni las tapas ni la que apago todo');
+    assert.deepEqual(ML.avisoDeLibres(new ConfigPagina(pagina), caps, [[1], [], [5], [7]]), { lleva: 1, faltan: 1 }, 'un capitulo que la mesa no pudo contar');
+    assert.deepEqual(ML.avisoDeLibres(pagina, caps, null), { lleva: 0, faltan: 2 });
+    assert.deepEqual(ML.avisoDeLibres(pagina, caps, [[1], [2, '3'], [5], [7]]), { lleva: 1, faltan: 1 }, 'un numero que no es numero');
+    assert.deepEqual(ML.avisoDeLibres({ ...pagina, enLibres: false }, caps, [[1], [2, 3], [5], [7]]), { lleva: 0, faltan: 0 });
+    assert.deepEqual(ML.avisoDeLibres({ ...pagina, numeros: { ver: false } }, caps, [[1], [2, 3], [5], [7]]), { lleva: 0, faltan: 0 }, 'sin numero ni encabezado en el libro');
+    assert.deepEqual(ML.avisoDeLibres({ portada: 'no' }, capitulosParaIndice([capi('a', 'Uno', {}, parrafo('x'))]), []), { lleva: 0, faltan: 0 });
+    /* Los textos del aviso existen y dicen donde se apaga */
+    const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+    const tx = PORTAL_TEXTOS.es.panel.taller;
+    assert.match(tx.avisoLibres, /encabezado y número/);
+    assert.match(tx.avisoLibres, new RegExp(tx.numerosEIndice));
+    assert.match(tx.libresSinMarcas, /\{n\}/);
+    assert.match(tx.libreSinMarcas, /^1 página/);
+    for (const k of ['numerosEnLibres', 'libreSinCabeza', 'libreSinNumero']) assert.ok(tx[k], k);
+  });
+}
+
 console.log('la puerta de los bloques');
 await ok('un tipo sin pruebas para la compilacion', async () => {
   const { TIPOS } = await import('../src/scripts/contenido/taller/tipos/indice.js');

@@ -17,6 +17,7 @@ import { el } from './tipos/ayuda.js';
 import { FUENTE_HEBREO } from './tipos/pasaje.js';
 import { FORMAS } from './iconosBoton.js';
 import { conMinis, entradasDe, esContraportada, hayPortada, hojasDeIndice, lugarDelIndice, opcionesDeIndice } from './IndiceLibro.js';
+import { arbolDeMarcas, CSS_MARCAS, marcasDeLibre } from './MarcasLibre.js';
 
 const tieneClase = (n, c) => !!n && ((n.clase || '').split(' ').includes(c) || (n.hijos || []).some((h) => tieneClase(h, c)));
 
@@ -75,6 +76,7 @@ export function cssLibro(config) {
   return `${cssBaseDe(letra, b, capital, conCapital, cita, hilo)}
 ${cssPlantillas(c)}
 ${CSS_SUBETAPA}
+${CSS_MARCAS}
 ${cssImagenAlta(c.enPixeles())}
 ${porLetra}
 ${porTitulo}`;
@@ -319,6 +321,19 @@ function conCabeza(hijos, ctx, cab, datos, papel, usados) {
   return { clase: ' cabeza-envuelta', hijos: trozos.map((t) => { const n = pagina(t.sub); return el('div', `cabeza-parte${n ? ` ${n}` : ''}`, flujos(t.nodos)); }) };
 }
 
+/* EL ENCABEZADO Y EL NUMERO DE LAS PAGINAS LIBRES de un capitulo (MarcasLibre): van dentro de su caja, encima de todo.
+   `numeros`: la pagina de cada una en el libro, en orden, como la cuenta la mesa (Mesa.numerosDeLibres). La subetapa
+   que le toca a cada una es la ultima franja de antes, como en la mesa. */
+function marcarLibres(hijos, numeros, o) {
+  let sub = o.ctx ? o.ctx.inicial : '', k = 0;
+  for (const n of hijos) {
+    if (n.clase === 'subetapa') { sub = textoDeFranja(n); continue; }
+    if (!n.libre) continue;
+    const m = marcasDeLibre({ ...o, attrs: n.libre, numero: numeros[k++], sub });
+    if (m && n.hijos[0]) n.hijos[0].hijos.push(arbolDeMarcas(m, o.config));
+  }
+}
+
 /* Lo que el contenido necesita de cada capitulo: igual que lo arma la mesa (Mesa.capitulosParaIndice) */
 export const capitulosParaIndice = (capitulos) => capitulos.map((c, i) => {
   const x = objeto(c.contenido);
@@ -326,7 +341,8 @@ export const capitulosParaIndice = (capitulos) => capitulos.map((c, i) => {
   return { id: c.id || '', ancla: `cap-${i + 1}`, ...propios, titulo: c.titulo || '', tituloPropio: titulo, doc: objeto(x.doc) };
 });
 
-/* `capitulos` ya en orden. `o`: { imagenes: {ruta: data:…}, indice: { numeros: {ancla: pagina}, reparto: [filas por hoja] } }.
+/* `capitulos` ya en orden. `o`: { imagenes: {ruta: data:…}, indice: { numeros: {ancla: pagina}, reparto: [filas por hoja] },
+   libres: [[pagina de cada pagina libre] por capitulo] }.
    Los numeros y el reparto los mide la mesa; las filas salen de los capitulos mismos, con la misma regla. */
 export function aHoja(obra, capitulos, o = {}) {
   const config = new ConfigPagina(obra.pagina), ind = config.indice;
@@ -347,6 +363,11 @@ export function aHoja(obra, capitulos, o = {}) {
     /* La contraportada: sin numero ni encabezado, como la portada (la mesa hace lo mismo) */
     const esContra = !esPortada && esContraportada(caps[i]);
     if (esContra) usados.contra = propio || '';
+    /* Las paginas libres llevan encima el encabezado y el numero que el margen no les puede dar (nunca las tapas) */
+    marcarLibres(hijos, Array.isArray(o.libres) && Array.isArray(o.libres[i]) ? o.libres[i] : [], {
+      config, ctx: contextos && !esPortada && !esContra ? contextos[i] : null, tapa: esPortada || esContra,
+      datos: { titulo: obra.titulo, autor: config.autor }, papelCapitulo: propio || config.papel || PAPEL_BASE
+    });
     /* El encabezado de sus hojas de texto (nunca el de la portada ni el de la contraportada) */
     const cabeza = contextos && !esPortada && !esContra ? conCabeza(hijos, contextos[i], config.cabeza, { titulo: obra.titulo, autor: config.autor }, propio, usados) : null;
     nodos.push(el('section', `capitulo${esPortada ? ' capitulo--portada' : ''}${esContra ? ' capitulo--contraportada' : ''}${propio ? ` papel-${nombre(propio)}` : ''}${cabeza ? cabeza.clase : ''}`, cabeza ? cabeza.hijos : flujos(hijos), { id: `cap-${i + 1}` }));

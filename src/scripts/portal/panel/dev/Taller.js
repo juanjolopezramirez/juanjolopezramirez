@@ -15,7 +15,8 @@ import { colorDeLetra, ConfigPagina, IMAGEN_INDICE_ALTOS, LADO_MAX, LADO_MIN, mm
 import { limpiarContenido, llavesDe, propiosAGuardar, propiosDe } from '../../../contenido/taller/TextoLibro.js';
 import { rutasDelLibro } from '../../../contenido/taller/RutasLibro.js';
 import { aVersion2, necesitaMigrar } from '../../../contenido/taller/Migrar.js';
-import { aHoja } from '../../../contenido/taller/hoja.js';
+import { aHoja, capitulosParaIndice } from '../../../contenido/taller/hoja.js';
+import { avisoDeLibres } from '../../../contenido/taller/MarcasLibre.js';
 import { IDIOMAS } from '../../../contenido/comun.js';
 import { Cinta } from './taller/Cinta.js';
 import { NotaEditor } from './taller/NotaEditor.js';
@@ -580,6 +581,7 @@ export class Taller extends Seccion {
     for (const m of ['sup', 'inf', 'izq', 'der']) f.elements[m].value = c.margenes[m];
     f.elements.tamanoPt.value = c.cuerpo.tamanoPt; f.elements.interlinea.value = c.cuerpo.interlinea;
     f.elements.numerosVer.checked = c.numeros.ver; f.elements.imprenta.checked = c.imprenta;
+    if (f.elements.enLibres) f.elements.enLibres.checked = c.enLibres;
     f.elements.indice.checked = c.indice.ver; f.elements.indiceTitulo.value = c.indice.titulo;
     f.elements.indiceSubtemas.checked = c.indice.subtemas; f.elements.indicePuntos.checked = c.indice.puntos; f.elements.indiceVerRol.checked = c.indice.verRol;
     this.ponerCabeza(c);
@@ -814,6 +816,7 @@ export class Taller extends Seccion {
       anchoMm: n('anchoMm'), altoMm: n('altoMm'),
       margenes: { sup: n('sup'), inf: n('inf'), izq: n('izq'), der: n('der') },
       numeros: { ver: f.elements.numerosVer.checked, lugar: f.elements.lugar.value },
+      ...(f.elements.enLibres ? { enLibres: f.elements.enLibres.checked } : {}),
       /* La casilla de la portada solo manda si se toco: si no, sigue 'auto' (la reconoce sola) */
       portada: f.elements.portada.checked === !!f.elements.portada.dataset.mostrado ? this.obra.pagina.portada : f.elements.portada.checked ? 'si' : 'no',
       rotulo: {
@@ -1150,8 +1153,18 @@ export class Taller extends Seccion {
     const sangran = this.obra.pagina.imprenta && caps.some((c) => (c.contenido.doc.content || []).some((n) => n.type === 'paginaLibre' && n.attrs.sangre));
     /* Las hojas que quedaron de un PDF anterior se imprimen y se numeran: se avisa antes de sacarlas */
     const sobran = caps.reduce((s, c) => s + (c.contenido.doc.content || []).filter((n) => n.type === 'paginaLibre' && n.attrs && n.attrs.sobra === true).length, 0);
+    /* Las paginas de PDF y de diseño llevan encima el numero que la mesa les cuenta. La primera vez que un libro las lleva se
+       dice (una vez por libro mientras la pestaña siga abierta); si la mesa no pudo contar alguna, sale sin marcas y se dice. */
+    const libres = this.mesa.numerosDeLibres(), datos = this.obra.aDatos();
+    const marcas = avisoDeLibres(datos.pagina, capitulosParaIndice(caps.map((c) => c.aDatos())), libres);
+    this.avisadosLibres = this.avisadosLibres || new Set();
+    const avisarLibres = marcas.lleva > 0 && !this.avisadosLibres.has(this.obra.id);
+    if (avisarLibres) this.avisadosLibres.add(this.obra.id);
     const dice = [
       sobran ? (sobran === 1 ? this.tx.sobraEnLibro : this.tx.sobranEnLibro.replace('{n}', String(sobran))) : '',
+      avisarLibres ? this.tx.avisoLibres || 'Las páginas PDF llevarán encabezado y número. Si tu PDF ya trae números, apágalo en Números e índice.' : '',
+      marcas.faltan === 1 ? this.tx.libreSinMarcas || '1 página de PDF o de diseño saldrá sin encabezado ni número: cierra el libro, ábrelo de nuevo y saca el PDF otra vez.' : '',
+      marcas.faltan > 1 ? (this.tx.libresSinMarcas || '{n} páginas de PDF o de diseño saldrán sin encabezado ni número: cierra el libro, ábrelo de nuevo y saca el PDF otra vez.').replace('{n}', String(marcas.faltan)) : '',
       sangran ? this.tx.imprentaSangre : '',
       tenues ? this.tx.colorPocoVisible.replace('{n}', String(tenues)) : '',
       llaves.length ? this.tx.llavesEnPdf.replace('{llaves}', llaves.map((x) => `{${x}}`).join(', ')) : '',
@@ -1159,7 +1172,7 @@ export class Taller extends Seccion {
     ].filter(Boolean).join(' ');
     if (dice) this.decir(dice);
     this.asegurarVista();
-    this.vista.pintar(aHoja(this.obra.aDatos(), caps.map((c) => c.aDatos()), { imagenes: mapa, indice }));
+    this.vista.pintar(aHoja(datos, caps.map((c) => c.aDatos()), { imagenes: mapa, indice, libres }));
   }
 
   /* Lo que la ventana de Compartir necesita saber del libro, guardado y medido al momento (como al sacar el PDF) */

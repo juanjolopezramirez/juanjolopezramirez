@@ -100,6 +100,9 @@ export class ConfigPagina {
     this.altoMm = mm(o.altoMm, LADO_MIN, LADO_MAX, 210, 100);
     this.margenes = { sup: mm(m.sup, 0, 150, 20), inf: mm(m.inf, 0, 150, 22), izq: mm(m.izq, 0, 150, 18), der: mm(m.der, 0, 150, 18) };
     this.numeros = { ver: n.ver !== false, lugar: LUGARES_NUMERO.includes(n.lugar) ? n.lugar : 'pie-centro' };
+    /* El numero y el encabezado tambien sobre las paginas de diseño y de PDF (menos las tapas). Encendido salvo que el
+       autor lo apague: un PDF escaneado que ya trae sus numeros impresos no necesita otros. */
+    this.enLibres = o.enLibres !== false;
     /* El contenido del libro. Antes era solo «si o no» (true): ese libro lo sigue teniendo, con lo de siempre. */
     const ind = o.indice === true ? { ver: true } : objeto(o.indice);
     this.indice = {
@@ -240,7 +243,7 @@ export class ConfigPagina {
 
   aDatos() {
     return {
-      anchoMm: this.anchoMm, altoMm: this.altoMm, margenes: { ...this.margenes }, numeros: { ...this.numeros }, indice: { ...this.indice, imagen: { ...this.indice.imagen }, negrita: { ...this.indice.negrita } }, cuerpo: { ...this.cuerpo },
+      anchoMm: this.anchoMm, altoMm: this.altoMm, margenes: { ...this.margenes }, numeros: { ...this.numeros }, enLibres: this.enLibres, indice: { ...this.indice, imagen: { ...this.indice.imagen }, negrita: { ...this.indice.negrita } }, cuerpo: { ...this.cuerpo },
       rotulo: { ...this.rotulo }, cabeza: { ...this.cabeza, partes: { ...this.cabeza.partes }, lados: { izquierda: copiaLados(this.cabeza.lados.izquierda), derecha: copiaLados(this.cabeza.lados.derecha) } }, autor: this.autor, portada: this.portada, imprenta: this.imprenta, lomo: { ...this.lomo, tapas: { ...this.lomo.tapas }, ...(this.lomo.imagen ? { imagen: { ...this.lomo.imagen } } : {}) }, aviso: { ...this.aviso }, papel: this.papel, letras: { ...this.letras }, titulos: { ...this.titulos }, colores: [...this.colores],
       capital: { ...this.capital }, cita: { ...this.cita }, notas: { ...this.notas, colores: copiaColores(this.notas.colores) }
     };

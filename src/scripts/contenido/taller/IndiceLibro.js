@@ -58,9 +58,24 @@ function recorrer(doc, fn) {
 /* El primer titulo de arriba nombra al capitulo cuando no se le puso nombre a mano (como Migrar.tituloDe) */
 const nombreDelCapitulo = (c) => (c.tituloPropio ? null : hijosDe(c.doc || {}).find((n) => tipoDe(n) === 'heading') || null);
 
+/* Las hojas de un capitulo, contadas sin medir (igual en la mesa y en la hoja de impresion): cada pagina de diseño o de
+   PDF es una (la forma vieja, `paginasPdf`, cuenta una: sus paginas viven aparte) y todo el texto junto, otra. Los
+   renglones vacios no cuentan. */
+const SOLO_PAGINAS = new Set(['paginaLibre', 'paginasPdf']);
+export const PORTADA_HOJAS_MAX = 2;
+export function hojasSinMedir(doc) {
+  let paginas = 0, texto = false;
+  for (const n of hijosDe(doc || {})) {
+    if (SOLO_PAGINAS.has(tipoDe(n))) paginas++;
+    else if (!(tipoDe(n) === 'paragraph' && !textoDe(n))) texto = true;
+  }
+  return paginas + (texto ? 1 : 0);
+}
+
 /* LA PORTADA: el primer capitulo, cuando el libro la tiene. `portada` es la de ConfigPagina:
    'si' y 'no' los eligio el autor; 'auto' la reconoce sola: un libro de varios capitulos cuyo primero empieza con
-   una pagina de diseño o de PDF, sin nombre puesto a mano y sin ningun titulo en su texto. */
+   una pagina de diseño o de PDF, sin nombre puesto a mano, sin ningun titulo en su texto y de dos hojas o menos (una
+   tapa y su reverso: un primer capitulo de seis paginas de PDF es un capitulo, no la portada). */
 export function hayPortada(capitulos, portada) {
   const c = capitulos[0];
   if (!c || portada === 'no') return false;
@@ -70,6 +85,7 @@ export function hayPortada(capitulos, portada) {
   const hijos = hijosDe(c.doc || {}), primero = hijos.find((n) => !(tipoDe(n) === 'paragraph' && !textoDe(n)));
   /* `paginasPdf` es la forma vieja de un PDF traido (antes de pasar a paginas libres): tambien es portada */
   if (!primero || !['paginaLibre', 'paginasPdf'].includes(tipoDe(primero))) return false;
+  if (hojasSinMedir(c.doc) > PORTADA_HOJAS_MAX) return false;
   let titulo = false;
   recorrer(c.doc, (_, t) => { if (t === 'heading') titulo = true; });
   return !titulo;
@@ -79,7 +95,6 @@ export function hayPortada(capitulos, portada) {
    borrarle una pagina no la vuelve capitulo. Solo «No es la portada» la quita.
    Se fija solo si no hay duda: el primer capitulo es nada mas que paginas de diseño o de PDF (y renglones vacios).
    Uno donde se esta escribiendo (una pagina arriba y texto debajo) sigue en 'auto'. */
-const SOLO_PAGINAS = new Set(['paginaLibre', 'paginasPdf']);
 export const debeFijarPortada = (capitulos, portada) => portada === 'auto' && hayPortada(capitulos, 'auto')
   && hijosDe(capitulos[0].doc || {}).every((n) => SOLO_PAGINAS.has(tipoDe(n)) || (tipoDe(n) === 'paragraph' && !textoDe(n)));
 
@@ -178,7 +193,8 @@ export function entradasDe(capitulos, { subtemas = true, portada = false, rotulo
     if (lista.length >= ENTRADAS_MAX) break;
     if (portada && k === 0) continue;
     if (esContraportada(c)) continue;
-    const nombreCap = textoIndice(c.titulo, TEXTO_FILA_MAX), r = rotulos[k];
+    /* Sin nombre, la fila dice su papel («Día 1»), como su encabezado; si el rotulo ya lo dice, no se repite */
+    const r = rotulos[k], nombreCap = textoIndice(c.titulo, TEXTO_FILA_MAX) || (r.rotulo ? '' : r.rol);
     if (c.enIndice === false || (!nombreCap && !r.rotulo)) continue;
     const mini = minis ? miniDe(c) : '';
     lista.push({ nivel: 1, titulo: nombreCap, ancla: c.ancla, ...(r.rotulo ? { rotulo: r.rotulo } : {}), ...(r.orden ? { orden: r.orden } : {}), ...(mini ? { mini } : {}) });

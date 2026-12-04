@@ -314,6 +314,8 @@ const { tx } = Astro.props;
               <label><span>{tx.lugarNumero}</span><select class="tal-ctl" name="lugar">
                 <option value="pie-izquierda">{tx.lugares.izquierda}</option><option value="pie-centro">{tx.lugares.centro}</option><option value="pie-derecha">{tx.lugares.derecha}</option><option value="pie-exterior">{tx.lugares.exterior}</option><option value="pie-interior">{tx.lugares.interior}</option>
               </select></label>
+              <!-- Las paginas de PDF y de diseño tambien llevan numero y encabezado, dibujados encima (menos las tapas) -->
+              <label class="tal-marca"><input name="enLibres" type="checkbox" /><span>{tx.numerosEnLibres || 'Número y encabezado también en páginas de PDF y de diseño'}</span></label>
               <label class="tal-marca"><input name="portada" type="checkbox" /><span>{tx.primeraEsPortada}</span></label>
               <label class="tal-marca"><input name="rotuloVer" type="checkbox" /><span>{tx.rotuloVer}</span></label>
               <!-- «Capítulo 1», «Episodio IV»: la palabra y las cifras de todo el libro -->

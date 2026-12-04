@@ -195,6 +195,29 @@ export class Mesa {
     return (k) => ({ distancia, inicial: contextos[k].inicial, lugares: (sub, pagina) => lugaresDeCabeza(contextos[k], sub, c.cabeza, datos, pagina) });
   }
 
+  /* Lo que cada pagina libre del capitulo k necesita para llevar encima su encabezado y su numero (MarcasLibre): lo
+     mismo que usa la hoja de impresion. Las tapas (portada y contraportada) no llevan nada. */
+  paraLibres() {
+    const c = new ConfigPagina(this.obra().pagina);
+    if (!c.enLibres) return () => null;
+    const caps = this.capitulosParaIndice(), portada = hayPortada(caps, c.portada);
+    const contextos = c.cabeza.ver ? contextosDeCabeza(caps, { rotulo: c.rotulo, idioma: this.idioma(), portada }) : null;
+    const datos = { titulo: this.obra().titulo, autor: c.autor };
+    return (k, v) => ({ config: c, ctx: contextos ? contextos[k] : null, datos, papelCapitulo: v.papel || '', tapa: (portada && k === 0) || v.rol === 'contraportada' });
+  }
+
+  /* La pagina de cada pagina libre, por capitulo y en orden: la hoja de impresion la escribe encima (hoja.aHoja → `libres`).
+     Si un capitulo no cuadra (una pagina que la mesa aun no ubico), va sin numeros: mejor sin marca que con una equivocada. */
+  numerosDeLibres() {
+    const porCap = new Map(this.vivos.map((v) => [v, []]));
+    this.paginas.forEach((q, k) => { if (q.vivo && q.vista && q.vista.node && q.vista.node.type.name === 'paginaLibre' && porCap.has(q.vivo)) porCap.get(q.vivo).push(k + 1); });
+    return this.vivos.map((v) => {
+      let hay = 0;
+      v.editor.state.doc.forEach((n) => { if (n.type.name === 'paginaLibre') hay++; });
+      return porCap.get(v).length === hay ? porCap.get(v) : [];
+    });
+  }
+
   /* El primer capitulo es la portada del libro (la regla es la misma de la hoja de impresion) */
   conPortada() { return hayPortada(this.capitulosParaIndice(), new ConfigPagina(this.obra().pagina).portada); }
   esPortada(v) { return this.vivos[0] === v && this.conPortada(); }
@@ -209,13 +232,13 @@ export class Mesa {
     this.gruposCache = null;
     let n = 0;
     const meterIndice = () => { for (let i = 0; i < ind; i++) this.paginas.push({ vivo: null, fila: i, vista: null, indice: true }); n += ind; };
-    const pie = this.pie(), portada = this.conPortada(), cabeza = this.cabezas();
+    const pie = this.pie(), portada = this.conPortada(), cabeza = this.cabezas(), libres = this.paraLibres();
     this.vivos.forEach((v, k) => {
       if (k === antes) meterIndice();
       v.primera = n + 1;
       /* El encabezado va en las hojas de texto de todos los capitulos menos la portada y la contraportada; ninguna de las dos lleva numero */
       const sinPie = (portada && k === 0) || v.rol === 'contraportada';
-      n += v.medir(n + 1, p, this.z, this.segura, { ...pie, portada: sinPie }, cabeza && !sinPie ? cabeza(k) : null);
+      n += v.medir(n + 1, p, this.z, this.segura, { ...pie, portada: sinPie }, cabeza && !sinPie ? cabeza(k) : null, libres(k, v));
       for (const f of v.filas) this.paginas.push({ vivo: v, ...f });
     });
     if (antes >= this.vivos.length) meterIndice();

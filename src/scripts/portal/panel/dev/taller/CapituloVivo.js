@@ -12,6 +12,8 @@ import { tituloDe } from '../../../../contenido/taller/Migrar.js';
 import { conAnclas } from '../../../../contenido/taller/IndiceLibro.js';
 import { ladoDelNumero } from '../../../../contenido/taller/ConfigPagina.js';
 import { paginaDeNumero, repartirCabeza } from '../../../../contenido/taller/CabezaLibro.js';
+import { arbolDeMarcas, marcasDeLibre } from '../../../../contenido/taller/MarcasLibre.js';
+import { armar } from '../../../../contenido/taller/armar.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 
@@ -96,25 +98,27 @@ export class CapituloVivo {
 
   /* Cuantas hojas ocupa, cuales son libres, y sus numeros */
   /* `pie`: { lugar, ver } como el libro; `portada`: sus hojas de texto no llevan numero (en el PDF tampoco).
-     `cabeza`: null, o { distancia (px), inicial (la subetapa con que empieza), texto(subetapa) → lo que dice arriba }. */
-  medir(numeroInicial, p, z, segura, pie = {}, cabeza = null) {
+     `cabeza`: null, o { distancia (px), inicial (la subetapa con que empieza), texto(subetapa) → lo que dice arriba }.
+     `libres`: null, o lo que cada pagina libre necesita para llevar encima su encabezado y su numero (MarcasLibre:
+     { config, ctx, datos, papelCapitulo, tapa }); la hoja de impresion dibuja lo mismo con el numero que aqui se cuenta. */
+  medir(numeroInicial, p, z, segura, pie = {}, cabeza = null, libres = null) {
     const f = this.editor.view.dom, paso = p.H + p.gap;
     const n = Math.max(1, Math.round((f.offsetHeight + (paso - p.alto)) / paso));
     this.caja.style.height = `${n * p.H + (n - 1) * p.gap}px`;
     const arriba = f.getBoundingClientRect().top;
-    const libres = new Map();
+    const filasLibres = new Map();
     for (const v of this.mesa.vistas) {
       if (v.editor !== this.editor) continue;
       const fila = Math.round((v.dom.getBoundingClientRect().top - arriba) / z / paso);
-      libres.set(fila, v);
+      filasLibres.set(fila, v);
     }
     this.caja.querySelectorAll('.pie, .cabeza, .seg--texto').forEach((x) => x.remove());
-    const subetapas = cabeza ? this.subetapasPorFila(arriba, z, paso) : [];
+    const subetapas = cabeza || libres ? this.subetapasPorFila(arriba, z, paso) : [];
     this.filas = [];
     for (let i = 0; i < n; i++) {
-      const vista = libres.get(i) || null;
+      const vista = filasLibres.get(i) || null;
       this.filas.push({ fila: i, vista });
-      if (vista) continue;
+      if (vista) { this.marcarLibre(vista, numeroInicial + i, libres, subetapas.filter((s) => s.fila <= i).pop()); continue; }
       const top = i * paso;
       if (pie.ver && !pie.portada) this.caja.append(piePagina(numeroInicial + i, top, p, pie.lugar));
       if (cabeza) {
@@ -132,6 +136,16 @@ export class CapituloVivo {
       }
     }
     return n;
+  }
+
+  /* El encabezado y el numero encima de una pagina libre, como saldran en el PDF (MarcasLibre). `sub`: la ultima subetapa
+     que empezo en esta hoja o antes. La hoja los guarda y los vuelve a poner cada vez que se repinta. */
+  marcarLibre(vista, numero, libres, sub) {
+    if (typeof vista.ponerMarcas !== 'function') return;
+    const m = libres && vista.node && vista.node.type.name === 'paginaLibre'
+      ? marcasDeLibre({ ...libres, attrs: vista.node.attrs, numero, sub: sub ? sub.texto : (libres.ctx ? libres.ctx.inicial : '') })
+      : null;
+    vista.ponerMarcas(m ? armar(arbolDeMarcas(m, libres.config)) : null);
   }
 
   /* Las subetapas de arriba y la hoja en que cae cada una (siempre empieza la suya: el estilo corta la columna antes) */

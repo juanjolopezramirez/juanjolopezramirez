@@ -26,7 +26,8 @@ export function contextosDeCabeza(capitulos, { rotulo = {}, idioma = 'es', porta
   const rs = rotulosDe(capitulos, { rotulo, idioma, portada });
   let antes = null;
   return capitulos.map((c, k) => {
-    const nombre = textoIndice(c.titulo, 300), suyas = subetapasDe(c.doc);
+    /* Un capitulo sin nombre se llama por su papel («Día 1», «Introducción»): asi su encabezado no queda vacio */
+    const nombre = textoIndice(c.titulo, 300) || rs[k].rol, suyas = subetapasDe(c.doc);
     /* Hereda el capitulo oculto al que nadie le puso nombre a mano (un titulo dentro de la cola no es un nombre:
        para quien lee sigue siendo el mismo capitulo); si el de antes es la portada, no hay nada que heredar */
     const hereda = k > 0 && !(portada && k === 1) && c.enIndice === false && !c.tituloPropio && antes;

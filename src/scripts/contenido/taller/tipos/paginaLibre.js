@@ -1,6 +1,6 @@
 /* UNA PAGINA LIBRE: como Canva. Una hoja entera con su fondo (la pagina de un PDF, o nada) y sus objetos
    encima. Vive dentro del capitulo, asi deshacer, guardar y las copias valen para todo. Al imprimir es
-   una hoja sin margenes y sin numero. */
+   una hoja sin margenes: su encabezado y su numero no van en el margen sino dibujados encima (MarcasLibre.js). */
 import { objeto, rutaAlmacen, texto } from '../../comun.js';
 import { el } from './ayuda.js';
 import { limpiarObjetos, OBJETOS } from './objetos.js';
@@ -40,7 +40,10 @@ export function datos(_, a) {
     objetos: limpiarObjetos(a.objetos),
     /* Su nombre en el contenido del libro ('' = no sale) y su ancla fija (p-xxxxxxxx) */
     titulo: textoIndice(a.titulo, TITULO_INDICE_MAX),
-    ancla: esAncla(RE_ANCLA_PAGINA, a.ancla) ? a.ancla : ''
+    ancla: esAncla(RE_ANCLA_PAGINA, a.ancla) ? a.ancla : '',
+    /* Esta pagina sin el encabezado o sin el numero del libro (MarcasLibre.js); por omision los lleva */
+    sinCabeza: a.sinCabeza === true,
+    sinNumero: a.sinNumero === true
   };
 }
 
@@ -53,7 +56,11 @@ export function pdf(n, _, o = {}) {
   /* Un boton de esta hoja dice al lector sobre que papel esta (su aspecto, tipos/boton.js) */
   conContextoBoton({ papel }, () => { for (const obj of a.objetos) { const e = OBJETOS[obj.tipo].pdf(obj, o); if (e) hijos.push(e); } });
   if (o.papelesLibres) o.papelesLibres.add(papel);
-  return el('div', `pag-libre papel-${papel.slice(1)}${a.fondo ? ' pag-libre--pdf' : ''}`, [el('div', 'pag-libre__caja', hijos)], a.titulo && a.ancla ? { id: a.ancla } : {});
+  const hoja = el('div', `pag-libre papel-${papel.slice(1)}${a.fondo ? ' pag-libre--pdf' : ''}`, [el('div', 'pag-libre__caja', hijos)], a.titulo && a.ancla ? { id: a.ancla } : {});
+  /* Lo que la hoja de impresion necesita para dibujarle encima su encabezado y su numero (hoja.aHoja → MarcasLibre).
+     No se enumera: no viaja con el arbol ni llega a ningun elemento. */
+  Object.defineProperty(hoja, 'libre', { value: { fondo: a.fondo, papel: a.papel, sinCabeza: a.sinCabeza === true, sinNumero: a.sinNumero === true } });
+  return hoja;
 }
 export const web = (n, h, o = {}) => pdf(n, h, { ...o, web: true });
 
