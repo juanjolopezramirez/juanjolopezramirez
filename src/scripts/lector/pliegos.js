@@ -208,8 +208,11 @@ export function numeracion(n, { offset = null, folios = null } = {}) {
 }
 
 /* COMO SE LLAMA UNA HOJA EN LA BARRA Y EN EL ASA (una sola cuenta, la de numeracion()): { folio } si lleva numero; si no, la
-   tapa ({ clave: 'portada' }), la contratapa ({ clave: 'contratapa' }) o una hoja sin numero de en medio ({ clave: 'sinNumero':
-   las de antes del «1» impreso). Nunca «x / n» contando imagenes: esa era una segunda numeracion que no coincidia con la del campo. */
+   tapa ({ clave: 'portada' }), su respaldo (la hoja que sigue, sin numero: { clave: 'respaldoPortada' }), el respaldo de la
+   contraportada (la de antes de la ultima, sin numero, en un libro de 4 hojas o mas: { clave: 'respaldoContra' }), la contratapa
+   ({ clave: 'contratapa' }) o una hoja sin numero de en medio ({ clave: 'sinNumero': las de antes del «1» impreso). Como en un
+   libro de papel: la tapa y su respaldo no se cuentan. Nunca «x / n» contando imagenes: esa era una segunda numeracion que no
+   coincidia con la del campo. */
 export function etiquetaDeHoja(num, x, n) {
   const ultima = Number.isInteger(n) && n > 0 ? n - 1 : 0;
   const i = Number.isFinite(x) ? Math.max(0, Math.min(ultima, Math.round(x))) : 0;
@@ -217,7 +220,25 @@ export function etiquetaDeHoja(num, x, n) {
   if (f != null) return { folio: f };
   if (i === 0) return { clave: 'portada' };
   if (i === ultima) return { clave: 'contratapa' };
+  if (i === 1) return { clave: 'respaldoPortada' };
+  if (i === ultima - 1 && ultima >= 3) return { clave: 'respaldoContra' };
   return { clave: 'sinNumero' };
+}
+
+/* LAS TAPAS POR SU NOMBRE en el campo «Pág.»: lo que se lee ahi (es o en) lleva a su hoja. Sin acentos ni mayusculas; el
+   respaldo antes que la tapa («respaldo de portada» tambien dice «portada»). Devuelve el indice o -1. */
+const sinMarcas = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const TAPAS = [
+  [/^(respaldo de (la )?contra(portada|tapa)|inside back cover)$/, (u) => u - 1],
+  [/^(respaldo de (la )?portada|inside (front )?cover)$/, () => 1],
+  [/^(contra(portada|tapa)|back cover)$/, (u) => u],
+  [/^(portada|tapa|(front )?cover)$/, () => 0]
+];
+export function hojaDeNombre(texto, n) {
+  if (!Number.isInteger(n) || n < 1) return -1;
+  const t = sinMarcas(String(texto == null ? '' : texto)).slice(0, 60), u = n - 1;
+  for (const [re, donde] of TAPAS) if (re.test(t)) return Math.max(0, Math.min(u, donde(u)));
+  return -1;
 }
 
 /* «VOLVER», CON SU NOMBRE. A donde lleva el proximo «Volver» (un pliego por su primera pagina) dicho como se lee:
@@ -242,9 +263,12 @@ export function rotuloDeVuelta(destino, n, folioDe, { cam = false } = {}) {
      { indice, ajustado }   la imagen a la que ir; `ajustado` es 'bajo' o 'alto' si el numero se salia del libro (se va a la
                             primera o a la ultima pagina con numero), y null si estaba dentro
      { error }              'vacio' si no se escribio nada, 'no-numero' si no hay ninguna cifra (o el libro no tiene numeros) */
-export function leerPagina(texto, num) {
+export function leerPagina(texto, num, n) {
   const crudo = String(texto == null ? '' : texto).trim();
   if (!crudo) return { error: 'vacio' };
+  /* Una tapa por su nombre («Portada», «Respaldo de contraportada», «Back cover»…), si se sabe cuantas hojas tiene el libro */
+  const tapa = hojaDeNombre(crudo, n);
+  if (tapa >= 0) return { indice: tapa, ajustado: null };
   const cifras = crudo.replace(/[‐-―−-].*$/, '').replace(/\D+/g, '').slice(0, 9);
   if (!cifras || !num || num.primero == null) return { error: 'no-numero' };
   const pedido = Number(cifras);

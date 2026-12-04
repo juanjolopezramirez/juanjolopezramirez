@@ -17,6 +17,8 @@ import { AL_FINAL, debeFijarPortada, entradasDe, hayPortada, hojasDeIndice, luga
 import { grupoDe, gruposDe, planCambio } from '../../../../contenido/taller/OrigenPdf.js';
 import { contextosDeCabeza, lugaresDeCabeza } from '../../../../contenido/taller/CabezaLibro.js';
 import { variablesDe } from '../../../../contenido/taller/colores.js';
+import { cuentaDeHojas, HOJA_MAX, paraImpresion } from '../../../../contenido/taller/Numeracion.js';
+import { marcasDe, trMarcas } from './Varias.js';
 import { fueraDeMargen } from '../../../../contenido/taller/tipos/paginaLibre.js';
 import { datosDeBoton } from '../../../../contenido/taller/tipos/boton.js';
 import { CapituloVivo, piePagina } from './CapituloVivo.js';
@@ -218,6 +220,51 @@ export class Mesa {
     });
   }
 
+  /* LA CUENTA YA MEDIDA (Numeracion.js). `cuentaParaHoja`: lo que la hoja de impresion necesita (null = la de siempre);
+     `foliosDeMesa`: el numero que se ve en cada hoja (0 = ninguno), para el enlace privado; `nombreDePagina(k)`: { folio } o
+     { clave } (la portada, su respaldo…) de la hoja k (desde 1), para «Ver como libro». */
+  cuentaParaHoja() { return paraImpresion(this.cuenta); }
+  foliosDeMesa() { return this.paginas.map((_, k) => (this.cuenta ? this.cuenta.folioDe(k + 1) : k + 1)); }
+  nombreDePagina(k) {
+    const c = this.cuenta, f = c ? c.folioDe(k) : k;
+    return f ? { folio: f } : { clave: (c && c.etiquetaDe(k)) || 'sinNumero' };
+  }
+  /* «Esta es la página 1» (menu de una hoja): un ajuste del libro, que guarda el Taller */
+  accionUno(n) {
+    return { texto: this.tx.contarDesdeAqui || 'Que la cuenta empiece aquí (página 1)', icono: 'listaNum', apagado: !this.alPaginaUno || !this.editable, fn: () => this.alPaginaUno(n) };
+  }
+
+  /* «Sin encabezado» y «Sin número» a todas las elegidas (Varias.trMarcas), con un Ctrl+Z */
+  marcasVarias(cambio) {
+    const el = this.eleccionParaCambiar();
+    if (!el) return;
+    const r = trMarcas(el.vivo.editor.state, el.nodos, cambio);
+    if (!r) return;
+    el.vivo.editor.view.dispatch(r.tr);
+    this.eleccion = { vivo: el.vivo, nodos: r.nodos, ancla: r.nodos[0] };
+    this.activo = el.vivo;
+    this.medir();
+  }
+  marcasDeEleccion() { return marcasDe(this.eleccion.nodos || []); }
+
+  /* Las paginas de un PDF traido (las de su grupo, en todos los capitulos) y lo que dicen sus dos marcas */
+  paginasDelPdf(h) {
+    const p = this.paginas.find((q) => q.vista === h), g = p ? this.grupoDePagina(p) : null;
+    return g ? g.paginas.map((q) => this.paginas[q.i] && this.paginas[q.i].vista).filter(Boolean) : [];
+  }
+  /* «Todo este PDF: sin encabezado / sin número»: a todas sus paginas; un Ctrl+Z por capitulo (cada uno tiene el suyo) */
+  marcasDelPdf(h, cambio) {
+    const porCap = new Map();
+    for (const v of this.paginasDelPdf(h)) if (!v.bloqueada) porCap.set(v.editor, [...(porCap.get(v.editor) || []), v.node]);
+    let hechas = 0;
+    for (const [e, nodos] of porCap) {
+      const r = trMarcas(e.state, nodos, cambio);
+      if (r) { e.view.dispatch(r.tr); hechas += r.nodos.length; }
+    }
+    if (hechas) this.medir();
+    return hechas;
+  }
+
   /* El primer capitulo es la portada del libro (la regla es la misma de la hoja de impresion) */
   conPortada() { return hayPortada(this.capitulosParaIndice(), new ConfigPagina(this.obra().pagina).portada); }
   esPortada(v) { return this.vivos[0] === v && this.conPortada(); }
@@ -228,20 +275,34 @@ export class Mesa {
     const contra = this.vivos.find((x) => x.rol === 'contraportada');
     if (contra && this.editable && !this.moviendo && this.vivos[this.vivos.length - 1] !== contra && !(this.vivos[0] === contra && this.conPortada())) { this.moverCapitulo(contra, 0); return; }
     const p = this.px, entradas = this.entradasDeIndice(), reparto = this.repartoDeIndice(entradas), ind = reparto.length, antes = this.lugarDelIndice();
-    this.paginas = [];
-    this.gruposCache = null;
-    let n = 0;
-    const meterIndice = () => { for (let i = 0; i < ind; i++) this.paginas.push({ vivo: null, fila: i, vista: null, indice: true }); n += ind; };
     const pie = this.pie(), portada = this.conPortada(), cabeza = this.cabezas(), libres = this.paraLibres();
-    this.vivos.forEach((v, k) => {
-      if (k === antes) meterIndice();
-      v.primera = n + 1;
-      /* El encabezado va en las hojas de texto de todos los capitulos menos la portada y la contraportada; ninguna de las dos lleva numero */
-      const sinPie = (portada && k === 0) || v.rol === 'contraportada';
-      n += v.medir(n + 1, p, this.z, this.segura, { ...pie, portada: sinPie }, cabeza && !sinPie ? cabeza(k) : null, libres(k, v));
-      for (const f of v.filas) this.paginas.push({ vivo: v, ...f });
-    });
-    if (antes >= this.vivos.length) meterIndice();
+    /* DONDE EMPIEZA LA CUENTA (Numeracion.js): el numero que se ve en cada hoja depende de cuantas hay y de cuantas son de la
+       portada y de la contraportada. Se pinta con lo de la medida anterior (la primera vez, como si el libro no terminara) y, si al
+       terminar alguna hoja dice otro numero, se pinta otra vez: lo normal es que la cuenta no cambie y se mida una sola vez. */
+    const numeracion = new ConfigPagina(this.obra().pagina).numeracion;
+    const correr = (c) => {
+      this.paginas = [];
+      this.gruposCache = null;
+      let n = 0;
+      const meterIndice = () => { for (let i = 0; i < ind; i++) this.paginas.push({ vivo: null, fila: i, vista: null, indice: true }); n += ind; };
+      const conFolio = { ...pie, folio: (h) => c.folioDe(h) };
+      this.vivos.forEach((v, k) => {
+        if (k === antes) meterIndice();
+        v.primera = n + 1;
+        /* El encabezado va en las hojas de texto de todos los capitulos menos la portada y la contraportada; ninguna de las dos lleva numero */
+        const sinPie = (portada && k === 0) || v.rol === 'contraportada';
+        n += v.medir(n + 1, p, this.z, this.segura, { ...conFolio, portada: sinPie }, cabeza && !sinPie ? cabeza(k) : null, libres(k, v));
+        for (const f of v.filas) this.paginas.push({ vivo: v, ...f });
+      });
+      if (antes >= this.vivos.length) meterIndice();
+    };
+    const previa = cuentaDeHojas(numeracion, this.medidasCuenta || { total: HOJA_MAX });
+    correr(previa);
+    const ultimo = this.vivos[this.vivos.length - 1], suyas = (v) => this.paginas.filter((q) => q.vivo === v).length;
+    /* La portada y la contraportada se cuentan por sus capitulos; el contenido «Al final del libro» va despues de la contraportada */
+    this.medidasCuenta = { total: this.paginas.length, enPortada: portada && this.vivos[0] ? suyas(this.vivos[0]) : 0, enContra: ultimo && ultimo.rol === 'contraportada' && !(portada && ultimo === this.vivos[0]) ? suyas(ultimo) : 0, tras: antes >= this.vivos.length ? ind : 0 };
+    this.cuenta = cuentaDeHojas(numeracion, this.medidasCuenta);
+    if (this.paginas.some((_, k) => previa.folioDe(k + 1) !== this.cuenta.folioDe(k + 1))) correr(this.cuenta);
     this.pintarIndice(entradas, reparto, antes);
     /* Una portada reconocida sola queda fija la primera vez (solo quien puede editar la guarda) */
     if (this.editable && this.alPortada && debeFijarPortada(this.capitulosParaIndice(), new ConfigPagina(this.obra().pagina).portada)) this.alPortada('si', true);
@@ -559,10 +620,13 @@ export class Mesa {
     this.datosDeIndice = { numeros, reparto: [...reparto] };
     /* Las hojas del contenido llevan su numero, como en el PDF: el que les toca en el libro */
     const pie = this.pie(), suyas = this.paginas.map((q, k) => (q.indice ? k + 1 : 0)).filter(Boolean);
-    const cajas = hojasDeIndice(entradas, numeros, reparto, this.opcionesDeIndice(entradas)).map((nav, i) => {
+    /* Lo que se ve es el numero de la cuenta (la pagina 1 puede no ser la primera hoja); un clic va a la hoja de verdad */
+    const folio = (h) => (this.cuenta ? this.cuenta.folioDe(h) : h);
+    const vistos = Object.fromEntries(Object.entries(numeros).map(([k, v]) => [k, folio(v)]));
+    const cajas = hojasDeIndice(entradas, vistos, reparto, this.opcionesDeIndice(entradas)).map((nav, i) => {
       const h = crear('section', 'hoja hoja--indice libro');
       h.append(armar(nav));
-      if (pie.ver && suyas[i]) h.append(piePagina(suyas[i], 0, this.px, pie.lugar));
+      if (pie.ver && suyas[i] && folio(suyas[i])) h.append(piePagina(suyas[i], 0, this.px, pie.lugar, folio(suyas[i])));
       h.addEventListener('click', (e) => {
         const a = e.target.closest('a.indice__fila');
         if (!a) return;
@@ -634,16 +698,16 @@ export class Mesa {
   primeraDeTexto() { return this.paginas.findIndex((p) => !p.indice) + 1 || 1; }
 
   accionesDePagina(i) {
-    const tx = this.tx, p = this.paginas[i], n = i + 1, ir = { texto: tx.irAPagina, icono: 'ir', fn: () => this.irA(n) };
-    if (!p || p.indice) return [ir];
+    const tx = this.tx, p = this.paginas[i], n = i + 1, ir = { texto: tx.irAPagina, icono: 'ir', fn: () => this.irA(n) }, uno = this.accionUno(n);
+    if (!p || p.indice) return [ir, uno];
     if (!p.vista) {
-      return [ir, { texto: tx.libreAqui, icono: 'hoja', fn: () => this.ponerLibreAqui(p), apagado: !p.vivo.editor.isEditable }, ...this.accionesDeCapitulo(i), { raya: true },
+      return [ir, uno, { texto: tx.libreAqui, icono: 'hoja', fn: () => this.ponerLibreAqui(p), apagado: !p.vivo.editor.isEditable }, ...this.accionesDeCapitulo(i), { raya: true },
         { texto: tx.moverA, icono: 'mover', apagado: true, ayuda: tx.paginaDeTexto }, { texto: tx.eliminarPagina, icono: 'eliminar', apagado: true, ayuda: tx.paginaDeTexto }];
     }
     const h = p.vista, quieta = h.bloqueada, k = this.cuantasElegidas();
     if (k > 1 && this.estaElegida(p)) {
       const cuenta = (t) => t.replace('{n}', String(k));
-      return [ir,
+      return [ir, uno,
         { texto: cuenta(tx.duplicarVarias), icono: 'duplicar', apagado: quieta, fn: () => this.duplicarVarias() },
         /* «Al inicio» y «Al final» son los de su capitulo: el bloque no sale de el */
         { texto: cuenta(tx.moverVarias), icono: 'mover', apagado: quieta, queda: true, fn: () => this.menu.mover({
@@ -656,7 +720,7 @@ export class Mesa {
         /* Solo si siguen siendo las que dice el boton */
         { texto: cuenta(tx.eliminarVarias), icono: 'eliminar', aviso: true, apagado: quieta, confirmar: cuenta(tx.eliminarVariasSeguro), fn: () => { if (this.cuantasElegidas() === k) this.borrarVarias(); } }];
     }
-    return [ir,
+    return [ir, uno,
       { texto: tx.duplicarPagina, icono: 'duplicar', apagado: quieta, fn: () => { this.activoDe(h); this.duplicarPagina(h); this.decir(tx.paginaDuplicada); } },
       { texto: tx.moverA, icono: 'mover', apagado: quieta, queda: true, fn: () => this.menu.mover({ actual: n, total: this.paginas.length, primera: this.primeraDeTexto(), alMover: (d) => this.moverHasta(h, d) }) },
       ...this.accionesDePdf(p, quieta),

@@ -31,18 +31,21 @@ export const numeroDeHoja = (n) => (Number.isInteger(n) && n >= 1 && n <= NUMERO
    `papelCapitulo`: el papel de su capitulo; `tapa`: es la portada o la contraportada.
    Devuelve { tinta, fondo (la etiqueta, '' = sin etiqueta), lista: [{ tipo, texto, alinear, negrita, x, y, ancho, pt }] }
    con x e y en px desde la esquina de arriba a la izquierda de la hoja. */
-export function marcasDeLibre({ config, attrs = {}, numero, ctx = null, sub = '', datos = {}, papelCapitulo = '', tapa = false }) {
-  const n = numeroDeHoja(numero);
+export function marcasDeLibre({ config, attrs = {}, numero, folio, ctx = null, sub = '', datos = {}, papelCapitulo = '', tapa = false }) {
+  /* `numero`: su lugar en el libro (de el sale si es hoja izquierda o derecha); `folio`: el numero que se ve (Numeracion.js;
+     0 = esta hoja no lleva numero, pero si su encabezado). Sin `folio`, el mismo `numero`. */
+  const n = numeroDeHoja(numero), f = folio === undefined ? n : numeroDeHoja(folio);
   if (tapa || !n || !config.enLibres) return null;
   const p = config.enPixeles(), lista = [];
   if (ctx && config.cabeza.ver && attrs.sinCabeza !== true) {
     const distancia = dos((config.cabeza.distanciaMm / 25.4) * 96);
     for (const l of repartirCabeza(lugaresDeCabeza(ctx, sub, config.cabeza, datos, paginaDeNumero(n)), p.ancho)) {
-      lista.push({ tipo: 'cabeza', texto: l.numero ? String(n) : l.texto, alinear: l.lugar, negrita: l.negrita, x: dos(p.ml + l.x), y: distancia, ancho: l.ancho, pt: config.cabeza.tamanoPt });
+      if (l.numero && !f) continue;
+      lista.push({ tipo: 'cabeza', texto: l.numero ? String(f) : l.texto, alinear: l.lugar, negrita: l.negrita, x: dos(p.ml + l.x), y: distancia, ancho: l.ancho, pt: config.cabeza.tamanoPt });
     }
   }
-  if (config.numeros.ver && attrs.sinNumero !== true) {
-    lista.push({ tipo: 'numero', texto: String(n), alinear: ladoDelNumero(config.numeros.lugar, n), negrita: false, x: p.ml, y: dos(p.H - p.mb / 2), ancho: p.ancho, pt: NUMERO_PT });
+  if (config.numeros.ver && attrs.sinNumero !== true && f) {
+    lista.push({ tipo: 'numero', texto: String(f), alinear: ladoDelNumero(config.numeros.lugar, n), negrita: false, x: p.ml, y: dos(p.H - p.mb / 2), ancho: p.ancho, pt: NUMERO_PT });
   }
   if (!lista.length) return null;
   const papelCap = colorValido(papelCapitulo) || colorValido(config.papel) || PAPEL_BASE;

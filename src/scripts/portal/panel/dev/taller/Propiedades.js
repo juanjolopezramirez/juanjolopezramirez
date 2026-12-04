@@ -300,6 +300,15 @@ export class Propiedades {
     /* El numero y el encabezado del libro van encima de esta pagina (MarcasLibre); aqui se le quitan solo a ella */
     l.append(this.par(tx.libreSinCabeza || 'Sin encabezado', a.sinCabeza === true, (s) => v.cambiarHoja({ sinCabeza: s }), 'checkbox'),
       this.par(tx.libreSinNumero || 'Sin número', a.sinNumero === true, (s) => v.cambiarHoja({ sinNumero: s }), 'checkbox'));
+    /* Lo mismo para todas las paginas de este PDF de una vez (un PDF escaneado que ya trae sus numeros, por ejemplo) */
+    const delPdf = a.fondo && typeof this.mesa.paginasDelPdf === 'function' ? this.mesa.paginasDelPdf(v) : [];
+    if (delPdf.length > 1) {
+      const todas = (k) => delPdf.every((h) => h.node.attrs[k] === true);
+      const poner = (k) => (s) => { const n = this.mesa.marcasDelPdf(v, { [k]: s }); this.mesa.decir((tx.pdfMarcasHechas || 'Listo: {n} páginas de este PDF.').replace('{n}', String(n))); };
+      l.append(crear('p', 'tal-rotulo', (tx.todoEstePdf || 'Todo este PDF ({n} páginas)').replace('{n}', String(delPdf.length))),
+        this.par(tx.libreSinCabeza || 'Sin encabezado', todas('sinCabeza'), poner('sinCabeza'), 'checkbox'),
+        this.par(tx.libreSinNumero || 'Sin número', todas('sinNumero'), poner('sinNumero'), 'checkbox'));
+    }
     if (a.fondo) {
       l.append(crear('p', '', tx.pdfSinColor), this.par(tx.altPagina, a.alt, (t) => v.cambiarHoja({ alt: t }), 'text'));
       l.append(this.segmento([['contener', tx.ajusteContener], ['cubrir', tx.ajusteCubrir]], a.ajuste, (k) => v.cambiarHoja({ ajuste: k })));
@@ -353,6 +362,16 @@ export class Propiedades {
     const colorDe = !r.pdf ? tx.colorVarias : r.hojas === 1 ? tx.colorDeLaHoja : cuenta(tx.colorDeLasHojas, r.hojas);
     if (r.hojas) l.append(this.color(colorDe, r.papel, (c) => m.papelVarias({ papel: c })));
     if (r.pdf) l.append(crear('p', 'tal-rotulo', r.pdf === 1 ? tx.ajusteDeLaPdf : cuenta(tx.ajusteDeLasPdf, r.pdf)), this.segmento([['contener', tx.ajusteContener], ['cubrir', tx.ajusteCubrir]], r.ajuste, (k) => m.papelVarias({ ajuste: k })));
+    /* El encabezado y el numero del libro, quitados (o puestos) a todas las elegidas de una vez; mezcladas, la casilla lo dice */
+    if (typeof m.marcasDeEleccion === 'function') {
+      const ya = m.marcasDeEleccion();
+      const casilla = (texto, k) => {
+        const c = this.par(texto, ya[k] === true, (s) => m.marcasVarias({ [k]: s }), 'checkbox');
+        c.querySelector('input').indeterminate = ya[k] === null;
+        return c;
+      };
+      l.append(crear('p', 'tal-rotulo', tx.marcasDeVarias || 'Encabezado y número'), casilla(tx.libreSinCabeza || 'Sin encabezado', 'sinCabeza'), casilla(tx.libreSinNumero || 'Sin número', 'sinNumero'));
+    }
     ac.append(
       this.conIcono('subir', tx.subirVarias, () => m.moverVariasPaso(-1)), this.conIcono('bajar', tx.bajarVarias, () => m.moverVariasPaso(1)),
       this.conIcono('duplicar', cuenta(tx.duplicarVarias), () => m.duplicarVarias()),

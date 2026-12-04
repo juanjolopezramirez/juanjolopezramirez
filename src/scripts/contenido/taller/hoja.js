@@ -18,6 +18,7 @@ import { FUENTE_HEBREO } from './tipos/pasaje.js';
 import { FORMAS } from './iconosBoton.js';
 import { conMinis, entradasDe, esContraportada, hayPortada, hojasDeIndice, lugarDelIndice, opcionesDeIndice } from './IndiceLibro.js';
 import { arbolDeMarcas, CSS_MARCAS, marcasDeLibre } from './MarcasLibre.js';
+import { cuentaDeImpresion, folioDeImpresion } from './Numeracion.js';
 
 const tieneClase = (n, c) => !!n && ((n.clase || '').split(' ').includes(c) || (n.hijos || []).some((h) => tieneClase(h, c)));
 
@@ -215,11 +216,25 @@ const SANGRE_PT = 9, SANGRE_PX = 12;
 const fijas = (v) => Object.entries(variablesDe(v)).map(([k, x]) => `${k}: ${x};`).join(' ');
 const nombre = (color) => color.slice(1);
 
-function cssImpresion(config, usados) {
+/* DONDE EMPIEZA LA CUENTA (Numeracion.js). Sin `cuenta` (la de siempre) nada cambia: counter(page) es el lugar de la hoja. Con
+   ella, el contador de paginas arranca para que la hoja `uno` diga 1, y lo que queda antes de ella o despues de `ultimo` (las
+   tapas, sus respaldos) no se escribe: el estilo «folio-libro» solo pinta del 1 al ultimo, y lo demas, un espacio. */
+const contadorCss = (cuenta) => (cuenta ? 'counter(page, folio-libro)' : 'counter(page)');
+function cssCuenta(cuenta) {
+  if (!cuenta) return '';
+  const hasta = cuenta.ultimo - cuenta.uno + 1;
+  const estilo = hasta >= 1 ? `system: extends decimal; range: 1 ${hasta}; fallback: folio-nada;` : 'system: cyclic; symbols: " ";';
+  return `${cuenta.uno !== 1 ? `html { counter-reset: page ${1 - cuenta.uno}; }
+` : ''}@counter-style folio-nada { system: cyclic; symbols: " "; }
+@counter-style folio-libro { ${estilo} }
+`;
+}
+
+function cssImpresion(config, usados, cuenta = null) {
   const c = new ConfigPagina(config), p = c.enPixeles(), b = c.cuerpo, tono = tonosDe(c.papel), cab = c.cabeza;
   const s = c.imprenta ? SANGRE_PX : 0, sPt = c.imprenta ? SANGRE_PT : 0;
   const tintaNumero = colorDeLetra(c, b.fuente) || tono.tinta;
-  const numero = (lugar) => (c.numeros.ver ? `@bottom-${lugar} { content: counter(page); font: 9pt ${familiaCss(b.fuente)}; color: ${tintaNumero}; }` : '');
+  const numero = (lugar) => (c.numeros.ver ? `@bottom-${lugar} { content: ${contadorCss(cuenta)}; font: 9pt ${familiaCss(b.fuente)}; color: ${tintaNumero}; }` : '');
   const color3 = (x) => ['left', 'center', 'right'].map((l) => `@bottom-${l} { color: ${x}; }`).join(' ');
   /* Cada papel es una pagina con nombre: asi el color llega al borde, tambien por fuera del margen */
   const deCapitulos = [...usados.capitulos].map((x) => `@page cap-${nombre(x)} { background: ${x}; ${colorDeLetra(c, b.fuente) ? '' : color3(tonosDe(x).tinta)} }
@@ -252,7 +267,7 @@ function cssImpresion(config, usados) {
     const tinta = colorDeLetra(c, b.fuente) || (papel ? tonosDe(papel).tinta : tono.tinta);
     const fondo = papel ? `background: ${papel}; ${colorDeLetra(c, b.fuente) ? '' : color3(tonosDe(papel).tinta)} ` : '';
     /* Un lugar por caja del margen de arriba (@top-left, @top-center, @top-right); el numero de pagina es counter(page) */
-    const cajas = (lista) => repartirCabeza(lista, p.ancho).map((s) => `@top-${lado[s.lugar]} { content: ${s.numero ? 'counter(page)' : cadenaCss(s.texto)}; font: ${cab.tamanoPt}pt/${CABEZA_INTERLINEA} ${familiaCss(b.fuente)}; color: ${tinta}; text-align: ${lado[s.lugar]}; vertical-align: top; padding-top: ${arribaPx}px; width: ${s.ancho}px; white-space: nowrap; overflow: hidden;${s.negrita ? ' font-weight: 700;' : ''} }`).join(' ');
+    const cajas = (lista) => repartirCabeza(lista, p.ancho).map((s) => `@top-${lado[s.lugar]} { content: ${s.numero ? contadorCss(cuenta) : cadenaCss(s.texto)}; font: ${cab.tamanoPt}pt/${CABEZA_INTERLINEA} ${familiaCss(b.fuente)}; color: ${tinta}; text-align: ${lado[s.lugar]}; vertical-align: top; padding-top: ${arribaPx}px; width: ${s.ancho}px; white-space: nowrap; overflow: hidden;${s.negrita ? ' font-weight: 700;' : ''} }`).join(' ');
     /* Si las dos hojas dicen lo mismo, una sola regla; si no, una para la izquierda y otra para la derecha */
     const iguales = JSON.stringify(lados.izquierda) === JSON.stringify(lados.derecha);
     const reglas = iguales ? `@page ${n} { ${fondo}${cajas(lados.derecha)} }`
@@ -261,7 +276,7 @@ function cssImpresion(config, usados) {
   }).join('\n');
   /* Cada parte abre hoja, aunque dos seguidas lleven el mismo nombre de pagina (entonces el cambio de nombre no la parte) */
   const conCabezas = deCabezas ? `\n.capitulo.cabeza-envuelta { page: auto; }\n.cabeza-parte + .cabeza-parte { break-before: page; }\n${deCabezas}` : '';
-  return `@page { size: ${p.anchoPt + sPt * 2}pt ${p.altoPt + sPt * 2}pt; margin: ${p.mt + s}px ${p.mrImpresion + s}px ${p.mbImpresion + s}px ${p.ml + s}px; background: ${tono.papel}; }
+  return `${cssCuenta(cuenta)}@page { size: ${p.anchoPt + sPt * 2}pt ${p.altoPt + sPt * 2}pt; margin: ${p.mt + s}px ${p.mrImpresion + s}px ${p.mbImpresion + s}px ${p.ml + s}px; background: ${tono.papel}; }
 ${reglas}
 html, body { margin: 0; background: transparent; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .libro { width: ${p.ancho}px; ${fijas(tono.papel)} }
@@ -329,7 +344,8 @@ function marcarLibres(hijos, numeros, o) {
   for (const n of hijos) {
     if (n.clase === 'subetapa') { sub = textoDeFranja(n); continue; }
     if (!n.libre) continue;
-    const m = marcasDeLibre({ ...o, attrs: n.libre, numero: numeros[k++], sub });
+    const numero = numeros[k++];
+    const m = marcasDeLibre({ ...o, attrs: n.libre, numero, folio: o.cuenta ? folioDeImpresion(o.cuenta, numero) : undefined, sub });
     if (m && n.hijos[0]) n.hijos[0].hijos.push(arbolDeMarcas(m, o.config));
   }
 }
@@ -346,9 +362,13 @@ export const capitulosParaIndice = (capitulos) => capitulos.map((c, i) => {
    Los numeros y el reparto los mide la mesa; las filas salen de los capitulos mismos, con la misma regla. */
 export function aHoja(obra, capitulos, o = {}) {
   const config = new ConfigPagina(obra.pagina), ind = config.indice;
+  /* Donde empieza la cuenta, como la mide la mesa (`o.cuenta`: { uno, ultimo }); sin ella, la de siempre */
+  const cuenta = cuentaDeImpresion(o.cuenta);
+  /* El contenido dice el numero que se ve, no el lugar de la hoja */
+  const vistos = (numeros) => (cuenta && numeros ? Object.fromEntries(Object.entries(numeros).map(([k, v]) => [k, folioDeImpresion(cuenta, v)])) : numeros);
   const caps = capitulosParaIndice(capitulos), portada = hayPortada(caps, config.portada);
   const entradas = ind.ver && o.indice ? entradasDe(caps, { subtemas: ind.subtemas, portada, rotulo: config.rotulo, idioma: obra.idioma, minis: conMinis(ind), verRol: ind.verRol }) : [];
-  const indice = entradas.length ? hojasDeIndice(entradas, o.indice.numeros, o.indice.reparto, opcionesDeIndice(ind, obra.idioma, objeto(o.imagenes))) : [];
+  const indice = entradas.length ? hojasDeIndice(entradas, vistos(o.indice.numeros), o.indice.reparto, opcionesDeIndice(ind, obra.idioma, objeto(o.imagenes))) : [];
   const nodos = [];
   const usados = { capitulos: new Set(), libres: new Set(), cabezas: new Map() };
   const contextos = config.cabeza.ver ? contextosDeCabeza(caps, { rotulo: config.rotulo, idioma: obra.idioma, portada }) : null;
@@ -365,7 +385,7 @@ export function aHoja(obra, capitulos, o = {}) {
     if (esContra) usados.contra = propio || '';
     /* Las paginas libres llevan encima el encabezado y el numero que el margen no les puede dar (nunca las tapas) */
     marcarLibres(hijos, Array.isArray(o.libres) && Array.isArray(o.libres[i]) ? o.libres[i] : [], {
-      config, ctx: contextos && !esPortada && !esContra ? contextos[i] : null, tapa: esPortada || esContra,
+      config, cuenta, ctx: contextos && !esPortada && !esContra ? contextos[i] : null, tapa: esPortada || esContra,
       datos: { titulo: obra.titulo, autor: config.autor }, papelCapitulo: propio || config.papel || PAPEL_BASE
     });
     /* El encabezado de sus hojas de texto (nunca el de la portada ni el de la contraportada) */
@@ -377,5 +397,5 @@ export function aHoja(obra, capitulos, o = {}) {
   /* El hebreo de un pasaje necesita su letra, aunque el libro no la tenga en su lista */
   const fuentes = [...(obra.fuentes || [])];
   if (tieneClase(libro, 'pasaje--hebreo') && !fuentes.includes(FUENTE_HEBREO)) fuentes.push(FUENTE_HEBREO);
-  return { css: cssImpresion(config, usados), nodos: [libro], fuentes, titulo: obra.titulo || '', idioma: obra.idioma || 'es' };
+  return { css: cssImpresion(config, usados, cuenta), nodos: [libro], fuentes, titulo: obra.titulo || '', idioma: obra.idioma || 'es' };
 }

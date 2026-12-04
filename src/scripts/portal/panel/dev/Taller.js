@@ -214,7 +214,8 @@ export class Taller extends Seccion {
     const titulo = f.elements.titulo.value.trim();
     if (!titulo) { this.error('invalido'); return; }
     if (!this.be || !this.be.taller) { this.avisar(this.tx.sinBase); return; }
-    const obra = new Obra({ titulo, pagina: new ConfigPagina({}).aDatos() });
+    /* Un libro nuevo cuenta como un libro de papel: la portada y su respaldo no llevan numero (Numeracion.js) */
+    const obra = new Obra({ titulo, pagina: new ConfigPagina({ numeracion: { modo: 'libro' } }).aDatos() });
     const r = await this.be.taller.crearObra(obra.aDatos());
     if (r.error) { this.error(r.error); return; }
     f.reset();
@@ -278,6 +279,7 @@ export class Taller extends Seccion {
     this.mesa.capitalDelLibro = () => ({ ...this.obra.pagina.capital, fuentes: this.obra.fuentes });
     /* «Es la portada» / «No es la portada» desde el menu del primer capitulo: es un ajuste del libro */
     this.mesa.alPortada = (valor, callado) => this.ponerPortada(valor, callado);
+    this.mesa.alPaginaUno = (n) => this.ponerPaginaUno(n);
     this.mesa.alPedirPortada = () => this.cinta.pedirPdf('portada');
     /* «Cambiar el PDF…»: el selector de archivos; lo que pasa despues lo hace `traerPdf` con { cambiar } */
     this.mesa.alPedirCambioPdf = () => this.cinta.pedirPdf('cambiar');
@@ -503,6 +505,7 @@ export class Taller extends Seccion {
     TAMANOS.forEach((t) => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.nombre; tam.append(o); });
     IDIOMAS.forEach((l) => { const o = document.createElement('option'); o.value = l.id; o.textContent = l.nombre; f.elements.idioma.append(o); });
     for (const k of ['tamano', 'idioma', 'lugar', 'capitalLineas', 'indiceAntes', 'rotuloPalabra', 'rotuloCifras', 'cabezaCombinacion']) new Selector(f.elements[k]);
+    if (f.elements.numeracionModo) new Selector(f.elements.numeracionModo);
     for (const p of PAGINAS_CABEZA) for (const l of LUGARES_CABEZA) new Selector(f.elements[`cabezaQue-${p}-${l}`]);
     this.prepararIndice(f);
     for (const k of ['fuente', 'capitalFuente', 'citaFuente']) new Selector(f.elements[k], { fuenteDe: (v) => (v ? familiaCss(v) : '') });
@@ -582,6 +585,7 @@ export class Taller extends Seccion {
     f.elements.tamanoPt.value = c.cuerpo.tamanoPt; f.elements.interlinea.value = c.cuerpo.interlinea;
     f.elements.numerosVer.checked = c.numeros.ver; f.elements.imprenta.checked = c.imprenta;
     if (f.elements.enLibres) f.elements.enLibres.checked = c.enLibres;
+    if (f.elements.numeracionModo) { f.elements.numeracionModo.value = c.numeracion.modo; f.elements.numeracionHoja.value = c.numeracion.hoja; this.mostrarHojaUno(c.numeracion.modo); }
     f.elements.indice.checked = c.indice.ver; f.elements.indiceTitulo.value = c.indice.titulo;
     f.elements.indiceSubtemas.checked = c.indice.subtemas; f.elements.indicePuntos.checked = c.indice.puntos; f.elements.indiceVerRol.checked = c.indice.verRol;
     this.ponerCabeza(c);
@@ -655,6 +659,19 @@ export class Taller extends Seccion {
     const opciones = this.m('[data-tal-indice-opciones]');
     if (opciones) opciones.hidden = false;
   }
+
+  /* «Que la cuenta empiece aquí» (menu de una hoja de la mesa): la hoja `n` es la pagina 1 */
+  ponerPaginaUno(n) {
+    if (!Number.isInteger(n) || n < 1) return;
+    this.obra.pagina = new ConfigPagina({ ...this.obra.pagina.aDatos(), numeracion: { modo: 'hoja', hoja: n } });
+    this.guardarObra();
+    const f = this.m('[data-tal-pagina]');
+    if (f.elements.numeracionModo) { f.elements.numeracionModo.value = 'hoja'; f.elements.numeracionHoja.value = n; this.mostrarHojaUno('hoja'); }
+    this.mesa.medir();
+    this.decir((this.tx.paginaUnoAqui || 'Esta hoja es ahora la página 1.'));
+  }
+  /* El numero de la hoja solo hace falta con «Otra hoja» */
+  mostrarHojaUno(modo) { const c = this.m('[data-tal-hoja-uno]'); if (c) c.hidden = modo !== 'hoja'; }
 
   /* La portada, desde el menu del capitulo o la casilla: se guarda con el libro y la mesa se vuelve a medir */
   /* `callado`: la fija la mesa sola (al renombrar la portada o unirle un capitulo); no hay nada nuevo que decir */
@@ -804,6 +821,7 @@ export class Taller extends Seccion {
   leerPagina() {
     const f = this.m('[data-tal-pagina]'), n = (k) => Number(f.elements[k].value);
     this.mostrarLineas(f.elements.capitalEstilo.value);
+    if (f.elements.numeracionModo) this.mostrarHojaUno(f.elements.numeracionModo.value);
     /* El espacio de la capital puede quedar vacio: es «automatico» */
     const campos = ['anchoMm', 'altoMm', 'sup', 'inf', 'izq', 'der', 'tamanoPt', 'interlinea', 'citaTamano', 'citaSangria'];
     const vacio = campos.find((k) => f.elements[k].value === '');
@@ -817,6 +835,8 @@ export class Taller extends Seccion {
       margenes: { sup: n('sup'), inf: n('inf'), izq: n('izq'), der: n('der') },
       numeros: { ver: f.elements.numerosVer.checked, lugar: f.elements.lugar.value },
       ...(f.elements.enLibres ? { enLibres: f.elements.enLibres.checked } : {}),
+      /* La pagina 1: como un libro, como siempre, o desde la hoja que se escriba (un numero vacio es la 1) */
+      ...(f.elements.numeracionModo ? { numeracion: { modo: f.elements.numeracionModo.value, hoja: Math.trunc(Number(f.elements.numeracionHoja.value)) || 1 } } : {}),
       /* La casilla de la portada solo manda si se toco: si no, sigue 'auto' (la reconoce sola) */
       portada: f.elements.portada.checked === !!f.elements.portada.dataset.mostrado ? this.obra.pagina.portada : f.elements.portada.checked ? 'si' : 'no',
       rotulo: {
@@ -1172,7 +1192,8 @@ export class Taller extends Seccion {
     ].filter(Boolean).join(' ');
     if (dice) this.decir(dice);
     this.asegurarVista();
-    this.vista.pintar(aHoja(datos, caps.map((c) => c.aDatos()), { imagenes: mapa, indice, libres }));
+    /* Donde empieza la cuenta, como la midio la mesa (null = la de siempre) */
+    this.vista.pintar(aHoja(datos, caps.map((c) => c.aDatos()), { imagenes: mapa, indice, libres, cuenta: this.mesa.cuentaParaHoja() }));
   }
 
   /* Lo que la ventana de Compartir necesita saber del libro, guardado y medido al momento (como al sacar el PDF) */
@@ -1184,7 +1205,7 @@ export class Taller extends Seccion {
     const p = this.obra.pagina;
     return {
       obraId: this.obra.id, titulo: this.obra.titulo, idioma: this.obra.idioma, ratioLibro: ratioDeHoja(p),
-      numeros: indice ? indice.numeros : {}, paginasMesa: this.mesa.paginas.length, ficha: { ...this.obra.ficha },
+      numeros: indice ? indice.numeros : {}, paginasMesa: this.mesa.paginas.length, folios: this.mesa.foliosDeMesa(), ficha: { ...this.obra.ficha },
       notas: this.notas ? this.notas.cuantas() : undefined,
       /* Las tapas que eligio el autor («Lomo ▾»: su color, o el del lomo); vacias si no eligio nada: gana el color medido */
       tapas: ((e) => [e.delante, e.detras])(estiloDeLomo(p.lomo, this.obra.titulo, {})),

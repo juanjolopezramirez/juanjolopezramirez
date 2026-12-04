@@ -171,11 +171,14 @@ export function crearMarcadores(almacen, clave, n, { ahora = () => Math.floor(Da
 /* COMO SE NOMBRA UNA HOJA: por su numero (el mismo que la barra y el campo «Pág.», pliegos.js → etiquetaDeHoja); sin el, la
    portada, la contratapa, o una hoja de en medio sin numero (las de antes del «1» impreso), que se dice «Hoja 2 (sin número)»
    con su lugar en el libro para que no se confunda con la «Pág. 2» de verdad.
-     nombreDeHoja(p, folio, n) → { k: 'pag' | 'portada' | 'contratapa' | 'hoja', n: <numero> | null } */
+   La hoja que sigue a la portada y la de antes de la contraportada, sin numero, son sus respaldos (como pliegos.etiquetaDeHoja).
+     nombreDeHoja(p, folio, n) → { k: 'pag' | 'portada' | 'respaldoPortada' | 'respaldoContra' | 'contratapa' | 'hoja', n: <numero> | null } */
 export function nombreDeHoja(p, folio, n) {
   if (Number.isInteger(folio)) return { k: 'pag', n: folio };
   if (p === 0) return { k: 'portada', n: null };
   if (p === n - 1) return { k: 'contratapa', n: null };
+  if (p === 1) return { k: 'respaldoPortada', n: null };
+  if (p === n - 2 && n >= 4) return { k: 'respaldoContra', n: null };
   return { k: 'hoja', n: p + 1 };
 }
 
@@ -202,8 +205,8 @@ export function opcionesDeMarca(vis, { n, folioDe = () => null, tiene = () => fa
 /* Las palabras de una hoja, con las del lector (`tl`: ui.js, «lector.*»). 'titulo': «Pág. 12», «Portada», «Hoja 3».
    'frase', para dentro de otra: «la pág. 12», «the front cover». */
 const PALABRAS = {
-  titulo: { pag: 'pagN', portada: 'portada', contratapa: 'contratapa', hoja: 'hojaN' },
-  frase: { pag: 'laPag', portada: 'laPortada', contratapa: 'laContratapa', hoja: 'laHoja' },
+  titulo: { pag: 'pagN', portada: 'portada', respaldoPortada: 'respaldoPortada', respaldoContra: 'respaldoContra', contratapa: 'contratapa', hoja: 'hojaN' },
+  frase: { pag: 'laPag', portada: 'laPortada', respaldoPortada: 'elRespaldoPortada', respaldoContra: 'elRespaldoContra', contratapa: 'laContratapa', hoja: 'laHoja' },
 };
 export const CLAVES_HOJA = [...new Set(Object.values(PALABRAS).flatMap((x) => Object.values(x)))];
 export function decirHoja(nombre, tl, forma = 'titulo') {

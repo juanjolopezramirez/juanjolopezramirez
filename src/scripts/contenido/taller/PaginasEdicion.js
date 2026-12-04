@@ -109,10 +109,12 @@ export function folioDeTextos(items, alto) {
    desfase deja en 0 o menos (las hojas de antes del «1» impreso: no hay numeros romanos) o lo que pasa de FOLIO_MAX.
    La ultima hoja es la contratapa, salvo que lleve impreso un numero que concuerda con el desfase ganador (un libro sin contratapa).
    Si el voto es flojo (menos de dos paginas de acuerdo, o no son mas de la mitad de las que tienen un numero) o no hay ningun
-   numero impreso, el desfase es 1: la hoja que sigue a la tapa es la 1. */
+   numero impreso, el desfase es 1: la hoja que sigue a la tapa es la 1.
+   `sin`: las hojas que el Taller sabe que NO llevan numero (un `true` por hoja: el respaldo de la portada o de la contraportada,
+   las de antes de la pagina 1): quedan sin numero aunque el desfase les diera uno. Sin `sin`, todo como siempre. */
 export const VOTOS_MIN = 2;
 export const DESFASE_SIN_VOTOS = 1;
-export function foliosDeEdicion(candidatos, n) {
+export function foliosDeEdicion(candidatos, n, sin = null) {
   const total = Number.isInteger(n) && n > 0 ? Math.min(n, PAGINAS_MAX) : 0;
   const salida = new Array(total).fill(null);
   if (total < 2) return salida;                     // una sola hoja es la tapa: sin numero
@@ -133,6 +135,7 @@ export function foliosDeEdicion(candidatos, n) {
     const f = i + 1 - off;
     if (!folioBueno(f)) continue;
     if (i === total - 1 && !(folioBueno(lista[i]) && lista[i] === f)) continue;   // la contratapa
+    if (Array.isArray(sin) && sin[i] === true) continue;                              // el Taller dice que no lleva numero
     salida[i] = f;
   }
   return salida;
@@ -144,11 +147,12 @@ export function foliosDeEdicion(candidatos, n) {
 export function foliosDeHojas(hojas) {
   if (!Array.isArray(hojas) || !hojas.length) return null;
   const candidatos = hojas.map((h) => (h && folioBueno(h.folio) ? h.folio : null));
-  return foliosDeEdicion(candidatos, hojas.length);
+  return foliosDeEdicion(candidatos, hojas.length, hojas.map((h) => !!h && h.sinFolio === true));
 }
 
-/* { text, links?, folio? }, como una fila de pages.json (mas su numero impreso, si lo tiene) */
-export function hojaDe(pagina, ancho, alto, paginas, folio = null) {
+/* { text, links?, folio?, sinFolio? }, como una fila de pages.json (mas su numero impreso, si lo tiene, y `sinFolio: true` si el
+   Taller sabe que esa hoja no lleva numero) */
+export function hojaDe(pagina, ancho, alto, paginas, folio = null, sinFolio = false) {
   const texto = String((pagina && pagina.texto) || '').replace(/\s+/g, ' ').trim().slice(0, TEXTO_MAX);
   const links = [];
   for (const a of Array.isArray(pagina && pagina.enlaces) ? pagina.enlaces : []) {
@@ -158,19 +162,20 @@ export function hojaDe(pagina, ancho, alto, paginas, folio = null) {
   }
   const hoja = links.length ? { text: texto, links } : { text: texto };
   if (folioBueno(folio)) hoja.folio = folio;
+  if (sinFolio === true) hoja.sinFolio = true;
   return hoja;
 }
 
 /* Todas las paginas: { hojas } o { error: 'paginas' | 'grande' }. Si no cabe en 4 MB se recorta el texto de cada
    pagina (lo que ayuda a quien no ve la imagen, no lo que se ve) y, si ni asi, no se guarda. `folios`: los de
    foliosDeEdicion (o nada: el lector contara las imagenes). */
-export function hojasDeEdicion(paginas, ancho, alto, folios = null) {
+export function hojasDeEdicion(paginas, ancho, alto, folios = null, sinFolio = null) {
   const n = Array.isArray(paginas) ? paginas.length : 0;
   if (n < 1 || n > PAGINAS_MAX) return { error: 'paginas' };
   const medidas = (i) => (Array.isArray(ancho) ? ancho[i] : ancho);
   const altos = (i) => (Array.isArray(alto) ? alto[i] : alto);
   const folioDe = (i) => (Array.isArray(folios) ? folios[i] : null);
-  let hojas = paginas.map((p, i) => hojaDe(p, medidas(i), altos(i), n, folioDe(i)));
+  let hojas = paginas.map((p, i) => hojaDe(p, medidas(i), altos(i), n, folioDe(i), Array.isArray(sinFolio) && sinFolio[i] === true));
   const peso = () => new TextEncoder().encode(JSON.stringify(hojas)).length;
   if (peso() > HOJAS_MAX_BYTES) {
     hojas = hojas.map((h) => ({ ...h, text: h.text.slice(0, 1500) }));
@@ -203,6 +208,8 @@ export function hojasSeguras(hojas, n) {
     const hoja = links.length ? { text, links } : { text };
     /* El numero impreso: solo un entero de 1 a FOLIO_MAX ('3', -1, 2.5, 1e9 no son un folio) */
     if (h && folioBueno(h.folio)) hoja.folio = h.folio;
+    /* Una hoja que el Taller dijo sin numero (el respaldo de una tapa…): solo `true` */
+    if (h && h.sinFolio === true) hoja.sinFolio = true;
     /* El color de una tapa: solo en la primera y la ultima fila, y solo si es un color */
     const tapa = h && (i === 0 || i === n - 1) ? colorValido(h.tapa) : '';
     if (tapa) hoja.tapa = tapa;

@@ -5510,6 +5510,10 @@ button.lector__idioma-actual:hover, .lector__idioma-actual[aria-expanded="true"]
   color: var(--l-tinta); caret-color: var(--l-oro);
   border-bottom: 1.5px solid var(--l-riel);
 }
+/* Una hoja sin numero (la portada, su respaldo, el respaldo de la contraportada, la contraportada): el campo dice su nombre, sin
+   «Pág.» ni «de N», y crece hasta leerse entero (site.js → ponerCampo; `size` hace lo mismo donde no hay field-sizing) */
+.lector__campo[data-nombre] [data-lector-campo-rotulo], .lector__campo[data-nombre] [data-lector-campo-de] { display: none; }
+.lector__campo[data-nombre] input { width: auto; field-sizing: content; min-width: 2.8rem; max-width: 12.5rem; padding: 0 .1rem; font-size: .88rem; text-overflow: ellipsis; }
 .book-panel[data-lector] .lector__campo input:focus-visible { outline: none; }
 .lector__campo:focus-within input { border-bottom-color: var(--l-oro); }
 .lector__campo.is-mal { animation: lector-no .32s var(--ease); box-shadow: inset 0 0 0 2px var(--l-mal); }

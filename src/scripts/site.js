@@ -2068,7 +2068,7 @@ function initBook() {
       ? tl('paginaDe').replace('{n}', nums.join('–')).replace('{t}', total)
       : el('book-title').textContent);
     /* El campo «Pág.» y la pastilla del asa dicen lo mismo que el folio. Lo que se esta escribiendo no se pisa. */
-    if (d.activeElement !== campo && !dragBar) campo.value = rotuloDe(vis);
+    if (d.activeElement !== campo && !dragBar) ponerCampo(rotuloDe(vis));
     /* Sin numero: la tapa, la contratapa o una hoja de antes del «1» impreso (pliegos.js → etiquetaDeHoja). Nunca se cuentan
        imagenes: una sola numeracion en el campo, la barra y el asa. */
     asaFolio.textContent = nums.length ? nums.join('–') + ' / ' + total
@@ -2090,8 +2090,17 @@ function initBook() {
   let num = numeracion(0);    // pliegos.js: la cuenta de este libro (se hace al encuadernar)
   const folioNum = (x) => num.folioDe(x);
   const folioTotal = () => num.total;
-  /* Lo que se lee en el campo para unas paginas: «6–7», «4», o una raya si no llevan numero (tapas y guardas) */
-  const rotuloDe = (pags) => pags.map(folioNum).filter((x) => x != null).join('–') || '—';
+  /* Lo que se lee en el campo para unas paginas: «6–7», «4», o, si no llevan numero, su nombre («Portada», «Respaldo de
+     portada», «Respaldo de contraportada», «Contraportada»; pliegos.js → etiquetaDeHoja). Nunca una raya. */
+  const rotuloDe = (pags) => pags.map(folioNum).filter((x) => x != null).join('–')
+    || (pags.length ? tl(etiquetaDeHoja(num, pags[pags.length - 1] === count() - 1 ? pags[pags.length - 1] : pags[0], count()).clave) : '');
+  /* El campo con un numero dice «Pág. 12 de 120»; con un nombre («Portada»), solo el nombre, y crece para que se lea entero */
+  const ponerCampo = (texto) => {
+    const nombre = !!texto && !/\d/.test(texto);
+    campo.value = texto;
+    campo.size = nombre ? Math.min(28, texto.length + 1) : 4;
+    campoCaja.toggleAttribute('data-nombre', nombre);
+  };
   /* ...y para un valor de la barra: en el telefono, esa pagina; en pantalla ancha, su pliego */
   const rotuloDeBarra = (valor) => {
     const x = Math.max(0, Math.min(count() - 1, Math.round(Number(valor)) - 1));
@@ -3111,7 +3120,7 @@ function initBook() {
   backBtn.addEventListener('click', goBack);
   contBtn.addEventListener('click', goContents);
   /* Arrastrar la barra dice la pagina; al soltar (`change`) el libro viaja hasta ahi */
-  bar.addEventListener('input', () => { dragBar = true; pintarBarra(); if (fb) campo.value = rotuloDeBarra(bar.value); });
+  bar.addEventListener('input', () => { dragBar = true; pintarBarra(); if (fb) ponerCampo(rotuloDeBarra(bar.value)); });
   bar.addEventListener('change', () => {
     dragBar = false;
     if (!fb) return;
@@ -3125,7 +3134,7 @@ function initBook() {
     dragBar = false;
     if (!fb) return;
     syncRuta(rec.destino() == null ? fb.getCurrentPageIndex() : rec.destino());
-    if (d.activeElement !== campo && !rec.enViaje()) campo.value = rotuloDe(lastVis);
+    if (d.activeElement !== campo && !rec.enViaje()) ponerCampo(rotuloDe(lastVis));
   }, 0);
   bar.addEventListener('pointerdown', () => { barAlBajar = bar.value; });
   bar.addEventListener('pointerup', () => { if (bar.value === barAlBajar) barSuelta(); });
@@ -3576,7 +3585,7 @@ function initBook() {
      salir del campo vuelve a decir donde esta el libro. */
   campo.addEventListener('focus', () => campo.select());
   campo.addEventListener('blur', () => {
-    if (fb) campo.value = rotuloDe(lastVis);
+    if (fb) ponerCampo(rotuloDe(lastVis));
     campoCaja.classList.remove('is-mal');
     if (medidaPendiente) reajustar();
   });
@@ -3592,7 +3601,7 @@ function initBook() {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     if (!fb || booting) return;
-    const r = leerPagina(campo.value, num);
+    const r = leerPagina(campo.value, num, count());
     if (r.error) {
       campoCaja.classList.remove('is-mal');
       void campoCaja.offsetWidth;
@@ -3766,7 +3775,7 @@ function initBook() {
     rotular(esPrivado);
     pintarIdioma();
     pintarTema();
-    campo.value = '';
+    ponerCampo('');
     asaFolio.textContent = '';
     /* El indice empieza de cero con cada libro (sus palabras, su busqueda) */
     libroN++;

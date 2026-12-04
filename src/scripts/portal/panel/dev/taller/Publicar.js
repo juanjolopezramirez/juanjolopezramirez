@@ -13,6 +13,7 @@
    Todo texto de la pagina se escribe con textContent. Lo que sube y baja pasa por be.taller (real.js / demo.js). */
 import { crearToken, direccion, diasValidos, estadoDe, huella, nombreLimpio, vencimiento, DIAS, DIAS_POR_DEFECTO, EDICIONES_MAX } from '../../../../contenido/taller/Enlaces.js';
 import { hojasDeEdicion, foliosDeEdicion, ponerLomo, ponerTapas } from '../../../../contenido/taller/PaginasEdicion.js';
+import { edicionDeMesa } from '../../../../contenido/taller/Numeracion.js';
 import { lomoDeEdicion } from './LomoSubido.js';
 import { notasDelPdf, revisarPdf } from '../../../../contenido/taller/RevisarPdf.js';
 import { revisarArchivo } from '../../../archivos.js';
@@ -343,7 +344,13 @@ export class Publicar {
         return;
       }
       /* Los numeros impresos de cada pagina (los folios): el lector los usa en «Pág.», la barra y «Volver» */
-      const hojas = hojasDeEdicion(leido.datos, leido.anchos, leido.altos, foliosDeEdicion(leido.candidatos, leido.paginas));
+      /* Si el PDF tiene las mismas hojas que la mesa, la mesa manda: cada hoja lleva el numero que la mesa le cuenta, y las que
+         no llevan ninguno (la portada y su respaldo, el respaldo de la contraportada, las de antes de la pagina 1) van marcadas
+         para que el lector no les invente uno, aunque el PDF no traiga numeros que leer (escaneado, o «Sin número»). Si no,
+         los numeros impresos, como siempre. */
+      const mesa = edicionDeMesa(c.folios, leido.paginas);
+      const hojas = mesa ? hojasDeEdicion(leido.datos, leido.anchos, leido.altos, mesa.folios, mesa.sin)
+        : hojasDeEdicion(leido.datos, leido.anchos, leido.altos, foliosDeEdicion(leido.candidatos, leido.paginas));
       if (hojas.error) { id = ''; this.falla(hojas.error === 'grande' ? 'edGrande' : 'edLargo', { max: 300 }); return; }
       rev.avisos.forEach((x) => this.falla(x.clave, x));
 

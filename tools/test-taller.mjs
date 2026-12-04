@@ -3263,6 +3263,150 @@ console.log('encabezado y numero en paginas de PDF y de diseño (pasos 2 y 3)');
   });
 }
 
+console.log('la pagina 1, las tapas y las marcas por PDF (numeracion)');
+{
+  const N = await import('../src/scripts/contenido/taller/Numeracion.js');
+  const ML = await import('../src/scripts/contenido/taller/MarcasLibre.js');
+  const { capitulosParaIndice } = await import('../src/scripts/contenido/taller/hoja.js');
+  const { datos: datosLibre } = await import('../src/scripts/contenido/taller/tipos/paginaLibre.js');
+  const hoja = (extra = {}) => ({ type: 'paginaLibre', attrs: { objetos: [], ...extra } });
+  const capi = (id, titulo, extra, ...bloques) => ({ id, titulo, contenido: { ...extra, doc: { type: 'doc', content: bloques } } });
+  const todos = (n, f, l = []) => { if (n && typeof n === 'object') { if (f(n)) l.push(n); (n.hijos || []).forEach((h) => todos(h, f, l)); } return l; };
+  const textos = (n) => todos(n, (x) => typeof x.texto === 'string').map((x) => x.texto);
+  const serie = (c, total) => Array.from({ length: total }, (_, i) => c.folioDe(i + 1));
+  const nombres = (c, total) => Array.from({ length: total }, (_, i) => c.etiquetaDe(i + 1) || c.folioDe(i + 1));
+  await ok('la numeracion del libro: un libro de antes cuenta como siempre; uno nuevo, como un libro de papel; o desde la hoja que se elija', () => {
+    assert.deepEqual(N.limpiarNumeracion(undefined), { modo: 'continua', hoja: 1 });
+    assert.deepEqual(N.limpiarNumeracion({ modo: 'libro' }), { modo: 'libro', hoja: 1 });
+    assert.deepEqual(N.limpiarNumeracion({ modo: 'hoja', hoja: 5 }), { modo: 'hoja', hoja: 5 });
+    assert.deepEqual(N.limpiarNumeracion({ modo: 'hoja', hoja: 2.5 }), { modo: 'hoja', hoja: 1 });
+    assert.deepEqual(N.limpiarNumeracion({ modo: 'hoja', hoja: -3 }), { modo: 'hoja', hoja: 1 });
+    assert.deepEqual(N.limpiarNumeracion({ modo: 'hoja', hoja: 1e9 }), { modo: 'hoja', hoja: N.HOJA_MAX });
+    assert.deepEqual(N.limpiarNumeracion({ modo: '__proto__' }), { modo: 'continua', hoja: 1 });
+    assert.deepEqual(new ConfigPagina({}).numeracion, { modo: 'continua', hoja: 1 });
+    assert.deepEqual(new ConfigPagina({ numeracion: { modo: 'hoja', hoja: 4 } }).numeracion, { modo: 'hoja', hoja: 4 });
+    assert.deepEqual(new ConfigPagina(new ConfigPagina({ numeracion: { modo: 'libro' } }).aDatos()).numeracion, { modo: 'libro', hoja: 1 });
+  });
+  await ok('como un libro de papel: la portada y su respaldo no cuentan; la pagina 1 es la primera de la derecha', () => {
+    const c = N.cuentaDeHojas({ modo: 'libro' }, { total: 12, enPortada: 1, enContra: 1 });
+    assert.deepEqual([c.uno, c.ultimo], [3, 10]);
+    assert.deepEqual(nombres(c, 12), ['portada', 'respaldoPortada', 1, 2, 3, 4, 5, 6, 7, 8, 'respaldoContra', 'contraportada']);
+    /* Una portada de seis paginas («Jesús es la razón»): la 1 es la primera hoja de la derecha despues de ella */
+    const larga = N.cuentaDeHojas({ modo: 'libro' }, { total: 20, enPortada: 6, enContra: 0 });
+    assert.equal(larga.uno, 7);
+    assert.deepEqual(nombres(larga, 8), ['portada', 'respaldoPortada', 0, 0, 0, 0, 1, 2]);
+    /* Sin portada: la primera hoja es la 1; con una contraportada de dos hojas, su respaldo es la primera de ellas */
+    assert.deepEqual(nombres(N.cuentaDeHojas({ modo: 'libro' }, { total: 6, enPortada: 0, enContra: 2 }), 6), [1, 2, 3, 4, 'respaldoContra', 'contraportada']);
+  });
+  await ok('un libro de antes (continua): cada hoja lleva su lugar; las tapas no llevan numero; nada mas cambia', () => {
+    const c = N.cuentaDeHojas({ modo: 'continua' }, { total: 12, enPortada: 1, enContra: 1 });
+    assert.deepEqual(nombres(c, 12), ['portada', 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 'contraportada']);
+    assert.equal(N.paraImpresion(c), null, 'la hoja de impresion no cambia nada');
+    assert.deepEqual(nombres(N.cuentaDeHojas({}, { total: 5, enPortada: 2, enContra: 0 }), 5), ['portada', 'respaldoPortada', 3, 4, 5]);
+  });
+  await ok('desde la hoja que se elija: las de antes no llevan numero; fuera del libro, la ultima', () => {
+    const c = N.cuentaDeHojas({ modo: 'hoja', hoja: 5 }, { total: 10, enPortada: 1, enContra: 1 });
+    assert.deepEqual(nombres(c, 10), ['portada', 'respaldoPortada', 0, 0, 1, 2, 3, 4, 'respaldoContra', 'contraportada']);
+    assert.deepEqual(N.paraImpresion(c), { uno: 5, ultimo: 8 });
+    assert.equal(N.cuentaDeHojas({ modo: 'hoja', hoja: 50 }, { total: 10 }).uno, 10);
+    assert.equal(N.cuentaDeHojas({ modo: 'hoja', hoja: 1 }, { total: 10, enPortada: 1 }).folioDe(1), 0, 'la portada nunca lleva numero');
+    assert.equal(c.folioDe(0), 0); assert.equal(c.folioDe(11), 0); assert.equal(c.folioDe('3'), 0);
+    /* Lo que viene de fuera (la mesa al imprimir) se revisa */
+    assert.deepEqual(N.cuentaDeImpresion({ uno: 3, ultimo: 10 }), { uno: 3, ultimo: 10 });
+    for (const malo of [null, {}, { uno: 0, ultimo: 3 }, { uno: 3, ultimo: 1.5 }, { uno: '3', ultimo: 9 }, { uno: 3, ultimo: 1e9 }]) assert.equal(N.cuentaDeImpresion(malo), null, JSON.stringify(malo));
+    assert.deepEqual(N.cuentaDeImpresion({ uno: 5, ultimo: 4 }), { uno: 5, ultimo: 4 }, 'un libro sin ninguna hoja con numero');
+  });
+  await ok('el contenido «Al final del libro» va despues de la contraportada: un libro de antes lo numera como antes; uno nuevo, sin numero', () => {
+    /* 12 hojas: portada, 1…8, contraportada (hoja 10) y dos de contenido al final (11 y 12) */
+    const viejo = N.cuentaDeHojas({ modo: 'continua' }, { total: 12, enPortada: 1, enContra: 1, tras: 2 });
+    assert.deepEqual(nombres(viejo, 12), ['portada', 2, 3, 4, 5, 6, 7, 8, 9, 'contraportada', 11, 12], 'lo de 3ff7155: el contenido lleva su lugar');
+    assert.equal(N.paraImpresion(viejo), null);
+    const nuevo = N.cuentaDeHojas({ modo: 'libro' }, { total: 12, enPortada: 1, enContra: 1, tras: 2 });
+    assert.deepEqual(nombres(nuevo, 12), ['portada', 'respaldoPortada', 1, 2, 3, 4, 5, 6, 'respaldoContra', 'contraportada', 0, 0]);
+    assert.deepEqual(N.paraImpresion(nuevo), { uno: 3, ultimo: 8 });
+    /* Sin contraportada, `tras` no cuenta */
+    assert.deepEqual(nombres(N.cuentaDeHojas({ modo: 'libro' }, { total: 5, enPortada: 0, enContra: 0, tras: 2 }), 5), [1, 2, 3, 4, 5]);
+  });
+  await ok('una contraportada de tres hojas o mas: la ultima es la contraportada, la de antes su respaldo, las otras sin numero', () => {
+    const c = N.cuentaDeHojas({ modo: 'libro' }, { total: 12, enPortada: 1, enContra: 3 });
+    assert.deepEqual(nombres(c, 12), ['portada', 'respaldoPortada', 1, 2, 3, 4, 5, 6, 7, 0, 'respaldoContra', 'contraportada']);
+    assert.deepEqual(nombres(N.cuentaDeHojas({ modo: 'continua' }, { total: 8, enPortada: 1, enContra: 3 }), 8), ['portada', 2, 3, 4, 5, 0, 'respaldoContra', 'contraportada']);
+  });
+  await ok('las marcas de una pagina libre: el lado por su lugar en el libro, el numero el que se ve', () => {
+    const config = new ConfigPagina({ numeros: { lugar: 'pie-exterior' }, cabeza: { ver: true, lados: { izquierda: {}, derecha: { izq: { que: 'numero' } } } } });
+    const base = { config, attrs: datosLibre(null, { objetos: [] }), ctx: { rotulo: '', nombre: 'Día 1', rol: '', inicial: '' }, datos: {}, papelCapitulo: '#ffffff' };
+    const m = ML.marcasDeLibre({ ...base, numero: 5, folio: 3 });
+    assert.deepEqual(m.lista.map((x) => `${x.tipo}:${x.texto}:${x.alinear}`), ['cabeza:3:izq', 'numero:3:der']);
+    const sin = ML.marcasDeLibre({ ...base, config: new ConfigPagina({ numeros: { lugar: 'pie-exterior' }, cabeza: { ver: true } }), numero: 2, folio: 0 });
+    assert.deepEqual(sin.lista.map((x) => `${x.tipo}:${x.texto}`), ['cabeza:Día 1'], 'antes de la pagina 1: encabezado, sin numero');
+    assert.equal(ML.marcasDeLibre({ ...base, config: new ConfigPagina({}), numero: 2, folio: 0 }), null);
+    assert.deepEqual(ML.marcasDeLibre({ ...base, config: new ConfigPagina({}), numero: 4 }).lista.map((x) => x.texto), ['4'], 'sin folio, el de siempre');
+  });
+  await ok('la hoja de impresion cuenta como la mesa: el contador corre, lo de fuera no sale, y el contenido dice el numero que se ve', () => {
+    const caps = [
+      capi('p', '', {}, hoja({ fondo: 'taller/o/p/1.webp' })),
+      capi('d1', 'Uno', { titulo: 'Uno' }, hoja({ fondo: 'taller/o/p/2.webp' }), parrafo('Texto')),
+      capi('f', '', { rol: 'contraportada' }, hoja())
+    ];
+    const pagina = { portada: 'si', indice: { ver: true, antesDe: 'd1' }, numeracion: { modo: 'libro' } };
+    const obra = new Obra({ titulo: 'L', pagina }).aDatos();
+    const h = aHoja(obra, caps, { indice: { numeros: { 'cap-2': 4 }, reparto: [1] }, libres: [[1], [4], [7]], cuenta: { uno: 3, ultimo: 5 } });
+    h.nodos.forEach(permitido);
+    assert.match(h.css, /html \{ counter-reset: page -2; \}/);
+    assert.match(h.css, /@counter-style folio-libro \{ system: extends decimal; range: 1 3; fallback: folio-nada; \}/);
+    assert.match(h.css, /@bottom-center \{ content: counter\(page, folio-libro\);/);
+    assert.ok(!/counter\(page\)/.test(h.css), 'ningun numero sin su cuenta');
+    const nav = todos(h.nodos[0], (x) => x.tag === 'nav')[0];
+    assert.ok(textos(nav).includes('2'), 'el capitulo de la hoja 4 dice 2');
+    assert.ok(!textos(nav).includes('4'));
+    const libres = todos(h.nodos[0], (x) => (x.clase || '').split(' ').includes('pag-libre'));
+    assert.deepEqual(textos(todos(libres[1], (x) => x.clase === 'marcas-libre')[0]), ['2']);
+    /* La hoja 2 (el respaldo) iria sin numero: una pagina libre alli lleva solo su encabezado (aqui, nada) */
+    const antes = aHoja(obra, caps, { libres: [[1], [2], [7]], cuenta: { uno: 3, ultimo: 5 } });
+    assert.equal(todos(antes.nodos[0], (x) => x.clase === 'marcas-libre').length, 0);
+    /* Sin cuenta (un libro de antes, o una llamada vieja): el estilo de siempre */
+    const viejo = aHoja(new Obra({ titulo: 'L', pagina: { portada: 'si' } }).aDatos(), caps, { libres: [[1], [2], [3]] });
+    assert.ok(!/counter-reset|folio-libro/.test(viejo.css));
+    assert.match(viejo.css, /counter\(page\)/);
+    assert.ok(!/counter-reset|folio-libro/.test(aHoja(obra, caps, { cuenta: { uno: 0, ultimo: 3 } }).css), 'una cuenta rota no entra');
+  });
+  await ok('varias paginas a la vez: «Sin encabezado» y «Sin número» a todas (de PDF o de diseño), con un Ctrl+Z', async () => {
+    const { Schema } = await import('@tiptap/pm/model');
+    const { EditorState } = await import('@tiptap/pm/state');
+    const { history, undo } = await import('@tiptap/pm/history');
+    const V = await import('../src/scripts/portal/panel/dev/taller/Varias.js');
+    const s = new Schema({ nodes: { doc: { content: 'block+' }, text: { group: 'inline' }, paragraph: { group: 'block', content: 'inline*' },
+      paginaLibre: { group: 'block', atom: true, attrs: { nombre: { default: '' }, fondo: { default: '' }, sinCabeza: { default: false }, sinNumero: { default: false } } } } });
+    const L = (n, a = {}) => s.nodes.paginaLibre.create({ nombre: n, ...a });
+    const d = s.nodes.doc.create(null, [L('1', { fondo: 'taller/a/pdf/1.webp' }), L('2'), L('3', { sinNumero: true })]);
+    let st = EditorState.create({ doc: d, plugins: [history()] });
+    const tres = [d.child(0), d.child(1), d.child(2)];
+    assert.deepEqual(V.marcasDe(tres), { sinCabeza: false, sinNumero: null });
+    const r = V.trMarcas(st, [d.child(0), d.child(2)], { sinNumero: true, sinCabeza: true, papel: '#000000', ajuste: 'cubrir' });
+    st = st.apply(r.tr);
+    assert.deepEqual([0, 1, 2].map((i) => [st.doc.child(i).attrs.sinCabeza, st.doc.child(i).attrs.sinNumero]), [[true, true], [false, false], [true, true]]);
+    assert.equal(st.doc.child(0).attrs.fondo, 'taller/a/pdf/1.webp', 'solo las marcas cambian');
+    assert.deepEqual(V.marcasDe(r.nodos), { sinCabeza: true, sinNumero: true });
+    undo(st, (tr) => { st = st.apply(tr); });
+    assert.ok(st.doc.eq(d));
+    assert.equal(V.trMarcas(st, tres, { sinNumero: 'si' }), null, 'solo verdadero o falso');
+    assert.equal(V.trMarcas(st, [], { sinNumero: true }), null);
+  });
+  await ok('al publicar un enlace: las hojas que la mesa cuenta sin numero van marcadas (el lector no les inventa uno)', () => {
+    assert.deepEqual(N.sinFolioDe([0, 0, 1, 2, 0, 0], 6), [true, true, false, false, true, true]);
+    assert.equal(N.sinFolioDe([0, 1], 3), null, 'si la mesa y el PDF no tienen las mismas hojas, nada');
+    assert.equal(N.sinFolioDe(null, 3), null);
+    assert.equal(N.sinFolioDe([0, 'x', 2], 3), null);
+  });
+  await ok('los textos de la cuenta y de las tapas existen (la mesa, «Ver como libro» y el panel)', async () => {
+    const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+    const tx = PORTAL_TEXTOS.es.panel.taller;
+    for (const k of ['paginaUno', 'paginaUnoLibro', 'paginaUnoContinua', 'paginaUnoHoja', 'paginaUnoNumero', 'contarDesdeAqui', 'paginaUnoAqui', 'todoEstePdf', 'pdfMarcasHechas', 'marcasDeVarias', 'vlPagN', 'vlHojaDe', 'vlHojasDe']) assert.ok(typeof tx[k] === 'string' && tx[k], k);
+    assert.deepEqual(Object.keys(tx.vlTapas).sort(), ['contraportada', 'portada', 'respaldoContra', 'respaldoPortada', 'sinNumero']);
+    assert.equal(tx.vlTapas.respaldoContra, 'Respaldo de contraportada');
+  });
+}
+
 console.log('la puerta de los bloques');
 await ok('un tipo sin pruebas para la compilacion', async () => {
   const { TIPOS } = await import('../src/scripts/contenido/taller/tipos/indice.js');

@@ -18,16 +18,17 @@ import { armar } from '../../../../contenido/taller/armar.js';
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 
 /* El numero de la hoja donde lo pone el PDF: entre los margenes, a media altura del margen de abajo, del lado
-   que dice la tabla del libro. Tambien lo usan las hojas del contenido. */
-export function piePagina(n, top, p, lugar) {
-  const e = crear('div', `pie pie--${ladoDelNumero(lugar, n)}`, String(n));
+   que dice la tabla del libro. Tambien lo usan las hojas del contenido. `n`: su lugar en el libro (de el sale el lado);
+   `folio`: el numero que se ve (Numeracion.js), si no es el mismo. */
+export function piePagina(n, top, p, lugar, folio = n) {
+  const e = crear('div', `pie pie--${ladoDelNumero(lugar, n)}`, String(folio));
   Object.assign(e.style, { left: `${p.ml}px`, right: `${p.mr}px`, top: `${top + p.H - p.mb / 2}px` });
   return e;
 }
 
 /* Un lugar del encabezado de la hoja donde lo pone el PDF: una linea entre los margenes, pegada a su borde (o al
    centro), a `distancia` px del borde de arriba de la hoja. `lugar`: { lugar, texto, numero, negrita } de
-   CabezaLibro.lugaresDeCabeza; `n`: el numero de la hoja, para el lugar «numero de pagina». Su letra y su tinta salen
+   CabezaLibro.lugaresDeCabeza; `n`: el numero que se ve, para el lugar «numero de pagina». Su letra y su tinta salen
    de las variables de la mesa (--pie-letra, --pie-tinta, --cabeza-pt). */
 export function cabezaPagina(lugar, n, top, p, distancia) {
   const e = crear('div', `cabeza cabeza--${lugar.lugar}${lugar.negrita ? ' cabeza--negrita' : ''}`, lugar.numero ? String(n) : lugar.texto);
@@ -97,7 +98,8 @@ export class CapituloVivo {
   }
 
   /* Cuantas hojas ocupa, cuales son libres, y sus numeros */
-  /* `pie`: { lugar, ver } como el libro; `portada`: sus hojas de texto no llevan numero (en el PDF tampoco).
+  /* `pie`: { lugar, ver } como el libro; `portada`: sus hojas de texto no llevan numero (en el PDF tampoco); `folio(hoja)`: el
+     numero que se ve en esa hoja (Numeracion.js; 0 = ninguno). Sin `folio`, el lugar de la hoja.
      `cabeza`: null, o { distancia (px), inicial (la subetapa con que empieza), texto(subetapa) → lo que dice arriba }.
      `libres`: null, o lo que cada pagina libre necesita para llevar encima su encabezado y su numero (MarcasLibre:
      { config, ctx, datos, papelCapitulo, tapa }); la hoja de impresion dibuja lo mismo con el numero que aqui se cuenta. */
@@ -114,19 +116,22 @@ export class CapituloVivo {
     }
     this.caja.querySelectorAll('.pie, .cabeza, .seg--texto').forEach((x) => x.remove());
     const subetapas = cabeza || libres ? this.subetapasPorFila(arriba, z, paso) : [];
+    const folio = typeof pie.folio === 'function' ? pie.folio : (h) => h;
     this.filas = [];
     for (let i = 0; i < n; i++) {
       const vista = filasLibres.get(i) || null;
       this.filas.push({ fila: i, vista });
-      if (vista) { this.marcarLibre(vista, numeroInicial + i, libres, subetapas.filter((s) => s.fila <= i).pop()); continue; }
-      const top = i * paso;
-      if (pie.ver && !pie.portada) this.caja.append(piePagina(numeroInicial + i, top, p, pie.lugar));
+      if (vista) { this.marcarLibre(vista, numeroInicial + i, libres, subetapas.filter((s) => s.fila <= i).pop(), folio(numeroInicial + i)); continue; }
+      const top = i * paso, visto = folio(numeroInicial + i);
+      if (pie.ver && !pie.portada && visto) this.caja.append(piePagina(numeroInicial + i, top, p, pie.lugar, visto));
       if (cabeza) {
         /* La subetapa que le toca: la ultima que empezo en esta hoja o antes */
         const sub = subetapas.filter((s) => s.fila <= i).pop();
         /* Izquierda o derecha, por el numero de la hoja (la 1 es la derecha), y un nodo por lugar */
         const num = numeroInicial + i;
-        for (const lugar of repartirCabeza(cabeza.lugares(sub ? sub.texto : cabeza.inicial, paginaDeNumero(num)), p.ancho)) this.caja.append(cabezaPagina(lugar, num, top, p, cabeza.distancia));
+        for (const lugar of repartirCabeza(cabeza.lugares(sub ? sub.texto : cabeza.inicial, paginaDeNumero(num)), p.ancho)) {
+          if (!(lugar.numero && !visto)) this.caja.append(cabezaPagina(lugar, visto, top, p, cabeza.distancia));
+        }
       }
       if (segura) {
         const s = crear('div', 'seg seg--texto');
@@ -140,10 +145,10 @@ export class CapituloVivo {
 
   /* El encabezado y el numero encima de una pagina libre, como saldran en el PDF (MarcasLibre). `sub`: la ultima subetapa
      que empezo en esta hoja o antes. La hoja los guarda y los vuelve a poner cada vez que se repinta. */
-  marcarLibre(vista, numero, libres, sub) {
+  marcarLibre(vista, numero, libres, sub, folio = numero) {
     if (typeof vista.ponerMarcas !== 'function') return;
     const m = libres && vista.node && vista.node.type.name === 'paginaLibre'
-      ? marcasDeLibre({ ...libres, attrs: vista.node.attrs, numero, sub: sub ? sub.texto : (libres.ctx ? libres.ctx.inicial : '') })
+      ? marcasDeLibre({ ...libres, attrs: vista.node.attrs, numero, folio, sub: sub ? sub.texto : (libres.ctx ? libres.ctx.inicial : '') })
       : null;
     vista.ponerMarcas(m ? armar(arbolDeMarcas(m, libres.config)) : null);
   }

@@ -10,6 +10,7 @@ import { textoIndice, TITULO_INDICE_MAX, PALABRA_MAX, PLANTILLAS } from './Indic
 import { limpiarLomo } from './LomoLibro.js';
 import { limpiarAviso } from './AvisoLibro.js';
 import { AUTOR_MAX, limpiarLados, textoCabezaPropio } from './CabezaLibro.js';
+import { limpiarNumeracion } from './Numeracion.js';
 import { fuenteValida, colorNota, entradaValida, bucleValido } from '../../lector/notaEnPdf.js';
 
 /* La base guarda `pagina` con un tope de 8000 bytes (supabase/012_taller.sql): lo que se agregue aqui debe caber
@@ -103,6 +104,8 @@ export class ConfigPagina {
     /* El numero y el encabezado tambien sobre las paginas de diseño y de PDF (menos las tapas). Encendido salvo que el
        autor lo apague: un PDF escaneado que ya trae sus numeros impresos no necesita otros. */
     this.enLibres = o.enLibres !== false;
+    /* Donde empieza la cuenta (Numeracion.js): sin nada, la de siempre ('continua'); los libros nuevos, como un libro de papel */
+    this.numeracion = limpiarNumeracion(o.numeracion);
     /* El contenido del libro. Antes era solo «si o no» (true): ese libro lo sigue teniendo, con lo de siempre. */
     const ind = o.indice === true ? { ver: true } : objeto(o.indice);
     this.indice = {
@@ -243,7 +246,7 @@ export class ConfigPagina {
 
   aDatos() {
     return {
-      anchoMm: this.anchoMm, altoMm: this.altoMm, margenes: { ...this.margenes }, numeros: { ...this.numeros }, enLibres: this.enLibres, indice: { ...this.indice, imagen: { ...this.indice.imagen }, negrita: { ...this.indice.negrita } }, cuerpo: { ...this.cuerpo },
+      anchoMm: this.anchoMm, altoMm: this.altoMm, margenes: { ...this.margenes }, numeros: { ...this.numeros }, enLibres: this.enLibres, numeracion: { ...this.numeracion }, indice: { ...this.indice, imagen: { ...this.indice.imagen }, negrita: { ...this.indice.negrita } }, cuerpo: { ...this.cuerpo },
       rotulo: { ...this.rotulo }, cabeza: { ...this.cabeza, partes: { ...this.cabeza.partes }, lados: { izquierda: copiaLados(this.cabeza.lados.izquierda), derecha: copiaLados(this.cabeza.lados.derecha) } }, autor: this.autor, portada: this.portada, imprenta: this.imprenta, lomo: { ...this.lomo, tapas: { ...this.lomo.tapas }, ...(this.lomo.imagen ? { imagen: { ...this.lomo.imagen } } : {}) }, aviso: { ...this.aviso }, papel: this.papel, letras: { ...this.letras }, titulos: { ...this.titulos }, colores: [...this.colores],
       capital: { ...this.capital }, cita: { ...this.cita }, notas: { ...this.notas, colores: copiaColores(this.notas.colores) }
     };

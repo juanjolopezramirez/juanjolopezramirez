@@ -621,10 +621,28 @@ export class VistaLibro {
     this.escribirBarra();
   }
 
-  /* «Página N de M», para quien ve y para quien escucha */
+  /* COMO SE LLAMA UNA HOJA (k desde 1): «Pág. 5», o «Portada», «Respaldo de portada», «Respaldo de contraportada»,
+     «Contraportada», «Sin número»: el numero que se ve en el PDF (Mesa.nombreDePagina → Numeracion.js), no su lugar */
+  nombreDeHoja(k) {
+    const tx = this.tx, r = this.mesa && typeof this.mesa.nombreDePagina === 'function' ? this.mesa.nombreDePagina(k) : { folio: k };
+    if (r.folio) return (tx.vlPagN || 'Pág. {n}').replace('{n}', () => String(r.folio));
+    const tapas = { portada: 'Portada', respaldoPortada: 'Respaldo de portada', respaldoContra: 'Respaldo de contraportada', contraportada: 'Contraportada', sinNumero: 'Sin número', ...(tx.vlTapas || {}) };
+    return Object.prototype.hasOwnProperty.call(tapas, r.clave) ? tapas[r.clave] : tapas.sinNumero;
+  }
+  /* «Pág. 5 · hoja 7 de 14», «Portada · hoja 1 de 14» o, con el libro abierto, las dos: «Pág. 4 y Pág. 5 · hojas 6 y 7 de 14» */
+  dichoDeHojas(ks) {
+    const tx = this.tx, total = String(this.n);
+    if (ks.length > 1) {
+      return (tx.vlHojasDe || '{a} y {b} · hojas {ka} y {kb} de {total}').replace('{a}', () => this.nombreDeHoja(ks[0])).replace('{b}', () => this.nombreDeHoja(ks[1]))
+        .replace('{ka}', String(ks[0])).replace('{kb}', String(ks[1])).replace('{total}', total);
+    }
+    return (tx.vlHojaDe || '{nombre} · hoja {k} de {total}').replace('{nombre}', () => this.nombreDeHoja(ks[0])).replace('{k}', String(ks[0])).replace('{total}', total);
+  }
+
+  /* «Pág. N · hoja K de M», para quien ve y para quien escucha */
   escribirBarra() {
-    const b = this.barra, tx = this.tx;
-    const texto = this.n ? tx.vlBarraTexto.replace('{n}', String(Math.round(Number(b.value)) || 1)).replace('{total}', String(this.n)) : '';
+    const b = this.barra;
+    const texto = this.n ? this.dichoDeHojas([Math.round(Number(b.value)) || 1]) : '';
     b.setAttribute('aria-valuetext', texto);
     if (this.valorBarra.textContent !== texto) this.valorBarra.textContent = texto;
   }
@@ -722,10 +740,8 @@ export class VistaLibro {
     this.sincronizarBarra();
     /* Mientras giran muchas hojas no se dice nada: un lector de pantalla no tiene que leer cada una. Se dice al llegar. */
     if (this.viaje) return;
-    const num = v.map((x) => x + 1), total = String(n);
-    let dicho = num.length > 1
-      ? this.tx.pliegoDos.replace('{a}', String(num[0])).replace('{b}', String(num[1])).replace('{total}', total)
-      : this.tx.pagDe.replace('{n}', String(num[0])).replace('{total}', total);
+    const num = v.map((x) => x + 1);
+    let dicho = this.dichoDeHojas(num);
     if (this.nombreDestino) { dicho = this.tx.vlIrDicho.replace('{texto}', this.nombreDestino).replace('{resto}', dicho); this.nombreDestino = ''; }
     /* Un lector de pantalla repite lo que se reescribe aunque sea igual */
     if (this.dice.textContent !== dicho) this.dice.textContent = dicho;
@@ -733,10 +749,8 @@ export class VistaLibro {
 
   /* Ya estaba donde se pedia: se dice igual a donde */
   decirDestino(nombre) {
-    const v = paginasDe(this.pliego, this.n).map((x) => x + 1), total = String(this.n);
-    const resto = v.length > 1
-      ? this.tx.pliegoDos.replace('{a}', String(v[0])).replace('{b}', String(v[1])).replace('{total}', total)
-      : this.tx.pagDe.replace('{n}', String(v[0])).replace('{total}', total);
+    const v = paginasDe(this.pliego, this.n).map((x) => x + 1);
+    const resto = this.dichoDeHojas(v);
     this.dice.textContent = this.tx.vlIrDicho.replace('{texto}', nombre).replace('{resto}', resto);
   }
 

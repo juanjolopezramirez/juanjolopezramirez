@@ -123,6 +123,23 @@ export function trPapel(state, nodos, cambio) {
   return { tr: closeHistory(tr), nodos: lista.map(({ pos }) => tr.doc.nodeAt(pos)), saltadas };
 }
 
+/* «SIN ENCABEZADO» Y «SIN NÚMERO» A VARIAS (MarcasLibre): a todas las elegidas, de PDF o de diseño, en una sola transaccion
+   (un Ctrl+Z). Solo esas dos marcas, y solo `true` o `false`; null si no hay nada que hacer. */
+const MARCAS = ['sinCabeza', 'sinNumero'];
+export function trMarcas(state, nodos, cambio) {
+  const c = Object.fromEntries(MARCAS.filter((k) => cambio && typeof cambio[k] === 'boolean').map((k) => [k, cambio[k]]));
+  const lista = Object.keys(c).length ? posicionesDe(state.doc, nodos) : [];
+  if (!lista.length) return null;
+  const tr = state.tr;
+  for (const { pos, nodo } of lista) tr.setNodeMarkup(pos, null, { ...nodo.attrs, ...c });
+  return { tr: closeHistory(tr), nodos: lista.map(({ pos }) => tr.doc.nodeAt(pos)) };
+}
+/* Las dos marcas de las elegidas, para las casillas del panel: true o false si todas dicen lo mismo, null si difieren */
+export function marcasDe(nodos) {
+  const comun = (k) => (nodos.length && nodos.every((n) => (n.attrs[k] === true) === (nodos[0].attrs[k] === true)) ? nodos[0].attrs[k] === true : null);
+  return { sinCabeza: comun('sinCabeza'), sinNumero: comun('sinNumero') };
+}
+
 /* Lo que tienen en comun, para el panel: '' si difieren */
 export function resumenDe(nodos) {
   const pdf = nodos.filter((n) => n.attrs.fondo), hojas = nodos.filter((n) => !n.attrs.fondo);
