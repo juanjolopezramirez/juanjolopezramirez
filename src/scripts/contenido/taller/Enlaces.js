@@ -6,9 +6,10 @@
      huella(token)         SHA-256 de esos 32 bytes → { bytes, hex, bytea }. En la base solo se guarda esto.
      direccion(origen, lang, token)   https://<sitio>/<lang>/vista/#k=<token>: el secreto va detras de «#», que el
                            navegador no manda a ningun servidor ni queda en sus registros.
-     diasValidos(x)        7, 30 o 90; cualquier otra cosa vale 30. NUNCA «para siempre».
+     diasValidos(x)        7, 30 o 90; cualquier otra cosa vale 30 (los enlaces de UNA edicion, 013).
+     venceDelFijo(d, ahora)  el del enlace FIJO de un libro (022): null = «hasta que lo quites», o 7, 30, 90 dias
      vencimiento(dias, ahora)  la fecha en que deja de abrir
-     estadoDe(fila, ahora) 'activo' | 'vencido' | 'apagado'
+     estadoDe(fila, ahora) 'activo' | 'vencido' | 'apagado' (sin fecha: activo solo si es el enlace fijo de un libro)
      nombreLimpio(x)       el nombre que se le pone al enlace: 80 letras como mucho, sin saltos ni signos de control
 
    La misma cuenta (leer el token y su huella) la hace la funcion de borde en supabase/functions/vista/nucleo.js;
@@ -21,6 +22,10 @@ export const DIAS_POR_DEFECTO = 30;
 export const DIAS_MAX = 90;
 export const NOMBRE_MAX = 80;
 export const EDICIONES_MAX = 5;                // de cada libro quedan las 5 ultimas
+/* EL ENLACE FIJO de un libro (022): siempre abre la ultima edicion subida. Dura «hasta que lo quites» (0) o, si se quiere,
+   7, 30 o 90 dias. Su secreto si se guarda (solo lo lee el admin con el codigo de su app), para copiarlo cualquier dia. */
+export const DURA_FIJO = [0, 7, 30, 90];
+export const DURA_FIJO_POR_DEFECTO = 0;
 const DIA_MS = 24 * 60 * 60 * 1000;
 const LETRAS = /^[A-Za-z0-9_-]{43}$/;
 
@@ -74,6 +79,12 @@ export function vencimiento(dias, ahora = Date.now()) {
   return new Date(Number(ahora) + diasValidos(dias) * DIA_MS).toISOString();
 }
 
+/* El vencimiento del enlace fijo: null = «hasta que lo quites» (0, o cualquier cosa que no sea 7, 30 o 90) */
+export function venceDelFijo(dias, ahora = Date.now()) {
+  const n = Number(dias);
+  return DIAS.includes(n) ? vencimiento(n, ahora) : null;
+}
+
 const CONTROL = new RegExp('[\u0000-\u001f\u007f' + String.fromCharCode(0x2028, 0x2029) + ']+', 'g');
 
 export function nombreLimpio(x) {
@@ -83,6 +94,8 @@ export function nombreLimpio(x) {
 export function estadoDe(fila, ahora = Date.now()) {
   if (!fila) return 'vencido';
   if (fila.revocado) return 'apagado';
+  /* Sin fecha: el enlace FIJO «hasta que lo quites» (022). Solo el de un libro puede no tener; uno de edicion sin fecha no abre. */
+  if (fila.vence === null || fila.vence === undefined) return fila.obraId || fila.obra_id ? 'activo' : 'vencido';
   const t = Date.parse(fila.vence);
   return Number.isFinite(t) && t > Number(ahora) ? 'activo' : 'vencido';
 }

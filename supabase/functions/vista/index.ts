@@ -4,10 +4,17 @@
 // que es lo único que lee `taller_enlaces` y `taller_ediciones` sin ser el admin (supabase/013_publicar.sql: nada
 // de eso se le da a `anon`).
 //
-//   POST { k }                 → 200 { titulo, idioma, paginas, ratio, blando, hojas, urls: { w900, w1600 }, segundos, ficha? }
+//   POST { k }                 → 200 { edicion, titulo, idioma, paginas, ratio, blando, hojas, urls: { w900, w1600 }, segundos, ficha? }
 //                                 (`ficha`, de 016: solo si la edición tiene una; limpia, ver nucleo.js → fichaLimpia)
-//   POST { k, renovar: true }  → lo mismo, SIN contar otra visita (el lector pide direcciones nuevas antes de que
-//                                 venzan las de diez minutos)
+//                                 (`edicion`, v3: el id de la edición que se entrega; ya va en la ruta de cada imagen)
+//   POST { k, renovar: true, edicion? }  → lo mismo, SIN contar otra visita (el lector pide direcciones nuevas antes de que
+//                                 venzan las de cinco minutos, v3). Con un ENLACE FIJO (022) y `edicion`, sigue en esa edición
+//                                 si es la última de ese libro o si la que la reemplazó llegó hace menos de 30 minutos
+//                                 (nucleo.js → GRACIA_MS): quien lee no ve cambiar las páginas a mitad de camino.
+//
+// v3 (etapa E, supabase/022_enlace_fijo.sql): un enlace puede ser de UNA edición (013, como siempre) o el enlace FIJO de un
+// libro (obra_id), que abre siempre la ÚLTIMA edición subida y puede no vencer («hasta que lo quites»). Esta función no
+// puede leer el secreto guardado del enlace fijo (022 no se lo da a la llave de servicio) y no lo necesita.
 //   cualquier otra cosa        → 404 { error: "Este enlace ya no abre" }
 //
 // UNA SOLA RESPUESTA MALA para todo: mal escrito, desconocido, vencido, apagado, edición que ya no está, método
@@ -24,8 +31,8 @@
 // aproximada: a lo más una por minuto y enlace (public.taller_contar_vista, supabase/013_publicar.sql).
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
 import {
-  CUERPO_MALO, CUERPO_MAX, ORIGENES_POR_DEFECTO, SEGUNDOS_URL, cabeceras, crearLimitador, cuerpoBueno,
-  huellaBytea, ipDe, leerToken, rutasDe, vigente
+  CUERPO_MALO, CUERPO_MAX, ORIGENES_POR_DEFECTO, SEGUNDOS_URL, buscarLibro, cabeceras, crearLimitador, cuerpoBueno,
+  huellaBytea, ipDe, leerToken, rutasDe
 } from './nucleo.js';
 
 const URL_BASE = Deno.env.get('SUPABASE_URL') ?? '';
@@ -70,7 +77,7 @@ Deno.serve(async (req: Request) => {
   try {
     const texto = await leerCuerpo(req, CUERPO_MAX);
     if (texto === null) return mala(origen);
-    let cuerpo: { k?: unknown; renovar?: unknown };
+    let cuerpo: { k?: unknown; renovar?: unknown; edicion?: unknown };
     try { cuerpo = JSON.parse(texto); } catch { return mala(origen); }
     if (!cuerpo || typeof cuerpo !== 'object') return mala(origen);
 
@@ -83,13 +90,11 @@ Deno.serve(async (req: Request) => {
     if (!bytes) return mala(origen);
     const huella = await huellaBytea(bytes);
 
-    const { data, error } = await sb
-      .from('taller_enlaces')
-      .select('id, revocado, vence, taller_ediciones(titulo, idioma, paginas, ratio, blando, carpeta, hojas, ficha)')
-      .eq('hash', huella)
-      .maybeSingle();
-    const edicion = data && (Array.isArray(data.taller_ediciones) ? data.taller_ediciones[0] : data.taller_ediciones);
-    if (error || !data || !edicion || !vigente(data, Date.now())) return mala(origen);
+    // v3 (022): el enlace de una edición abre esa edición; el enlace FIJO de un libro, la última subida (al renovar, la que
+    // ya se lee si sigue siendo de ese libro). Sin 022 en la base, pregunta como la v2 (nucleo.js → buscarLibro).
+    const hallado = await buscarLibro(sb, huella, { edicion: cuerpo.renovar === true ? cuerpo.edicion : null, ahora: Date.now() });
+    if (!hallado) return mala(origen);
+    const { enlace: data, edicion } = hallado;
 
     const rutas = rutasDe(edicion.carpeta, edicion.paginas);
     if (!rutas) return mala(origen);

@@ -294,6 +294,73 @@ select p.proname, p.prosecdef as security_definer, has_function_privilege('anon'
  where n.nspname = 'public' and p.proname in ('ficha_valida', 'fichas_validas')
  order by 1;
 
+-- (Las de 022 van aqui, antes de la 36 y de la 35: las pruebas de 018 y de la ficha leen esos trozos tal cual.)
+-- 43. El enlace fijo (022) esta puesto (DEBE salir UNA fila, todo true; tras 922, todo false)
+select exists (select 1 from information_schema.columns
+                where table_schema = 'public' and table_name = 'taller_enlaces' and column_name = 'obra_id') as enlace_del_libro,
+       exists (select 1 from pg_constraint where conrelid = 'public.taller_enlaces'::regclass
+                and conname = 'taller_enlaces_un_destino') as edicion_o_libro,
+       exists (select 1 from pg_constraint where conrelid = 'public.taller_enlaces'::regclass
+                and conname = 'taller_enlaces_vence_check' and pg_get_constraintdef(oid) like '%vence IS NULL%obra_id IS NOT NULL%'
+                and pg_get_constraintdef(oid) like '%vence IS NOT NULL%') as sin_vence_solo_el_fijo,
+       exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'taller_enlaces_fijo_vivo'
+                and indexdef like '%UNIQUE%' and indexdef like '%NOT revocado%') as un_fijo_vivo_por_libro,
+       to_regclass('public.taller_enlace_secretos') is not null as hay_secretos;
+
+-- 44. El secreto: RLS true, anon_lee false, la_funcion_vista_lee false (la llave de servicio), se_edita false, 1 regla,
+--     y la regla pide el codigo (aal2) ademas de es_admin() (DEBE: true, false, false, false, 1, true). Se mira por
+--     columna: un permiso de una sola columna tambien cuenta.
+select c.relrowsecurity as rls, has_any_column_privilege('anon', c.oid, 'SELECT') as anon_lee,
+       has_any_column_privilege('service_role', c.oid, 'SELECT') as la_funcion_vista_lee,
+       has_any_column_privilege('authenticated', c.oid, 'UPDATE') as se_edita,
+       (select count(*) from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as reglas,
+       (select bool_and(coalesce(p.qual, '') like '%es_admin()%' and coalesce(p.qual, '') like '%aal2%'
+                        and coalesce(p.with_check, '') like '%aal2%')
+          from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as pide_el_codigo
+  from pg_class c where c.oid = to_regclass('public.taller_enlace_secretos');
+
+-- 45. Las funciones de 022 (DEBEN salir 6 filas, en orden: security_definer, con_search_path, anon_ejecuta, authenticated_ejecuta)
+--     taller_edicion_protegida f t f f · taller_enlace_fijo f t f t · taller_enlace_olvidar_secreto t t f f ·
+--     taller_quitar_edicion f t f t · taller_secreto_fijo f t f t · taller_secreto_nuevo f t f f
+select p.proname, p.prosecdef as security_definer,
+       exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%') as con_search_path,
+       has_function_privilege('anon', p.oid, 'execute') as anon_ejecuta,
+       has_function_privilege('authenticated', p.oid, 'execute') as authenticated_ejecuta
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public'
+   and p.proname in ('taller_edicion_protegida', 'taller_enlace_fijo', 'taller_enlace_olvidar_secreto', 'taller_quitar_edicion',
+                     'taller_secreto_fijo', 'taller_secreto_nuevo')
+ order by 1;
+
+-- 46. Sus tres disparadores, encendidos (DEBEN salir 3 filas, las tres con tgenabled = 'O')
+select tgname, tgenabled from pg_trigger
+ where not tgisinternal and tgname in ('taller_ediciones_protegida', 'taller_enlace_secretos_nuevo', 'taller_enlaces_olvidar_secreto')
+ order by 1;
+
+-- 47. «Nace» y «cambia» son las de 022 (DEBE decir true, true). false = se pego 013 despues de 022: pega 022 otra vez.
+select pg_get_functiondef('public.taller_enlace_nuevo()'::regprocedure) like '%obra_id%' as nace_sabe_del_fijo,
+       pg_get_functiondef('public.taller_enlace_cambia()'::regprocedure) like '%obra_id%' as cambia_cuida_el_destino;
+
+-- 48. La funcion `vista` (llave de servicio): lee obra_id, cuenta visitas, y NADA mas; anon nada
+--     (DEBE: true, true, false, false)
+select has_column_privilege('service_role', 'public.taller_enlaces', 'obra_id', 'SELECT') as la_funcion_vista_lee_obra_id,
+       has_column_privilege('service_role', 'public.taller_enlaces', 'vistas', 'UPDATE') as cuenta_visitas,
+       (has_table_privilege('service_role', 'public.taller_enlaces', 'INSERT') or has_table_privilege('service_role', 'public.taller_enlaces', 'DELETE')
+        or has_column_privilege('service_role', 'public.taller_enlaces', 'revocado', 'UPDATE')
+        or has_column_privilege('service_role', 'public.taller_enlaces', 'hash', 'UPDATE')
+        or has_table_privilege('service_role', 'public.taller_ediciones', 'INSERT') or has_any_column_privilege('service_role', 'public.taller_ediciones', 'UPDATE')
+        or has_table_privilege('service_role', 'public.taller_ediciones', 'DELETE')) as la_funcion_vista_escribe_otra_cosa,
+       has_any_column_privilege('anon', 'public.taller_enlaces', 'SELECT') as anon_lee_enlaces;
+
+-- 49. Secretos que no deberian estar: de un enlace apagado o de un enlace de edicion (DEBE decir 0 en la primera); los de
+--     enlaces fijos ya vencidos se borran solos la proxima vez que se abre «Compartir» (la segunda: 0 o pocos). Y cuantos
+--     enlaces fijos vivos hay (solo mira: uno por libro como mucho)
+select count(*) filter (where e.revocado or e.obra_id is null) as secretos_sobrantes,
+       count(*) filter (where not e.revocado and e.vence is not null and e.vence <= now()) as secretos_de_fijos_vencidos
+  from public.taller_enlace_secretos s join public.taller_enlaces e on e.id = s.enlace_id;
+select count(*) as enlaces_fijos_vivos, count(distinct obra_id) as libros_con_enlace_fijo
+  from public.taller_enlaces where obra_id is not null and not revocado;
+
 -- (Las de 018 van aqui, antes de la 35, porque la prueba de la ficha lee la 35 hasta el final del archivo.)
 -- 36. 018 sigue puesto (DEBE salir UNA fila, todo true). false = se pego 001 (o 013) despues de 018: pega 018 otra vez.
 select (select pg_get_triggerdef(t.oid) ilike '%is_anonymous IS NOT TRUE%' and t.tgenabled = 'O' from pg_trigger t

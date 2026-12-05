@@ -429,7 +429,7 @@ ok('ni en lo compilado (dist/), si existe', () => {
 ok('«service_role» solo aparece en el guardian (estado.js y config.js)', () => {
   const donde = aBuscar.filter((f) => /service_role/i.test(leer(f)) && !f.startsWith('supabase/') && f !== 'PORTAL.md' && f !== 'README.md');
   /* `.env.example` la nombra solo para decir que NO se ponga. */
-  const permitidos = ['src/scripts/portal/estado.js', 'src/scripts/portal/config.js', '.env.example', 'tools/test-taller-base.mjs', 'tools/test-lectores.mjs', 'tools/test-publicar-base.mjs'];   // las tres ultimas solo crean el ROL de mentira de sus pruebas (013 y 014 lo nombran)
+  const permitidos = ['src/scripts/portal/estado.js', 'src/scripts/portal/config.js', '.env.example', 'tools/test-taller-base.mjs', 'tools/test-lectores.mjs', 'tools/test-publicar-base.mjs', 'tools/test-enlace-fijo.mjs'];   // las tres ultimas solo crean el ROL de mentira de sus pruebas (013 y 014 lo nombran)
   assert.deepEqual(donde.filter((f) => !permitidos.includes(f)), []);
 });
 ok('.env no se sube, .env.example no lleva valores', () => {
@@ -1539,9 +1539,11 @@ ok('013: la funcion de borde: una sola respuesta mala, la llave del entorno, el 
   assert.match(nucleo, /export const MENSAJE = 'Este enlace ya no abre'/);
   assert.match(ts, /VERIFY_JWT DEBE ESTAR APAGADO/);
   assert.match(leame, /supabase functions deploy vista --no-verify-jwt/);
-  assert.match(ts, /\.eq\('hash', huella\)/);
-  assert.ok(!/\.from\('taller_(obras|capitulos|piezas|versiones)'\)/.test(ts), 'solo lee lo de compartir');
-  assert.match(ts, /vigente\(data, Date\.now\(\)\)/);
+  /* v3 (022): la busqueda vive en nucleo.js (buscarLibro), por la huella, y mira si sigue abierto */
+  assert.match(nucleo, /\.eq\('hash', huella\)/);
+  assert.match(ts, /buscarLibro\(sb, huella,/);
+  assert.ok(!/\.from\('taller_(obras|capitulos|piezas|versiones|enlace_secretos)'\)/.test(ts + nucleo), 'solo lee lo de compartir (nunca el secreto guardado)');
+  assert.match(nucleo, /if \(!enlace \|\| !vigente\(enlace, ahora\)\) return null;/);
   assert.match(ts, /sb\.rpc\('taller_contar_vista'/);
   assert.ok(!/\.update\(/.test(ts), 'la cuenta de visitas va por la funcion de 013, no por un update suelto');
   assert.match(ts, /crearLimitador\(\)/);

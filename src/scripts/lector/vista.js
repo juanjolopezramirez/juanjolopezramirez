@@ -5,7 +5,7 @@
       copio ni el sitio donde se pego el enlace: por eso se comparte por un canal privado. Vive solo en esta variable.
    2. Le pregunta a la funcion de borde `vista` (supabase/functions/vista). Nunca habla con la base ni con el cajon directo.
    3. Si contesta, le da el libro al lector de Recursos (site.js, evento `lector:abrir`): el mismo giro, enlaces,
-      sonido y lupa. Las imagenes llegan por direcciones firmadas que valen 10 minutos: se piden nuevas cada 7.
+      sonido y lupa. Las imagenes llegan por direcciones firmadas que valen 5 minutos: se piden nuevas cada 4.
    4. Si la funcion dice 404 —mal escrito, vencido, apagado, desconocido—, se dice una sola cosa: «Este enlace ya no abre».
       Si NO contesta (sin red, tiempo agotado, un fallo del servidor, Supabase en pausa: un 5xx, un 540 o el CORS que
       no llega), se dice otra: «No pudimos conectar. Intenta de nuevo en un rato.», que no acusa al enlace, con un boton
@@ -22,7 +22,8 @@ import { claveDeEnlace } from './marcadores.js';
 import { limpiarFicha } from './ficha.js';
 import { hashDeVista } from './destino.js';
 
-const RENOVAR_MS = 7 * 60 * 1000;
+/* Las direcciones firmadas valen 5 minutos (vista v3, nucleo.js → SEGUNDOS_URL): se piden nuevas cada 4 */
+const RENOVAR_MS = 4 * 60 * 1000;
 
 const caja = document.querySelector('[data-vista]');
 const q = (s) => caja && caja.querySelector(s);
@@ -104,7 +105,9 @@ function revisar(d, cfg) {
   const hojas = hojasSeguras(d.hojas, n);
   const idioma = typeof d.idioma === 'string' && /^[a-z]{2}$/.test(d.idioma) ? d.idioma : null;
   const blando = d.blando === true;
-  return { titulo: String(d.titulo || '').slice(0, 200), idioma, n, ratio, blando, hojas, folios: foliosDeHojas(hojas), tapas: blando ? null : tapasDeHojas(hojas), lomo: blando ? null : lomoDeHojas(hojas), ficha: limpiarFicha(d.ficha), w900, w1600 };
+  /* v3: el id de la edicion que llego (enlace fijo: al renovar se pide la misma, aunque se haya subido otra) */
+  const edicion = typeof d.edicion === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(d.edicion) ? d.edicion : '';
+  return { titulo: String(d.titulo || '').slice(0, 200), edicion, idioma, n, ratio, blando, hojas, folios: foliosDeHojas(hojas), tapas: blando ? null : tapasDeHojas(hojas), lomo: blando ? null : lomoDeHojas(hojas), ficha: limpiarFicha(d.ficha), w900, w1600 };
 }
 
 function cuandoListo(fn) {
@@ -158,9 +161,10 @@ async function iniciar() {
   const src = (i, w) => (w > 1000 ? w1600 : w900)[i] || '';
   async function renovar() {
     ultima = Date.now();
-    const r = await pedir(cfg, token, true);
+    /* Con el enlace fijo se pide la MISMA edicion que se lee: las paginas no cambian a mitad de camino si se sube otra */
+    const r = await pedir(cfg, token, libro.edicion || true);
     const nuevo = r && r.ok ? revisar(r.datos, cfg) : null;
-    if (nuevo && nuevo.n === libro.n) { w900 = nuevo.w900; w1600 = nuevo.w1600; }
+    if (nuevo && nuevo.n === libro.n && nuevo.edicion === libro.edicion) { w900 = nuevo.w900; w1600 = nuevo.w1600; }
   }
   setInterval(() => { if (!document.hidden) renovar(); }, RENOVAR_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultima > RENOVAR_MS - 60000) renovar(); });

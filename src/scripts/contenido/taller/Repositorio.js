@@ -8,6 +8,8 @@
      ediciones(obraId) · crearEdicion(datos) · borrarEdicion(id)            (supabase/013_publicar.sql)
      actualizarFichaEdicion(id, ficha)                                      (016: lo unico que cambia de una edicion)
      enlaces(edicionId) · crearEnlace(datos) · apagarEnlace(id)
+     enlaceFijo(obraId) · crearEnlaceFijo(datos) · secretoFijo(enlaceId)     (022: el enlace fijo del libro y su secreto)
+     quitarEdicion(id)   apaga los enlaces de una edicion y la borra, en un paso (022)
      libroDe(obraId) · vincularLibro(obraId, libroId) · desvincularLibro(obraId) · copiarARecursos(obraId, edicionId, libroId, lang)
      quitarPdfDeRecursos(obraId, libroId, ruta)   (014)
 
@@ -17,7 +19,7 @@
    y nunca se sobrescribe en silencio. */
 import { deFila } from '../comun.js';
 import { VERSION_CONTENIDO } from './Migrar.js';
-import { DIAS_MAX, NOMBRE_MAX } from './Enlaces.js';
+import { DIAS_MAX, NOMBRE_MAX, estadoDe, huella, leerToken } from './Enlaces.js';
 import { nombrePdfDeRecursos, planDeCopia, veredictoDeId } from './Recursos.js';
 import { limpiarFicha } from '../../lector/ficha.js';
 
@@ -34,7 +36,7 @@ const COPIAS_AUTO = 30;
 
 /* EN MEMORIA: la misma forma, para probar en Node y en el modo demo */
 export class RepositorioTallerMemoria {
-  constructor() { this.obrasM = new Map(); this.capitulosM = new Map(); this.piezasM = new Map(); this.versionesL = []; this.edicionesM = new Map(); this.enlacesM = new Map(); this.reloj = () => Date.now();
+  constructor() { this.obrasM = new Map(); this.capitulosM = new Map(); this.piezasM = new Map(); this.versionesL = []; this.edicionesM = new Map(); this.enlacesM = new Map(); this.secretosM = new Map(); this.reloj = () => Date.now();
     /* Los dos pies de la demo y las pruebas: ¿hay ya algo con ese id en Recursos? y copiar un archivo de un cajon a otro */
     this.libroOcupado = async () => false;
     this.copiarArchivo = async () => ({ ok: true });
@@ -77,7 +79,9 @@ export class RepositorioTallerMemoria {
     if (!this.quitarFilas(id)) return { error: 'noExiste' };
     /* Como en la base (on delete cascade): sus copias se van con el */
     this.versionesL = this.versionesL.filter((v) => v.obraId !== id);
-    for (const e of [...this.edicionesM.values()]) if (e.obraId === id) this.quitarEdicion(e.id);
+    for (const e of [...this.edicionesM.values()]) if (e.obraId === id) this.quitarEdicion_(e.id);
+    /* y su enlace fijo (022), con su secreto */
+    for (const [k, v] of this.enlacesM) if (v.obraId === id) { this.enlacesM.delete(k); this.secretosM.delete(k); }
     return { ok: true };
   }
   async crearCapitulo(obraId, titulo = '') {
@@ -116,7 +120,7 @@ export class RepositorioTallerMemoria {
     return { ok: true, filas: this.versionesL.filter((v) => v.obraId === obraId).map(({ id, motivo, nombre, creado }) => ({ id, motivo, nombre, creado })) };
   }
   /* ---- Compartir (supabase/013_publicar.sql): ediciones y enlaces. Las mismas reglas que la base. ---- */
-  quitarEdicion(id) {
+  quitarEdicion_(id) {
     this.edicionesM.delete(id);
     for (const [k, v] of this.enlacesM) if (v.edicionId === id) this.enlacesM.delete(k);
   }
@@ -146,7 +150,10 @@ export class RepositorioTallerMemoria {
   }
   async borrarEdicion(id) {
     if (!this.edicionesM.has(id)) return { error: 'noExiste' };
-    this.quitarEdicion(id);
+    /* Como la base (022): una edicion con un enlace ABIERTO no se borra; primero se apagan */
+    const ahora = this.reloj();
+    if ([...this.enlacesM.values()].some((l) => l.edicionId === id && estadoDe(l, ahora) === 'activo')) return { error: 'enlaceAbierto' };
+    this.quitarEdicion_(id);
     return { ok: true };
   }
   /* Las hojas de UNA edicion (sus numeros, capitulos y anclas): para «Abrir en…» de la ventana Compartir */
@@ -180,6 +187,55 @@ export class RepositorioTallerMemoria {
     const e = this.enlacesM.get(id);
     if (!e) return { error: 'noExiste' };
     e.revocado = true;
+    /* Como la base (022): al apagarlo, su secreto se borra */
+    this.secretosM.delete(id);
+    return { ok: true };
+  }
+  /* ---- El enlace FIJO del libro (supabase/022_enlace_fijo.sql) ---- */
+  /* El vivo (no apagado; puede estar vencido) o null. Sin la huella. */
+  async enlaceFijo(obraId) {
+    if (!this.obrasM.has(obraId)) return { error: 'noExiste' };
+    const vivo = [...this.enlacesM.values()].filter((l) => l.obraId === obraId && !l.revocado)
+      .sort((a, b) => (a.creado < b.creado ? 1 : a.creado > b.creado ? -1 : 0))[0];
+    if (!vivo) return { ok: true, fila: null };
+    const { hash, ...resto } = vivo;
+    return { ok: true, fila: { ...resto } };
+  }
+  /* Crea o CAMBIA el enlace fijo en un paso (como taller_enlace_fijo): apaga el vivo, crea el nuevo y guarda su secreto.
+     `vence` null = «hasta que lo quites»; si no, a lo mas 90 dias. El secreto debe ser el de la huella. */
+  async crearEnlaceFijo(d) {
+    if (!this.obrasM.has(d.obraId)) return { error: 'noExiste' };
+    if (typeof d.hash !== 'string' || !/^\\x[0-9a-f]{64}$/.test(d.hash)) return { error: 'lleno' };
+    if (!leerToken(d.secreto)) return { error: 'lleno' };
+    const h = await huella(d.secreto);
+    if (!h || h.bytea !== d.hash) return { error: 'lleno' };
+    if ([...this.enlacesM.values()].some((e) => e.hash === d.hash)) return { error: 'generico' };
+    const ahora = this.reloj();
+    let vence = null;
+    if (d.vence !== null && d.vence !== undefined) {
+      const quiere = Date.parse(d.vence);
+      if (!Number.isFinite(quiere) || quiere <= ahora) return { error: 'lleno' };
+      vence = new Date(Math.min(quiere, ahora + DIAS_MAX * 86400000)).toISOString();
+    }
+    for (const [k, v] of this.enlacesM) if (v.obraId === d.obraId && !v.revocado) { v.revocado = true; this.secretosM.delete(k); }
+    const id = d.id || nuevoId();
+    this.enlacesM.set(id, { id, edicionId: null, obraId: d.obraId, hash: d.hash, nombre: '', creado: new Date(ahora).toISOString(), vence, revocado: false, vistas: 0, ultimaVista: null });
+    this.secretosM.set(id, d.secreto);
+    return { ok: true, id, vence };
+  }
+  /* El secreto del enlace fijo vivo (en la base: solo el admin con el codigo de su app). Como taller_secreto_fijo: antes
+     borra los de enlaces apagados o fijos ya vencidos. */
+  async secretoFijo(enlaceId) {
+    const ahora = this.reloj();
+    for (const k of [...this.secretosM.keys()]) { const e = this.enlacesM.get(k); if (!e || estadoDe(e, ahora) !== 'activo') this.secretosM.delete(k); }
+    const s = this.secretosM.get(enlaceId) || '';
+    return s ? { ok: true, secreto: s } : { error: 'noExiste' };
+  }
+  /* Quitar una edicion CON sus enlaces (como taller_quitar_edicion): los apaga y la borra */
+  async quitarEdicion(id) {
+    if (!this.edicionesM.has(id)) return { error: 'noExiste' };
+    for (const l of this.enlacesM.values()) if (l.edicionId === id) l.revocado = true;
+    this.quitarEdicion_(id);
     return { ok: true };
   }
 
@@ -257,7 +313,7 @@ const CAMPOS = {
 };
 /* Si la red falla, el cliente de Supabase no lanza: devuelve un error SIN codigo. Eso es «sin red»,
    y el guardado lo reintenta; confundirlo con otro error lo dejaria callado para siempre. */
-const CLAVES = { 42501: 'permiso', P0002: 'noExiste', 23514: 'lleno', TA001: 'lleno' };
+const CLAVES = { 42501: 'permiso', P0002: 'noExiste', 23514: 'lleno', TA001: 'lleno', TA022: 'enlaceAbierto' };
 /* Una columna o tabla que la base no tiene (42703, 42P01, PGRST2xx): fallo nuestro, no «intenta otra vez» (ver claveDeErrorBase) */
 const claveError = (e) => (!e.code ? 'red' : CLAVES[e.code] || (/^(42703|42P01|PGRST20[0-5])$/.test(e.code) ? 'base' : 'generico'));
 
@@ -394,6 +450,34 @@ export class RepositorioTallerSupabase {
     const r = await this.pedir(this.sb.from('taller_enlaces').update({ revocado: true }).eq('id', id).select('id'));
     if (r.error) return r;
     return Array.isArray(r.data) && r.data.length === 1 ? { ok: true } : { error: 'noExiste' };
+  }
+
+  /* ---- El enlace FIJO del libro (supabase/022_enlace_fijo.sql) ---- */
+  /* El vivo (no apagado; puede estar vencido) o null. Nunca la huella. */
+  async enlaceFijo(obraId) {
+    const r = await this.pedir(this.sb.from('taller_enlaces').select('id,obra_id,creado,vence,revocado,vistas,ultima_vista')
+      .eq('obra_id', obraId).eq('revocado', false).order('creado', { ascending: false }).limit(1));
+    if (r.error) return r;
+    return { ok: true, fila: Array.isArray(r.data) && r.data[0] ? deFila(r.data[0]) : null };
+  }
+  /* Crea o CAMBIA el enlace fijo en un paso (taller_enlace_fijo: apaga el vivo, crea el nuevo y guarda su secreto) */
+  async crearEnlaceFijo(d) {
+    const r = await this.pedir(this.sb.rpc('taller_enlace_fijo', { p_obra: d.obraId, p_hash: d.hash, p_secreto: d.secreto, p_vence: d.vence || null }));
+    if (r.error) return r;
+    const x = r.data && typeof r.data === 'object' ? r.data : null;
+    return x && typeof x.id === 'string' ? { ok: true, id: x.id, vence: x.vence || null } : { error: 'generico' };
+  }
+  /* El secreto del enlace fijo vivo: solo lo ve el admin con el codigo de su app (taller_secreto_fijo, 022; de paso borra
+     los de enlaces apagados o vencidos). Sin el: noExiste; sin red: red. */
+  async secretoFijo(enlaceId) {
+    const r = await this.pedir(this.sb.rpc('taller_secreto_fijo', { p_enlace: enlaceId }));
+    if (r.error) return r;
+    return typeof r.data === 'string' && leerToken(r.data) ? { ok: true, secreto: r.data } : { error: 'noExiste' };
+  }
+  /* Quitar una edicion CON sus enlaces, en un paso (taller_quitar_edicion, 022) */
+  async quitarEdicion(id) {
+    const r = await this.pedir(this.sb.rpc('taller_quitar_edicion', { p_edicion: id }));
+    return r.error ? r : { ok: true };
   }
 
   /* ---- Publicar en Recursos (supabase/014_recursos.sql) ---- */

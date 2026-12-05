@@ -2433,7 +2433,7 @@ await ok('funcion de borde: CORS solo para el sitio y localhost; la respuesta no
   const cuerpo = JSON.parse(N.cuerpoBueno({ titulo: 'T', idioma: 'es', paginas: 2, ratio: '0.7', blando: true, hojas: [{ text: 'a' }, { text: 'b' }] }, { 900: ['a', 'b'], 1600: ['c', 'd'] }));
   assert.deepEqual(Object.keys(cuerpo).sort(), ['blando', 'hojas', 'idioma', 'paginas', 'ratio', 'segundos', 'titulo', 'urls']);
   assert.equal(cuerpo.ratio, 0.7);
-  assert.equal(cuerpo.segundos, 600);
+  assert.equal(cuerpo.segundos, 300);
 });
 
 const enlace = (rect, extra) => ({ rect, ...extra });

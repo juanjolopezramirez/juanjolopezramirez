@@ -4,7 +4,7 @@
 export const MENSAJE = 'Este enlace ya no abre';
 export const LARGO_TOKEN = 43;          // 32 bytes en base64url, sin relleno
 export const CUERPO_MAX = 512;          // bytes: un token mide 43 letras; con esto sobra
-export const SEGUNDOS_URL = 600;        // lo que valen las direcciones firmadas de las imágenes
+export const SEGUNDOS_URL = 300;        // lo que valen las direcciones firmadas de las imágenes (el lector renueva cada 4 min)
 export const ANCHOS = [900, 1600];
 
 // Los sitios desde donde se puede preguntar (CORS). Solo es cortesía del navegador: lo que protege el libro es el
@@ -40,11 +40,62 @@ export async function huellaBytea(bytes) {
   return '\\x' + [...h].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// ¿Abre todavía? Falta, apagado o vencido dan lo mismo: no.
+// ¿Abre todavía? Falta, apagado o vencido dan lo mismo: no. Sin fecha («hasta que lo quites», 022) solo abre el enlace FIJO
+// de un libro (obra_id); uno de edicion sin fecha no deberia existir, y si existiera no abre.
 export function vigente(enlace, ahora = Date.now()) {
   if (!enlace || enlace.revocado === true) return false;
+  if (enlace.vence === null || enlace.vence === undefined) return typeof enlace.obra_id === 'string' && enlace.obra_id !== '';
   const t = Date.parse(enlace.vence);
   return Number.isFinite(t) && t > ahora;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const esUuid = (x) => typeof x === 'string' && UUID.test(x);
+
+// Lo que se lee de una edición (013 + 016): lo mismo para la incrustada y para la del libro. `creado` solo sirve aquí
+// (la gracia de abajo); la respuesta no lo lleva.
+export const CAMPOS_EDICION = 'id, titulo, idioma, paginas, ratio, blando, carpeta, hojas, ficha, creado';
+
+// LA GRACIA DE QUIEN YA LEE: si se sube otra edición mientras alguien lee la anterior, al renovar las direcciones sigue en
+// la suya hasta GRACIA_MS después de que llegó la que la reemplazó. Pasado eso, la última (una edición retirada no se
+// puede seguir leyendo para siempre con el enlace fijo).
+export const GRACIA_MS = 30 * 60 * 1000;
+
+// BUSCAR EL LIBRO DE UN ENLACE (v3, 022). `sb` es el cliente con la llave de servicio (en las pruebas, uno de mentira).
+//   · enlace de UNA edición (013): la edición incrustada, como siempre;
+//   · enlace FIJO de un libro (022, obra_id): la ÚLTIMA edición subida del libro. Al RENOVAR las direcciones, quien ya lee
+//     una edición (`edicion`: su id) la sigue si es la última, o si la edición que vino justo DESPUÉS de ella llegó hace
+//     menos de GRACIA_MS; si no (o si ya no existe, o es de otro libro), la última.
+// Si la base aún no tiene obra_id (022 sin pegar, o deshecho con 922), pregunta como la v2: los enlaces de edición abren.
+// → { enlace, edicion } o null (cualquier fallo: el mismo 404 de siempre).
+export async function buscarLibro(sb, huella, { edicion: pedida = null, ahora = Date.now() } = {}) {
+  let r = await sb.from('taller_enlaces').select(`id, revocado, vence, obra_id, taller_ediciones(${CAMPOS_EDICION})`).eq('hash', huella).maybeSingle();
+  if (r && r.error && r.error.code === '42703') {
+    r = await sb.from('taller_enlaces').select(`id, revocado, vence, taller_ediciones(${CAMPOS_EDICION})`).eq('hash', huella).maybeSingle();
+  }
+  const enlace = r && !r.error ? r.data : null;
+  if (!enlace || !vigente(enlace, ahora)) return null;
+  if (!esUuid(enlace.obra_id)) {
+    const ed = Array.isArray(enlace.taller_ediciones) ? enlace.taller_ediciones[0] : enlace.taller_ediciones;
+    return ed ? { enlace, edicion: ed } : null;
+  }
+  const u = await sb.from('taller_ediciones').select(CAMPOS_EDICION).eq('obra_id', enlace.obra_id)
+    .order('creado', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle();
+  const ultima = u && !u.error ? u.data : null;
+  if (!ultima) return null;
+  if (esUuid(pedida) && pedida !== ultima.id) {
+    const p = await sb.from('taller_ediciones').select(CAMPOS_EDICION).eq('id', pedida).eq('obra_id', enlace.obra_id).maybeSingle();
+    const suya = p && !p.error ? p.data : null;
+    if (suya) {
+      // La que vino justo después de la suya: ¿llegó hace menos de GRACIA_MS?
+      const s = await sb.from('taller_ediciones').select('id, creado').eq('obra_id', enlace.obra_id).gt('creado', suya.creado)
+        .order('creado', { ascending: true }).limit(1).maybeSingle();
+      const siguiente = s && !s.error ? s.data : null;
+      const llego = siguiente ? Date.parse(siguiente.creado) : NaN;
+      if (Number.isFinite(llego) && ahora - llego < GRACIA_MS) return { enlace, edicion: suya };
+    }
+  }
+  return { enlace, edicion: ultima };
 }
 
 // Las rutas de las imágenes de una edición, por ancho. Si la carpeta no es de la forma que pone la base
@@ -140,10 +191,12 @@ export function fichaLimpia(j) {
 }
 
 // Lo que se entrega de una edición. `urls` = { 900: [...], 1600: [...] }. La ficha va solo si dice algo (un libro sin
-// ficha contesta lo mismo que antes de 016).
+// ficha contesta lo mismo que antes de 016). `edicion` (v3): su id, para que el lector, al renovar las direcciones, siga
+// en la que lee aunque mientras tanto se suba otra. No es un secreto: ya va en la ruta de cada imagen firmada.
 export function cuerpoBueno(edicion, urls) {
   const ficha = fichaLimpia(edicion.ficha);
   return JSON.stringify({
+    ...(esUuid(edicion.id) ? { edicion: edicion.id } : {}),
     titulo: edicion.titulo,
     idioma: edicion.idioma,
     paginas: edicion.paginas,
@@ -176,8 +229,13 @@ export function crearLimitador(max = LIMITE_POR_MINUTO, ventanaMs = 60000) {
   };
 }
 
-// La IP de quien pregunta, de las cabeceras que pone Supabase. Si no hay, todos comparten una sola cuenta.
+// La IP de quien pregunta. Primero `cf-connecting-ip` (la pone la red de Supabase, no quien pregunta); si no hay, la
+// ÚLTIMA de `x-forwarded-for` (la que añadió el último salto de confianza). Nunca la PRIMERA: esa la puede escribir quien
+// pregunta y cambiarla en cada pedido para saltarse el freno. Si no hay ninguna, todos comparten una sola cuenta.
 export function ipDe(cabeceras) {
-  const x = String((cabeceras && cabeceras.get && (cabeceras.get('cf-connecting-ip') || cabeceras.get('x-forwarded-for'))) || '');
-  return x.split(',')[0].trim().slice(0, 64) || 'sin-ip';
+  const leer = (k) => String((cabeceras && cabeceras.get && cabeceras.get(k)) || '');
+  const cf = leer('cf-connecting-ip').trim();
+  if (cf) return cf.slice(0, 64);
+  const lista = leer('x-forwarded-for').split(',').map((s) => s.trim()).filter(Boolean);
+  return (lista[lista.length - 1] || '').slice(0, 64) || 'sin-ip';
 }

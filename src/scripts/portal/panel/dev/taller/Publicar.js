@@ -5,13 +5,17 @@
         proporcion, titulo, que no traiga la direccion del Taller impresa, que el contenido salte a donde dice), se pinta
         cada pagina a 1600 px en WebP (y la de 900 sale de reducir esa), se sube todo a `taller/<libro>/ediciones/<id>/` y, AL FINAL, se escribe la fila:
         una edicion a medias no existe. De cada libro quedan las 5 ultimas.
-     2. LOS ENLACES: un secreto de 32 bytes al azar (crypto.getRandomValues) que se ve UNA VEZ, en una direccion
-        https://<sitio>/<idioma>/vista/#k=<secreto>. La base solo guarda su huella (SHA-256). Vence a los 7, 30 o 90 dias
-        (nunca «para siempre») y se puede apagar; un enlace apagado no se vuelve a encender.
+     2. EL ENLACE FIJO del libro (etapa E, supabase/022_enlace_fijo.sql): UNO por libro, un secreto de 32 bytes al azar
+        (crypto.getRandomValues) en una direccion https://<sitio>/<idioma>/vista/#k=<secreto>, que siempre abre la ULTIMA
+        edicion subida. Dura «hasta que lo quites» (o 7, 30, 90 dias). «Cambiar el enlace» (dos pasos) apaga el de ahora y
+        crea otro en el mismo paso; «Apagar» (dos pasos) lo quita. La base guarda su huella (SHA-256) y, aparte, el secreto,
+        que solo lee el admin con el codigo de su app: asi «Copiar», «Compartir» y «Abrir en…» sirven cualquier dia.
+        Los enlaces de antes (uno por edicion, 013) siguen en la lista de su edicion, abren hasta que venzan y se pueden apagar.
 
-   Aqui no se guarda el secreto en ninguna parte: vive en el cuadro de «tu enlace» hasta que se cierra la ventana o se crea otro.
+   El secreto se pide a la base SOLO al abrir esta ventana y vive en una variable de esta pagina (nunca en el almacen del
+   navegador) hasta que se cierra la ventana.
    Todo texto de la pagina se escribe con textContent. Lo que sube y baja pasa por be.taller (real.js / demo.js). */
-import { crearToken, direccion, diasValidos, estadoDe, huella, idiomaDelEnlace, nombreLimpio, vencimiento, DIAS, DIAS_POR_DEFECTO, EDICIONES_MAX } from '../../../../contenido/taller/Enlaces.js';
+import { crearToken, direccion, estadoDe, huella, idiomaDelEnlace, leerToken, venceDelFijo, DURA_FIJO, DURA_FIJO_POR_DEFECTO, EDICIONES_MAX } from '../../../../contenido/taller/Enlaces.js';
 import { IDIOMAS_ACTIVOS } from '../../../../../i18n/activos.js';
 import { conDestino, destinoDeHoja, parametrosDe, leerDestino } from '../../../../lector/destino.js';
 import { datosParaCompartir, enlacesParaCompartir, textoParaCompartir } from '../../../../lector/compartir.js';
@@ -56,9 +60,16 @@ export class Publicar {
     this.titulo = q('[data-cp-enlaces-titulo]');
     this.fallas = q('[data-cp-fallas]');
     this.lista = q('[data-cp-lista]');
-    this.nombre = q('[data-cp-nombre]');
     this.dias = q('[data-cp-dias]');
     this.crear = q('[data-cp-crear]');
+    /* El enlace fijo (022): su estado y «Apagar» */
+    this.fijoEstado = q('[data-cp-fijo]');
+    this.quitarFijo = q('[data-cp-fijo-quitar]');
+    this.fijo = null;             // { id, creado, vence, revocado, vistas, ultimaVista } del enlace fijo vivo, o null
+    this.secreto = '';            // su secreto: solo en memoria y solo con la ventana abierta
+    this.secretoDe = '';          // de que enlace es ese secreto (si el enlace cambia, se pide otra vez)
+    this.fijoDesconocido = false; // no se pudo leer si hay enlace fijo: no se ofrece «Crear» hasta poder leerlo
+    this.turnoPintar = 0;         // cada pintar() lleva su turno: uno viejo que llega tarde no pisa al nuevo
     this.nuevo = q('[data-cp-nuevo]');
     this.direccion = q('[data-cp-direccion]');
     this.copiar = q('[data-cp-copiar]');
@@ -76,21 +87,40 @@ export class Publicar {
     this.turno = 0;
     this.vida = 0;
     this.ultima = null;
-    for (const d of DIAS) {
+    for (const d of DURA_FIJO) {
       const o = document.createElement('option');
       o.value = String(d);
-      o.textContent = poner(tx.cpDias, { n: d });
-      if (d === DIAS_POR_DEFECTO) o.selected = true;
+      o.textContent = d ? poner(tx.cpDias, { n: d }) : tx.cpHastaQueLoQuites || 'Hasta que lo quites';
+      if (d === DURA_FIJO_POR_DEFECTO) o.selected = true;
       this.dias.append(o);
     }
-    this.subir.addEventListener('click', () => { if (!this.ocupado) this.archivo.click(); });
+    this.subir.addEventListener('click', () => { if (this.ocupado) this.espera(); else this.archivo.click(); });
     this.archivo.addEventListener('change', () => {
       const f = this.archivo.files && this.archivo.files[0];
       this.archivo.value = '';
       if (f) this.leer(f);
     });
     this.parar.addEventListener('click', () => { this.turno++; this.avance.textContent = ''; this.estado.textContent = this.tx.cpParando; });
-    this.crear.addEventListener('click', () => this.nuevoEnlace());
+    /* «Crear enlace»; si ya hay uno, «Cambiar el enlace» en dos pasos (el de ahora deja de abrir) */
+    this.crearArmado = false;
+    this.crear.addEventListener('click', () => {
+      if (this.ocupado) { this.espera(); return; }
+      if (this.fijo && !this.crearArmado) { this.crearArmado = true; this.crear.dataset.armado = '1'; this.crear.textContent = tx.cpCambiarSeguro; return; }
+      this.desarmarCrear();
+      this.nuevoEnlace();
+    });
+    this.crear.addEventListener('blur', () => this.desarmarCrear());
+    if (this.quitarFijo) {
+      let armado = false;
+      const desarmar = () => { armado = false; this.quitarFijo.dataset.armado = ''; this.quitarFijo.textContent = tx.cpApagar; };
+      this.quitarFijo.addEventListener('click', () => {
+        if (this.ocupado) { this.espera(); return; }
+        if (!armado) { armado = true; this.quitarFijo.dataset.armado = '1'; this.quitarFijo.textContent = tx.cpApagarSeguro; return; }
+        desarmar();
+        this.apagarFijo();
+      });
+      this.quitarFijo.addEventListener('blur', desarmar);
+    }
     this.copiar.addEventListener('click', () => this.copiarEnlace());
     if (this.abrirEn) this.abrirEn.addEventListener('change', () => this.ponerDestino());
     if (this.compartirBoton) this.compartirBoton.addEventListener('click', () => this.compartir());
@@ -120,12 +150,21 @@ export class Publicar {
 
   cerrar() { if (!this.ocupado && this.dialogo.open) this.dialogo.close(); }
 
+  /* Un toque mientras algo corre: se dice, en vez de no hacer nada */
+  espera() { this.estado.textContent = this.tx.cpEspera || 'Espera un momento…'; }
+
   olvidarSecreto() {
     this.direccion.value = '';
     this.base = '';
     this.opciones = [];
+    this.secreto = '';
+    this.secretoDe = '';
     if (this.abrirEn) this.abrirEn.replaceChildren();
-    if (this.menu) this.menu.hidden = true;
+    if (this.menu) {
+      this.menu.hidden = true;
+      /* los enlaces del menu de repuesto llevaban la direccion con el secreto */
+      for (const a of this.menu.querySelectorAll('a[data-cp-op]')) a.href = '#';
+    }
     this.nuevo.hidden = true;
     this.dicho.textContent = '';
   }
@@ -171,7 +210,9 @@ export class Publicar {
     const op = (o) => { const e = document.createElement('option'); e.value = o.valor; e.textContent = o.texto; return e; };
     const grupo = (k, etiqueta) => { const g = document.createElement('optgroup'); g.label = etiqueta; g.append(...lista.filter((o) => o.grupo === k).map(op)); return g.children.length ? [g] : []; };
     this.abrirEn.replaceChildren(...lista.filter((o) => !o.grupo).map(op), ...grupo('cap', tx.cpCapitulos || 'Capítulos o días'), ...grupo('pag', tx.cpPaginas || 'Páginas'));
-    this.abrirEn.value = lista[0] ? lista[0].valor : '';
+    /* Al repintar (otra subida, la ventana de nuevo) se queda lo que ya estaba elegido, si sigue existiendo */
+    const antes = this.abrirEn.dataset.elegido || '';
+    this.abrirEn.value = lista.some((o) => o.valor === antes) ? antes : lista[0] ? lista[0].valor : '';
     /* Sin hojas con que elegir: se dice por que solo queda el libro entero */
     this.sinPaginas = !hs;
   }
@@ -188,6 +229,7 @@ export class Publicar {
 
   ponerDestino() {
     if (!this.base) return;
+    if (this.abrirEn) this.abrirEn.dataset.elegido = this.abrirEn.value;
     this.direccion.value = this.elegido().url;
     if (this.menu) this.menu.hidden = true;
     this.dicho.textContent = '';
@@ -229,35 +271,49 @@ export class Publicar {
 
   /* ---- La lista: ediciones, y de cada una sus enlaces ---- */
   async pintar(enfocar = false) {
-    const be = this.be(), vida = this.vida, obraId = this.obraId();
+    const be = this.be(), vida = this.vida, obraId = this.obraId(), turno = ++this.turnoPintar;
+    /* sigue: la ventana es la misma y no empezo otro pintar() despues de este */
+    const sigue = () => vida === this.vida && turno === this.turnoPintar;
     if (!be || !obraId) { this.estado.textContent = this.tx.cpNoLibro; return; }
     this.lista.setAttribute('aria-busy', 'true');
     try {
       const r = await be.taller.ediciones(obraId);
-      if (vida !== this.vida) return;
+      if (!sigue()) return;
       if (r.error) { this.estado.textContent = this.textoDe(r.error); return; }
       const filas = r.filas;
-      const enlaces = await Promise.all(filas.map((e) => be.taller.enlaces(e.id)));
-      if (vida !== this.vida) return;
+      const [enlaces, fijo] = await Promise.all([
+        Promise.all(filas.map((e) => be.taller.enlaces(e.id))),
+        typeof be.taller.enlaceFijo === 'function' ? be.taller.enlaceFijo(obraId) : null
+      ]);
+      if (!sigue()) return;
       this.ultima = filas[0] || null;
+      /* Sin poder leer el enlace fijo no se sabe si hay uno: «Crear» queda apagado (crear otro apagaria el que hubiera) */
+      this.fijoDesconocido = !fijo || !fijo.ok;
+      this.fijo = fijo && fijo.ok ? fijo.fila : null;
       this.actual.textContent = filas[0] ? poner(this.tx.cpActual, { fecha: this.fecha(filas[0].creado), n: filas[0].paginas }) : this.tx.cpNinguna;
-      this.crear.disabled = !filas[0] || this.ocupado;
-      this.lista.replaceChildren(...filas.map((e, i) => this.edicion(e, enlaces[i].ok ? enlaces[i].filas : null, i === 0, obraId)));
+      this.crear.disabled = !filas[0] || this.ocupado || this.fijoDesconocido;
+      this.lista.replaceChildren(...filas.map((e, i) => this.edicion(e, enlaces[i].ok ? enlaces[i].filas : null, i === 0, obraId, filas.length)));
+      await this.pintarFijo(sigue);
+      if (!sigue()) return;
       await this.recursos.pintar(filas[0] || null);
-      if (vida !== this.vida) return;
+      if (!sigue()) return;
       if (enfocar && !this.ocupado) this.titulo.focus();
     } finally { if (!this.ocupado) this.lista.removeAttribute('aria-busy'); }
   }
 
-  edicion(e, enlaces, esLaUltima, obraId) {
+  edicion(e, enlaces, esLaUltima, obraId, total = 1) {
     const li = document.createElement('li');
     li.className = 'tal-comp__edicion';
     const cab = document.createElement('div');
     cab.className = 'tal-comp__cab';
     const t = document.createElement('span');
-    t.textContent = poner(this.tx.cpEdicionDe, { fecha: this.fecha(e.creado), n: e.paginas }) + (esLaUltima ? ` · ${this.tx.cpLaUltima}` : '');
+    /* La nueva es la que abre el enlace fijo (si hay uno abierto) */
+    const delFijo = esLaUltima && this.fijo && estadoDe(this.fijo) === 'activo';
+    t.textContent = poner(this.tx.cpEdicionDe, { fecha: this.fecha(e.creado), n: e.paginas }) + (esLaUltima ? ` · ${delFijo ? this.tx.cpLaDelEnlace : this.tx.cpLaUltima}` : '');
     const activos = enlaces ? enlaces.filter((l) => estadoDe(l) === 'activo').length : 0;
-    const seguro = activos ? poner(activos === 1 ? this.tx.cpQuitarSeguro1 : this.tx.cpQuitarSeguroN, { n: activos }) : this.tx.cpQuitarSeguro;
+    /* La que abre el enlace fijo: se dice que pasa con el enlace (muestra la anterior, o no abre hasta otra subida) */
+    const seguro = delFijo ? (total > 1 ? this.tx.cpQuitarUltimaFijo : this.tx.cpQuitarUnicaFijo)
+      : activos ? poner(activos === 1 ? this.tx.cpQuitarSeguro1 : this.tx.cpQuitarSeguroN, { n: activos }) : this.tx.cpQuitarSeguro;
     const quitar = this.boton(this.tx.cpQuitarEdicion, seguro, () => this.quitarEdicion(e, obraId));
     /* La ficha (016) es lo unico que cambia de una edicion ya hecha: se pone la de ahora, sin subir otro PDF */
     const ficha = this.boton(this.tx.cpFicha, this.tx.cpFichaSeguro, () => this.ponerFicha(e));
@@ -338,7 +394,10 @@ export class Publicar {
 
   async quitarEdicion(e, obraId) {
     const be = this.be();
-    const r = await be.taller.borrarEdicion(e.id);
+    if (this.ocupado) { this.espera(); return; }
+    /* Desde 022 la base no deja borrar suelta una edicion con enlaces ABIERTOS: el boton ya dijo que se van, asi que se
+       quita con taller_quitar_edicion, que los apaga y la borra en un solo paso (los apagados se van con ella) */
+    const r = typeof be.taller.quitarEdicion === 'function' ? await be.taller.quitarEdicion(e.id) : await be.taller.borrarEdicion(e.id);
     if (r.error) { this.estado.textContent = this.textoDe(r.error); return; }
     const faltan = await this.quitarArchivos(obraId, e.id, e.paginas);
     const rec = await be.taller.libroDe(obraId);
@@ -347,45 +406,120 @@ export class Publicar {
     await this.pintar(true);
   }
 
-  /* ---- Crear un enlace ---- */
-  async nuevoEnlace() {
+  /* ---- El enlace fijo (022) ---- */
+  desarmarCrear() {
+    this.crearArmado = false;
+    this.crear.dataset.armado = '';
+    this.crear.textContent = this.fijo ? this.tx.cpCambiarFijo : this.tx.cpCrearFijo;
+    /* Con el enlace ya hecho, lo principal es copiarlo o compartirlo: «Cambiar» pasa a ser un boton de segunda */
+    this.crear.classList.toggle('tal-btn--fuerte', !this.fijo);
+  }
+
+  /* Lo que se ve del enlace fijo: su estado, el boton «Crear» o «Cambiar», «Apagar», y —si abre— su direccion con «Abrir en…»,
+     «Copiar» y «Compartir». El secreto se pide aqui, con la ventana abierta, y se queda en memoria hasta que se cierra.
+     `sigue()`: este pintar() sigue siendo el de ahora. */
+  async pintarFijo(sigue) {
+    const tx = this.tx, f = this.fijo, estado = f ? estadoDe(f) : '';
+    if (!this.crearArmado) this.desarmarCrear();
+    if (this.fijoDesconocido) {
+      if (this.quitarFijo) this.quitarFijo.hidden = true;
+      if (this.fijoEstado) this.fijoEstado.textContent = tx.cpFijoNoReviso;
+      this.olvidarSecreto();
+      return;
+    }
+    if (this.quitarFijo) this.quitarFijo.hidden = !f;
+    if (this.fijoEstado) {
+      const vistas = f ? (f.vistas === 1 ? tx.cpUnaVista : poner(tx.cpVistas, { n: f.vistas || 0 })) : '';
+      const hasta = !f ? '' : estado === 'activo' ? (f.vence ? poner(tx.cpAbreHasta, { fecha: this.fecha(f.vence) }) : tx.cpAbreSiempre) : poner(tx.cpVencio, { fecha: this.fecha(f.vence) });
+      /* Abierto pero sin ninguna edicion subida: no abre nada hasta la proxima subida */
+      const sinLibro = f && estado === 'activo' && !this.ultima ? tx.cpFijoSinEdicion : '';
+      this.fijoEstado.textContent = !f ? tx.cpFijoNinguno : [hasta, vistas, f.ultimaVista ? poner(tx.cpUltima, { fecha: this.fecha(f.ultimaVista) }) : '', sinLibro].filter(Boolean).join(' · ');
+    }
+    if (estado !== 'activo' || !this.dialogo.open || !this.ultima) { this.olvidarSecreto(); return; }
     const be = this.be();
-    if (!be || !this.ultima || this.ocupado) return;
-    this.ocupado = true;
-    this.crear.disabled = true;
-    this.olvidarSecreto();
-    const vida = this.vida;
+    /* El secreto guardado en memoria es de ESTE enlace; si el enlace cambio (otra pestaña), se pide otra vez */
+    if (this.secretoDe !== f.id) { this.secreto = ''; this.secretoDe = ''; }
+    let falla = '';
+    if (!this.secreto) {
+      const s = typeof be.taller.secretoFijo === 'function' ? await be.taller.secretoFijo(f.id) : null;
+      if (!sigue() || !this.dialogo.open) return;
+      if (s && s.ok && leerToken(s.secreto)) { this.secreto = s.secreto; this.secretoDe = f.id; }
+      /* sin red: intentar otra vez; no esta: cambiarlo; otra cosa (sin el codigo de la app…): su texto de siempre */
+      else falla = !s || s.error === 'noExiste' ? tx.cpFijoSinSecreto : s.error === 'red' ? tx.cpFijoSinRed : this.textoDe(s.error);
+    }
+    if (!this.secreto) {
+      /* Abre, pero el Taller no tiene su secreto: sin red se puede intentar otra vez; si no esta, se puede cambiar */
+      this.nuevo.hidden = true;
+      if (this.fijoEstado) this.fijoEstado.textContent += ` · ${falla}`;
+      return;
+    }
+    await this.mostrarEnlace(this.secreto, sigue);
+  }
+
+  /* La direccion del enlace con «Abrir en…»: las paginas y capitulos de la ULTIMA edicion subida (la que abre el enlace) y,
+     si la mesa tiene sus mismas hojas, «Esta página» (la que se mira). */
+  async mostrarEnlace(token, sigue) {
+    const be = this.be();
+    if (!this.ultima) return;
+    this.base = direccion(window.location.origin, idiomaDelEnlace(this.ultima.idioma, this.lang, IDIOMAS_ACTIVOS), token);
+    this.tituloLibro = this.ultima.titulo || '';
+    this.idiomaLibro = this.ultima.idioma;
+    this.direccion.value = this.base;
+    this.nuevo.hidden = false;
+    const ctx = this.abrirEn ? await this.contexto().catch(() => null) : null;
+    const ed = this.abrirEn && typeof be.taller.hojasDeEdicion === 'function' ? await be.taller.hojasDeEdicion(this.ultima.id).catch(() => null) : null;
+    if (!sigue() || !this.base) return;
+    this.llenarAbrirEn(ctx, ed && ed.ok ? ed.hojas : null);
+    this.ponerDestino();
+    this.dicho.textContent = this.sinPaginas ? this.tx.cpAbrirEnSubir || 'Sube el PDF de nuevo para elegir una página.' : '';
+  }
+
+  /* Mientras se crea, cambia o apaga el enlace: nada mas se puede tocar (y un toque dice «Espera un momento…») */
+  ocuparEnlace(si) {
+    this.ocupado = si;
+    this.crear.disabled = si || !this.ultima || this.fijoDesconocido;
+    if (this.quitarFijo) this.quitarFijo.disabled = si;
+    this.subir.disabled = si;
+  }
+
+  /* Crear el enlace fijo, o CAMBIARLO (el boton ya pidio confirmar): apaga el de ahora y crea otro en el mismo paso */
+  async nuevoEnlace() {
+    const be = this.be(), obraId = this.obraId();
+    if (this.ocupado) { this.espera(); return; }
+    if (!be || !this.ultima || !obraId || this.fijoDesconocido) return;
+    this.ocuparEnlace(true);
+    const vida = this.vida, habia = !!this.fijo;
     try {
       const token = crearToken();
       const h = await huella(token);
-      const r = await be.taller.crearEnlace({
-        edicionId: this.ultima.id, hash: h.bytea, nombre: nombreLimpio(this.nombre.value),
-        vence: vencimiento(diasValidos(this.dias.value))
-      });
+      const r = await be.taller.crearEnlaceFijo({ obraId, hash: h.bytea, secreto: token, vence: venceDelFijo(this.dias.value) });
       if (vida !== this.vida) return;
       if (r.error) { this.estado.textContent = this.textoDe(r.error); return; }
-      this.estado.textContent = '';
-      /* La direccion va en el idioma del LIBRO (el de la edicion), no en el del panel */
-      this.base = direccion(window.location.origin, idiomaDelEnlace(this.ultima.idioma, this.lang, IDIOMAS_ACTIVOS), token);
-      this.tituloLibro = this.ultima.titulo || '';
-      this.idiomaLibro = this.ultima.idioma;
-      this.direccion.value = this.base;
-      /* «Abrir en…»: las paginas y capitulos de la mesa, medidos ahora (sin ellos, solo el libro entero) */
-      const ctx = this.abrirEn ? await this.contexto().catch(() => null) : null;
-      const ed = this.abrirEn && typeof be.taller.hojasDeEdicion === 'function' ? await be.taller.hojasDeEdicion(this.ultima.id).catch(() => null) : null;
-      if (vida !== this.vida) return;
-      this.llenarAbrirEn(ctx, ed && ed.ok ? ed.hojas : null);
-      this.ponerDestino();
-      if (this.sinPaginas) this.dicho.textContent = this.tx.cpAbrirEnSubir || 'Sube el PDF de nuevo para elegir una página.';
-      this.nuevo.hidden = false;
-      this.nombre.value = '';
+      this.olvidarSecreto();
+      this.secreto = token;
+      this.secretoDe = r.id;
+      this.estado.textContent = habia ? this.tx.cpFijoCambiado : this.tx.cpFijoCreado;
+      this.ocuparEnlace(false);
+      await this.pintar();
+      if (vida !== this.vida || !this.base) return;
       this.direccion.focus();
       this.direccion.select();
-      await this.pintar();
     } finally {
-      this.ocupado = false;
-      this.crear.disabled = !this.ultima;
+      if (this.ocupado) this.ocuparEnlace(false);
     }
+  }
+
+  async apagarFijo() {
+    const be = this.be(), f = this.fijo;
+    if (this.ocupado) { this.espera(); return; }
+    if (!be || !f) return;
+    this.ocuparEnlace(true);
+    let r;
+    try { r = await be.taller.apagarEnlace(f.id); } finally { this.ocuparEnlace(false); }
+    if (r.error) { this.estado.textContent = this.textoDe(r.error); return; }
+    this.olvidarSecreto();
+    this.estado.textContent = this.tx.cpYaApagado;
+    await this.pintar(true);
   }
 
   async copiarEnlace() {
@@ -402,6 +536,11 @@ export class Publicar {
   }
 
   /* ---- Subir una edicion ---- */
+  /* Lo que se dice al terminar de subir: con el enlace fijo abierto, la nueva pasa sola a el */
+  avisoDeSubida() {
+    return this.fijo && estadoDe(this.fijo) === 'activo' ? this.tx.cpListoFijo : this.tx.cpListo;
+  }
+
   falla(clave, datos) {
     const li = document.createElement('li');
     li.textContent = poner(this.tx[clave] || this.textoDe('generico'), datos);
@@ -412,7 +551,8 @@ export class Publicar {
     this.ocupado = si;
     this.subir.disabled = si;
     this.duro.disabled = si;
-    this.crear.disabled = si || !this.ultima;
+    this.crear.disabled = si || !this.ultima || this.fijoDesconocido;
+    if (this.quitarFijo) this.quitarFijo.disabled = si;
     this.cerrarBoton.disabled = si;
     this.parar.hidden = !si;
     if (si) this.lista.setAttribute('aria-busy', 'true'); else this.lista.removeAttribute('aria-busy');
@@ -551,7 +691,7 @@ export class Publicar {
         const b = await be.taller.borrarEdicion(e.id);
         if (b.ok) { muertos += n; sueltos += await this.quitarArchivos(obraId, e.id, e.paginas); }
       }
-      this.estado.textContent = sueltos ? poner(this.tx.cpSueltos, { n: sueltos }) : muertos ? poner(this.tx.cpQuitaron, { n: muertos }) : this.tx.cpListo;
+      this.estado.textContent = sueltos ? poner(this.tx.cpSueltos, { n: sueltos }) : muertos ? poner(this.tx.cpQuitaron, { n: muertos }) : this.avisoDeSubida();
     } catch (e) {
       /* Lo que se alcanzo a subir de una edicion que no llego a existir se quita: primero se espera a las que iban en
          camino, y se piden TODAS las rutas posibles (quitar una que no existe no falla). */

@@ -34,12 +34,16 @@ export async function pedirDemo(token, renovar) {
   const h = await huella(token);
   const enlace = (copia.enlaces || []).find((e) => e.hash === h.bytea);
   if (!enlace || estadoDe(enlace, Date.now()) !== 'activo') return null;
-  const ed = (copia.ediciones || []).find((e) => e.id === enlace.edicionId);
+  /* El enlace FIJO (022) abre la ultima edicion del libro; al renovar, la que ya se lee si sigue siendo de ese libro */
+  const delLibro = enlace.obraId ? (copia.ediciones || []).filter((e) => e.obraId === enlace.obraId).sort((a, b) => (a.creado < b.creado ? 1 : -1)) : [];
+  const ed = enlace.obraId
+    ? (typeof renovar === 'string' && delLibro.find((e) => e.id === renovar)) || delLibro[0]
+    : (copia.ediciones || []).find((e) => e.id === enlace.edicionId);
   if (!ed) return null;
   const archivos = copia.archivos || {};
   const de = (w) => Array.from({ length: ed.paginas }, (_, i) => archivos[`${ed.carpeta}p${String(i + 1).padStart(3, '0')}-${w}.webp`] || '');
   if (!renovar) enlace.vistas = (enlace.vistas || 0) + 1;
-  return { ok: true, datos: { titulo: ed.titulo, idioma: ed.idioma, paginas: ed.paginas, ratio: ed.ratio, blando: ed.blando, hojas: ed.hojas, ficha: ed.ficha, urls: { w900: de(900), w1600: de(1600) } } };
+  return { ok: true, datos: { edicion: ed.id, titulo: ed.titulo, idioma: ed.idioma, paginas: ed.paginas, ratio: ed.ratio, blando: ed.blando, hojas: ed.hojas, ficha: ed.ficha, urls: { w900: de(900), w1600: de(1600) } } };
 }
 
 /* ---- El libro de muestra ---- */

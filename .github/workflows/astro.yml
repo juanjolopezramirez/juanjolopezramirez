@@ -87,6 +87,7 @@ jobs:
           node tools/test-estilo-notas.mjs
           node tools/test-ficha.mjs
           node tools/test-vista.mjs
+          node tools/test-enlace-fijo.mjs
           node tools/test-lomo.mjs
           node tools/test-soltar.mjs
           node tools/test-legal.mjs

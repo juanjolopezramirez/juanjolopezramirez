@@ -99,10 +99,13 @@ const { tx } = Astro.props;
         </section>
         <section class="tal-comp__seccion" aria-labelledby="tal-comp-en">
           <h3 class="tal-rotulo" id="tal-comp-en" tabindex="-1" data-cp-enlaces-titulo>{tx.cpEnlacesTitulo}</h3>
+          <!-- El enlace FIJO del libro (022, Publicar.js): uno solo, siempre abre lo ultimo que subiste -->
+          <p class="tal-ayuda">{tx.cpFijoAyuda}</p>
+          <p class="tal-comp__actual" data-cp-fijo role="status"></p>
           <div class="tal-fila tal-comp__nuevo-fila">
-            <label class="tal-comp__campo"><span>{tx.cpNombre}</span><input class="portal__entrada" data-cp-nombre maxlength="80" autocomplete="off" placeholder={tx.cpNombreAyuda} /></label>
             <label class="tal-comp__campo"><span>{tx.cpDura}</span><select class="portal__entrada" data-cp-dias></select></label>
-            <button class="tal-btn tal-btn--fuerte" type="button" data-cp-crear disabled>{tx.cpCrear}</button>
+            <button class="tal-btn tal-btn--fuerte" type="button" data-cp-crear disabled>{tx.cpCrearFijo}</button>
+            <button class="tal-btn" type="button" data-cp-fijo-quitar hidden>{tx.cpApagar}</button>
           </div>
           <div class="tal-comp__nuevo" data-cp-nuevo hidden>
             <p class="tal-ayuda">{tx.cpNuevo}</p>

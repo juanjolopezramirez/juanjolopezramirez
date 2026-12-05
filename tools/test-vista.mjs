@@ -22,17 +22,30 @@ const bd = { enlaces: [], firma: 'bien', actualizaciones: [], consultas: [], rpc
 globalThis.__bd = bd;
 globalThis.__crearCliente = () => ({
   from(tabla) {
-    const q = { tabla, filtros: {}, accion: 'select' };
+    const q = { tabla, filtros: {}, accion: 'select', orden: [] };
     const api = {
-      select() { return api; },
+      select(c) { q.cols = c; return api; },
       update(v) { q.accion = 'update'; q.valores = v; return api; },
       eq(k, v) { q.filtros[k] = v; return api; },
+      order(k, o) { q.orden.push([k, o]); return api; },
+      gt(k, v) { q.mayor = [k, v]; return api; },
+      limit() { return api; },
       async rpc() { return null; },
       async maybeSingle() {
-        bd.consultas.push({ tabla, filtros: { ...q.filtros } });
+        bd.consultas.push({ tabla, filtros: { ...q.filtros }, cols: q.cols });
         if (bd.error) return { data: null, error: { message: 'boom' } };
+        /* v3 (022): las ediciones de un libro, para el enlace fijo; la mas nueva primero */
+        if (tabla === 'taller_ediciones') {
+          const sube = q.orden.length && q.orden[0][1] && q.orden[0][1].ascending === true;
+          const filas = (bd.ediciones || []).filter((e) => Object.entries(q.filtros).every(([k, v]) => e[k] === v))
+            .filter((e) => !q.mayor || e[q.mayor[0]] > q.mayor[1])
+            .sort((a, b) => (a.creado < b.creado ? 1 : -1) * (sube ? -1 : 1));
+          return { data: filas[0] || null, error: null };
+        }
+        /* una base sin 022 (o deshecha con 922) no tiene obra_id: 42703, como PostgREST */
+        if (bd.sin022 && /obra_id/.test(q.cols || '')) return { data: null, error: { code: '42703', message: 'column taller_enlaces.obra_id does not exist' } };
         const f = bd.enlaces.find((e) => e.hash === q.filtros.hash);
-        return { data: f ? { id: f.id, revocado: f.revocado, vence: f.vence, taller_ediciones: f.edicion } : null, error: null };
+        return { data: f ? { id: f.id, revocado: f.revocado, vence: f.vence, ...(f.obra_id ? { obra_id: f.obra_id } : {}), taller_ediciones: f.edicion } : null, error: null };
       },
       then(ok, mal) {
         if (q.accion === 'update') {
@@ -105,7 +118,7 @@ await ok('un enlace bueno entrega el libro, firma las dos medidas por diez minut
   assert.ok(j.urls.w900[0].includes(`/taller/${OBRA}/ediciones/${ED}/p001-900.webp?token=`));
   assert.ok(j.urls.w1600[2].includes('/p003-1600.webp?'));
   assert.equal(bd.firmadas.cajon, 'taller');
-  assert.equal(bd.firmadas.segundos, 600);
+  assert.equal(bd.firmadas.segundos, 300, 'v3: cinco minutos (el lector renueva cada cuatro)');
   assert.equal(bd.firmadas.rutas.length, 6);
   assert.ok(bd.firmadas.rutas.every((x) => !x.startsWith('taller/')), 'el cajon se llama taller: su nombre no va en la ruta');
   assert.equal(buena.vistas, 1);
@@ -209,9 +222,95 @@ await ok('limite por IP: pasado ~30 por minuto, el mismo 404; renovar tiene su p
   const N3 = await import('../supabase/functions/vista/nucleo.js');
   const l = N3.crearLimitador(2, 1000);
   assert.deepEqual([l('a', 0), l('a', 1), l('a', 2), l('b', 2), l('a', 1001)], [true, true, false, true, true]);
-  assert.equal(N3.ipDe(new Headers({ 'x-forwarded-for': ' 1.2.3.4 , 5.6.7.8' })), '1.2.3.4');
+  /* nunca la PRIMERA de x-forwarded-for (la escribe quien pregunta): cf-connecting-ip, o la ULTIMA */
+  assert.equal(N3.ipDe(new Headers({ 'x-forwarded-for': ' 1.2.3.4 , 5.6.7.8' })), '5.6.7.8');
+  assert.equal(N3.ipDe(new Headers({ 'x-forwarded-for': '1.2.3.4, 5.6.7.8', 'cf-connecting-ip': ' 9.9.9.9 ' })), '9.9.9.9');
+  assert.equal(N3.ipDe(new Headers({ 'x-forwarded-for': ' , ' })), 'sin-ip');
   assert.equal(N3.ipDe(new Headers()), 'sin-ip');
+  /* cambiar la primera de x-forwarded-for en cada pedido no salta el freno */
+  const desconocido2 = await forma(await pedir({ k: 'A'.repeat(43) }, { ip: '203.0.113.50' }));
+  for (let i = 0; i < 29; i++) await pedir({ k: TOKEN }, { ip: `10.9.9.${i}, 203.0.113.50` });
+  assert.deepEqual(await forma(await pedir({ k: TOKEN }, { ip: '10.9.9.200, 203.0.113.50' })), desconocido2, 'la misma ultima IP, el mismo freno');
+  /* el lector renueva antes de que venzan las firmas */
+  const vjs = (await import('node:fs')).readFileSync(path.join(raiz, 'src/scripts/lector/vista.js'), 'utf8');
+  const ms = Number(eval(/const RENOVAR_MS = ([^;]+);/.exec(vjs)[1]));
+  assert.ok(ms < N3.SEGUNDOS_URL * 1000 - 30000, `renueva cada ${ms} ms y las firmas valen ${N3.SEGUNDOS_URL} s`);
 });
+/* ---- v3 (supabase/022_enlace_fijo.sql): el enlace FIJO de un libro ---- */
+const ED_A = 'aaaa0123-0123-4abc-8abc-0123456789ab', ED_B = 'bbbb0123-0123-4abc-8abc-0123456789ab', OTRO = '9999abcd-0123-4abc-8abc-0123456789ab';
+const deLibro = (id, creado, x = {}) => ({ id, obra_id: OBRA, creado, ...edicion({ carpeta: `taller/${OBRA}/ediciones/${id}/` }), ...x });
+await ok('v3: el enlace fijo abre la ULTIMA edicion del libro, sin fecha «hasta que lo quites», y dice cual es', async () => {
+  bd.ediciones = [deLibro(ED_A, '2026-12-01T00:00:00Z', { titulo: 'Primera' })];
+  const k = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => (i * 19 + 1) & 255)).toString('base64url');
+  const f = await enlace(k, { obra_id: OBRA, vence: null, edicion: null });
+  let j = JSON.parse(await (await pedir({ k })).text());
+  assert.equal(j.titulo, 'Primera');
+  assert.equal(j.edicion, ED_A);
+  assert.ok(j.urls.w900[0].includes(`/ediciones/${ED_A}/p001-900.webp`));
+  assert.equal(f.vistas, 1);
+  /* una subida nueva pasa sola */
+  const haceMin = (m) => new Date(Date.now() - m * 60000).toISOString();
+  bd.ediciones.push(deLibro(ED_B, haceMin(5), { titulo: 'Segunda' }));
+  j = JSON.parse(await (await pedir({ k })).text());
+  assert.equal(j.edicion, ED_B);
+  assert.equal(j.titulo, 'Segunda');
+  /* quien leia la primera renueva SUS direcciones (de esa edicion): la que la reemplazo llego hace 5 minutos (< 30) */
+  j = JSON.parse(await (await pedir({ k, renovar: true, edicion: ED_A })).text());
+  assert.equal(j.edicion, ED_A);
+  /* pasada la gracia (la que la reemplazo llego hace 31 minutos): la ultima */
+  const b = bd.ediciones.find((e) => e.id === ED_B);
+  b.creado = haceMin(31);
+  assert.equal(JSON.parse(await (await pedir({ k, renovar: true, edicion: ED_A })).text()).edicion, ED_B, 'sin gracia');
+  /* la gracia cuenta desde la que vino JUSTO DESPUES: A, luego B (hace 2 h), luego C (hace 5 min) → quien lee A pasa a C */
+  const ED_C = 'cccc9999-0123-4abc-8abc-0123456789ab';
+  b.creado = haceMin(120);
+  bd.ediciones.push(deLibro(ED_C, haceMin(5), { titulo: 'Tercera' }));
+  assert.equal(JSON.parse(await (await pedir({ k, renovar: true, edicion: ED_A })).text()).edicion, ED_C, 'A: su siguiente (B) llego hace 2 h');
+  assert.equal(JSON.parse(await (await pedir({ k, renovar: true, edicion: ED_B })).text()).edicion, ED_B, 'B: su siguiente (C) llego hace 5 min');
+  bd.ediciones = bd.ediciones.filter((e) => e.id !== ED_C);
+  b.creado = haceMin(5);
+  /* pedirla al ABRIR (no al renovar) no cuenta: abrir siempre da la ultima */
+  assert.equal(JSON.parse(await (await pedir({ k, edicion: ED_A })).text()).edicion, ED_B);
+  /* una de OTRO libro o algo que no es un id: la ultima de este */
+  bd.ediciones.push({ ...deLibro(OTRO, '2026-12-05T00:00:00Z'), obra_id: 'cccc0123-0123-4abc-8abc-0123456789ab' });
+  for (const malo of [OTRO, 'nada', 42, null, ['x']]) assert.equal(JSON.parse(await (await pedir({ k, renovar: true, edicion: malo })).text()).edicion, ED_B, String(malo));
+  /* el lector manda la edicion al renovar (preguntar.js) */
+  const { preguntar } = await import('../src/scripts/lector/preguntar.js');
+  const porLaFuncion = (url, o) => manejador(new Request(url, { method: o.method, headers: { ...o.headers, origin: SITIO, 'x-forwarded-for': '198.51.100.70' }, body: o.body }));
+  assert.equal((await preguntar({ url: 'https://x.supabase.co', clave: 'c' }, k, ED_A, porLaFuncion)).datos.edicion, ED_A);
+  assert.equal((await preguntar({ url: 'https://x.supabase.co', clave: 'c' }, k, true, porLaFuncion)).datos.edicion, ED_B);
+  /* apagado o sin ediciones: el mismo 404 de siempre */
+  const unica = await forma(await pedir({ k: 'A'.repeat(43) }));
+  f.revocado = true;
+  assert.deepEqual(await forma(await pedir({ k })), unica, 'apagado');
+  f.revocado = false;
+  const guardadas = bd.ediciones;
+  bd.ediciones = [];
+  assert.deepEqual(await forma(await pedir({ k })), unica, 'sin ediciones');
+  bd.ediciones = guardadas;
+  /* con fecha, vence como cualquiera */
+  f.vence = new Date(ahora - 1000).toISOString();
+  assert.deepEqual(await forma(await pedir({ k })), unica, 'vencido');
+});
+await ok('v3: un enlace de edicion SIN fecha no abre; y sin 022 en la base, la v3 pregunta como la v2', async () => {
+  const k = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => (i * 23 + 7) & 255)).toString('base64url');
+  await enlace(k, { vence: null });
+  const unica = await forma(await pedir({ k: 'A'.repeat(43) }));
+  assert.deepEqual(await forma(await pedir({ k })), unica);
+  bd.sin022 = true;
+  try {
+    const r = await pedir({ k: TOKEN });
+    assert.equal(r.status, 200, 'el enlace de edicion abre igual');
+    assert.ok(bd.consultas.slice(-2).every((c) => c.tabla === 'taller_enlaces'));
+    assert.ok(!/obra_id/.test(bd.consultas.at(-1).cols), 'la segunda pregunta es la de la v2');
+  } finally { bd.sin022 = false; }
+  const N = await import('../supabase/functions/vista/nucleo.js');
+  assert.equal(N.vigente({ revocado: false, vence: null, obra_id: OBRA }), true);
+  assert.equal(N.vigente({ revocado: true, vence: null, obra_id: OBRA }), false);
+  assert.equal(N.vigente({ revocado: false, vence: null }), false);
+  assert.ok(!('edicion' in JSON.parse(N.cuerpoBueno(edicion({ id: '../x' }), { 900: [], 1600: [] }))), 'un id raro no viaja');
+});
+
 await ok('CORS: el preflight solo se contesta al sitio y a localhost, y no se publica nada para otros', async () => {
   const ok1 = await pedir(null, { metodo: 'OPTIONS' });
   assert.equal(ok1.status, 204);

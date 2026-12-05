@@ -251,7 +251,9 @@ await ok('la hoja del lector elige: la del enlace privado, o de Recursos la del 
 /* ---- 5. Las reglas de la casa ---- */
 await ok('vista.js la vuelve a limpiar; la funcion la pide; la banda lleva el «ⓘ» DESPUES del titulo, fuera de el', () => {
   assert.match(leer('src/scripts/lector/vista.js'), /ficha: limpiarFicha\(d\.ficha\)/);
-  assert.match(leer('supabase/functions/vista/index.ts'), /taller_ediciones\(titulo, idioma, paginas, ratio, blando, carpeta, hojas, ficha\)/);
+  /* v3 (022): los campos de la edicion viven en nucleo.js, los mismos para la edicion incrustada y la del enlace fijo */
+  assert.match(leer('supabase/functions/vista/nucleo.js'), /export const CAMPOS_EDICION = 'id, titulo, idioma, paginas, ratio, blando, carpeta, hojas, ficha, creado';/);
+  assert.match(leer('supabase/functions/vista/nucleo.js'), /taller_ediciones\(\$\{CAMPOS_EDICION\}\)/);
   const p = leer('src/components/Panels.astro');
   assert.match(p, /<h2 class="lector__titulo" id="book-title"><\/h2>\s*<!--[\s\S]*?-->\s*<button class="lector__info"/);
   for (const k of ['info', 'infoClaves', 'infoPara', 'infoDatos', 'infoPaginas', 'infoTambien', 'infoNo']) {
