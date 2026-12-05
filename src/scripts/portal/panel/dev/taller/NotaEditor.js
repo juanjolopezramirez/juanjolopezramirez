@@ -14,7 +14,12 @@
      aqui mismo; cada opcion se ve en su letra y el texto de muestra la usa. Se guarda al cambiarla, como los otros ajustes
      del libro; sin elegir, el PDF lleva la de los libros nuevos (notasLibro.letraDeVersos).
    - «Estilo de las notas…» (EstiloNotas.js): colores por tema y efectos de todas las notas del libro, con la letra de los
-     versiculos. Su boton va en «Nota ▾» y aqui abajo; necesita `notasLibro()` y `alNotasLibro(parche)`. */
+     versiculos. Su boton va en «Nota ▾» y aqui abajo; necesita `notasLibro()` y `alNotasLibro(parche)`.
+   - MODO «AREA» (abrirArea): la misma ventana para una nota sobre una pagina de PDF o de diseño (NotaArea.js, AreaNota.js).
+     No hay letras elegidas: arriba se elige que es (Definición o Referencia bíblica) y se llenan los mismos campos. Al poner,
+     el area nace en el centro de la hoja (o se cambia la que ya estaba), en un solo Ctrl+Z, y queda elegida para llevarla
+     encima del versiculo o la palabra. Se abre con «Nota ▾» si hay una pagina libre elegida (`hojaLibre()`), con doble clic o
+     Enter sobre el area, o con «Editar la nota» del panel (evento EVENTO_AREA). */
 import { Selector } from './Selector.js';
 import { cargarFuente } from './Fuentes.js';
 import { EVENTO_AVISO, EVENTO_NOTA, notaEnCursor } from './nodos/notas.js';
@@ -28,6 +33,8 @@ import { familiaCss } from '../../../../contenido/taller/fuentes.js';
 import { estiloDeNotas, pesosDeLibro } from '../../../../contenido/taller/notasLibro.js';
 import { pesoMasCercano } from '../../../../lector/notaEnPdf.js';
 import { EstiloNotas, pedirConPesos } from './EstiloNotas.js';
+import { EVENTO_AREA } from './AreaNota.js';
+import { cajaNuevaNota } from '../../../../contenido/taller/NotaArea.js';
 
 /* Las versiones que se ofrecen (Bible Gateway las conoce por estas siglas) */
 export const VERSIONES_RECOMENDADAS = Object.freeze({
@@ -61,9 +68,10 @@ export class NotaEditor {
   /* `raiz`: la cinta (tiene los botones). `editor()`: el editor del capitulo activo. `idioma()`: el del libro. `fuenteLibro()`:
      la letra del cuerpo. `contenidos()`: el JSON de cada capitulo abierto. `alDecir(t)`: lo dice la mesa.
      `letraVersos()`: la letra de los versiculos del libro ('' sin elegir). `alLetraVersos(id)`: la guarda en el libro.
-     `notasLibro()`: ConfigPagina.notas del libro (o null). `alNotasLibro(parche)`: pone el parche en `pagina.notas` y guarda. */
-  constructor(raiz, { tx, editor, idioma, fuenteLibro, contenidos, alDecir, letraVersos = null, alLetraVersos = null, notasLibro = null, alNotasLibro = null }) {
-    Object.assign(this, { raiz, tx, editor, idioma, fuenteLibro, contenidos, alDecir, letraVersos, alLetraVersos, notasLibro, alNotasLibro });
+     `notasLibro()`: ConfigPagina.notas del libro (o null). `alNotasLibro(parche)`: pone el parche en `pagina.notas` y guarda.
+     `hojaLibre()`: la pagina libre elegida en la mesa (HojaLibre), o null: con una, «Nota ▾» pone un area en ella. */
+  constructor(raiz, { tx, editor, idioma, fuenteLibro, contenidos, alDecir, letraVersos = null, alLetraVersos = null, notasLibro = null, alNotasLibro = null, hojaLibre = null }) {
+    Object.assign(this, { raiz, tx, editor, idioma, fuenteLibro, contenidos, alDecir, letraVersos, alLetraVersos, notasLibro, alNotasLibro, hojaLibre });
     cuenta++;
     this.turno = 0;
     this.armar();
@@ -85,6 +93,17 @@ export class NotaEditor {
     raiz.querySelectorAll('[data-b-nota]').forEach((b) => b.addEventListener('click', () => this.desdeBoton(b.dataset.bNota)));
     /* La marca avisa (clic o teclas) desde el texto del capitulo */
     document.addEventListener(EVENTO_NOTA, (e) => { if (e.detail && e.detail.editor) this.abrir(e.detail.editor, e.detail.tipo, e.detail); });
+    /* Un area de una pagina libre pide su ventana (doble clic, Enter o el panel) */
+    document.addEventListener(EVENTO_AREA, (e) => { if (e.detail && e.detail.hoja) this.abrirArea(e.detail); });
+    /* Lo ultimo que tuvo el foco en la mesa: una pagina libre o el texto de un capitulo. «Nota ▾» pone un area SOLO si fue una
+       pagina libre: con palabras elegidas en el texto, la nota es siempre del texto, aunque la mesa recuerde una pagina. */
+    this.ultimoFoco = '';
+    document.addEventListener('focusin', (e) => {
+      const t = e.target && e.target.closest ? e.target : null;
+      if (!t) return;
+      if (t.closest('.pag-libre-ed')) this.ultimoFoco = 'hoja';
+      else if (t.closest('.ProseMirror')) this.ultimoFoco = 'texto';
+    });
     /* Un enlace que no se pudo poner porque alli hay una nota: se dice, no se calla */
     document.addEventListener(EVENTO_AVISO, (e) => { if (e.detail && this.tx[e.detail.clave]) this.alDecir(this.tx[e.detail.clave]); });
   }
@@ -96,6 +115,12 @@ export class NotaEditor {
     const f = this.form = h('form', { clase: 'tal-nota__caja', novalidate: true });
     this.titulo = h('h2', { clase: 'tal-ajustes__titulo', id: id('titulo') });
     this.sobre = h('p', { clase: 'tal-nota__sobre', id: id('sobre') });
+    /* Solo en el modo «area»: que clase de nota es */
+    this.bClaseD = h('button', { clase: 'tal-seg__op', type: 'button', 'aria-pressed': 'true', texto: tx.notaDef });
+    this.bClaseC = h('button', { clase: 'tal-seg__op', type: 'button', 'aria-pressed': 'false', texto: tx.notaCita });
+    this.bClaseD.addEventListener('click', () => this.cambiarClase('definicion'));
+    this.bClaseC.addEventListener('click', () => this.cambiarClase('citaBiblica'));
+    this.cajaClase = h('div', { clase: 'tal-seg tal-nota__seg tal-nota__clase', role: 'group', 'aria-label': tx.notaAreaClase || tx.notaMenu, hidden: true }, [this.bClaseD, this.bClaseC]);
 
     /* Definicion */
     const campo = (etiqueta, control, clase = '') => h('label', { clase: `tal-nota__campo ${clase}`.trim() }, [h('span', { texto: etiqueta }), control]);
@@ -162,7 +187,7 @@ export class NotaEditor {
     this.bEstilo.addEventListener('click', () => { if (this.estilo) this.estilo.abrir(); });
     this.cancelar = h('button', { clase: 'tal-btn', type: 'button', texto: tx.cancelar });
     this.listo = h('button', { clase: 'tal-btn tal-btn--fuerte', type: 'submit' });
-    f.append(h('div', { clase: 'tal-nota__cabeza' }, [this.titulo, this.sobre]), this.parteD, this.parteC, this.error, h('div', { clase: 'tal-nota__botones' }, [this.quitar, this.bEstilo, this.cancelar, this.listo]));
+    f.append(h('div', { clase: 'tal-nota__cabeza' }, [this.titulo, this.sobre]), this.cajaClase, this.parteD, this.parteC, this.error, h('div', { clase: 'tal-nota__botones' }, [this.quitar, this.bEstilo, this.cancelar, this.listo]));
     d.append(f);
     (this.raiz.closest('[data-tal-mesa]') || document.body).append(d);
 
@@ -228,6 +253,13 @@ export class NotaEditor {
 
   /* ---- Abrir ---- */
   desdeBoton(tipo) {
+    /* Con una pagina libre elegida, la nota es un area sobre ella (la elegida, si es un area; si no, una nueva) */
+    const hoja = this.hojaLibre ? this.hojaLibre() : null;
+    if (hoja && this.ultimoFoco === 'hoja' && !hoja.bloqueada && hoja.hoja && hoja.hoja.isConnected) {
+      const o = hoja.objeto();
+      this.abrirArea({ hoja, id: o && o.tipo === 'nota' ? o.id : '', tipo });
+      return;
+    }
     const ed = this.editor();
     if (!ed || !ed.isEditable) { this.alDecir(this.tx.notaNoAqui); return; }
     const s = ed.state.selection;
@@ -262,6 +294,7 @@ export class NotaEditor {
     const corto = doc.textBetween(desde, Math.min(hasta, desde + 200), ' ', ' ');
     const leido = attrs ? notaDeMarca({ type: tipo, attrs }) : null;
     this.objetivo = { editor, tipo, desde, hasta, existe: !!leido, sel };
+    this.cajaClase.hidden = true;
     this.error.textContent = '';
     this.titulo.textContent = tipo === 'definicion' ? this.tx.notaDef : this.tx.notaCita;
     this.sobre.textContent = poner(this.tx.notaSobre, { t: recortar(corto, 60) + (hasta - desde > 200 ? '…' : '') });
@@ -272,6 +305,94 @@ export class NotaEditor {
     if (tipo === 'definicion') this.prepararDefinicion(leido, sel.texto); else this.prepararCita(leido, sel);
     this.dialogo.showModal();
     (tipo === 'definicion' ? (leido ? this.texto : this.palabra) : (this.varias.hidden ? this.cita : this.listo)).focus();
+  }
+
+  /* ---- El modo «area»: una nota sobre una pagina de PDF o de diseño ---- */
+  /* `hoja`: la HojaLibre; `id`: el area ('' = una nueva); `tipo`: con que clase empieza una nueva */
+  abrirArea({ hoja, id = '', tipo = 'definicion' } = {}) {
+    if (!hoja || hoja.bloqueada || typeof hoja.objeto !== 'function') return;
+    const o = id ? hoja.objeto(id) : null;
+    if (id && (!o || o.tipo !== 'nota')) return;
+    if (this.dialogo.open) this.dialogo.close();
+    const leido = o && o.marca ? notaDeMarca(o.marca) : null;
+    const clase = leido ? (leido.k === 'd' ? 'definicion' : 'citaBiblica') : tipo === 'citaBiblica' ? 'citaBiblica' : 'definicion';
+    this.objetivo = { area: { hoja, id: o ? o.id : '' }, tipo: clase, existe: !!o, leido, sel: { texto: '', mapa: [] } };
+    this.error.textContent = '';
+    this.titulo.textContent = this.tx.notaAreaTitulo || this.tx.notaMenu;
+    this.sobre.textContent = this.tx.notaAreaSobre || '';
+    this.cajaClase.hidden = false;
+    this.quitar.hidden = !o;
+    this.listo.textContent = o ? this.tx.notaGuardar : this.tx.notaPoner;
+    this.ponerClase(clase);
+    this.dialogo.showModal();
+    (clase === 'definicion' ? (leido ? this.texto : this.palabra) : this.cita).focus();
+  }
+
+  /* Muestra los campos de una clase. Lo que ya decia el area se conserva si es de la misma clase. */
+  ponerClase(clase) {
+    const o = this.objetivo;
+    o.tipo = clase;
+    this.bClaseD.setAttribute('aria-pressed', String(clase === 'definicion'));
+    this.bClaseC.setAttribute('aria-pressed', String(clase === 'citaBiblica'));
+    this.parteD.hidden = clase !== 'definicion';
+    this.parteC.hidden = clase !== 'citaBiblica';
+    const suya = o.leido && (o.leido.k === 'd') === (clase === 'definicion') ? o.leido : null;
+    if (clase === 'definicion') this.prepararDefinicion(suya, ''); else this.prepararCita(suya, o.sel);
+    this.error.textContent = '';
+  }
+  cambiarClase(clase) {
+    const o = this.objetivo;
+    if (!o || !o.area || o.tipo === clase) return;
+    this.ponerClase(clase);
+    (clase === 'definicion' ? this.palabra : this.cita).focus();
+  }
+
+  /* La nota del area ya escrita (la misma regla que en el texto), o null si falta algo (y se dice en la ventana) */
+  marcaDelArea(o) {
+    if (o.tipo === 'definicion') {
+      const escrita = this.notaEscrita();
+      if (!escrita.t.trim()) { this.fallar(this.tx.notaSinPalabra, this.palabra); return null; }
+      const n = limpiarNota(escrita);
+      if (!n) { this.fallar(this.tx.notaSinPalabra, this.palabra); return null; }
+      if (escrita.r && escrita.r.u && !(n.r && n.r.u)) { this.fallar(this.tx.notaUrlMala, this.partes.u); return null; }
+      if (!enlaceDeNota({ ...n, l: this.idioma() === 'en' ? 'en' : 'es' })) { this.fallar(this.tx.notaMuyLarga, this.texto); return null; }
+      return marcaDeNota(n);
+    }
+    const rv = this.version.value || undefined;
+    this.ultimaVersion = rv || '';
+    const c = this.citaActual();
+    if (!c) { this.figura.hidden = false; this.pie.textContent = this.tx.ncNoEntiendo; this.fallar('', this.cita); return null; }
+    /* Sin letras elegidas, la nota se llama con su referencia entera («Juan 13:3») */
+    const marca = marcaDeNota({ v: 1, k: 'c', r: c.r, x: c.nombre || recortar(this.cita.value, TOPES.x), rv });
+    if (!marca) this.fallar(this.tx.ncNoEntiendo, this.cita);
+    return marca;
+  }
+
+  /* Pone o cambia el area: un solo paso de Ctrl+Z, y queda elegida */
+  aceptarArea(o) {
+    const { hoja, id } = o.area;
+    if (!hoja.hoja.isConnected || hoja.bloqueada) { this.dialogo.close(); return; }
+    const marca = this.marcaDelArea(o);
+    if (!marca) return;
+    if (id && hoja.objeto(id)) {
+      hoja.elegir(id);
+      hoja.cambiar({ marca });
+      this.cerrarCon(this.tx.notaGuardada);
+      return;
+    }
+    const p = hoja.mesa && typeof hoja.mesa.config === 'function' ? hoja.mesa.config() : {};
+    const antes = hoja.objetos.length;
+    hoja.agregar({ tipo: 'nota', ...cajaNuevaNota(p.anchoMm, p.altoMm), marca });
+    /* Si no cupo (200 objetos), la hoja ya lo dijo */
+    if (hoja.objetos.length > antes) this.cerrarCon(this.tx.notaAreaPuesta || this.tx.notaPuesta); else this.dialogo.close();
+  }
+
+  quitarArea(o) {
+    const { hoja, id } = o.area;
+    if (!id || !hoja.hoja.isConnected || hoja.bloqueada || !hoja.objeto(id)) { this.dialogo.close(); return; }
+    hoja.elegir(id);
+    hoja.eliminar();
+    this.cerrarCon(this.tx.notaQuitada);
   }
 
   prepararDefinicion(n, elegido) {
@@ -415,6 +536,7 @@ export class NotaEditor {
   aceptar() {
     const o = this.objetivo;
     if (!o || !this.dialogo.open) return;
+    if (o.area) { this.aceptarArea(o); return; }
     if (o.editor.isDestroyed) { this.dialogo.close(); return; }
     if (o.tipo === 'definicion') this.aceptarDefinicion(o); else this.aceptarCita(o);
   }
@@ -461,6 +583,7 @@ export class NotaEditor {
 
   quitarNota() {
     const o = this.objetivo;
+    if (o && o.area) { this.quitarArea(o); return; }
     if (!o || !o.existe || o.editor.isDestroyed) return;
     const tipo = o.editor.schema.marks[o.tipo];
     o.editor.view.dispatch(o.editor.state.tr.removeMark(o.desde, o.hasta, tipo));
@@ -479,6 +602,8 @@ export class NotaEditor {
     this.turno++;
     const o = this.objetivo;
     this.objetivo = null;
+    /* Un area: el foco vuelve a su hoja (con el area elegida, si se puso) */
+    if (o && o.area) { this.volverA = null; if (o.area.hoja.hoja.isConnected) o.area.hoja.hoja.focus({ preventScroll: true }); return; }
     if (!o || o.editor.isDestroyed) return;
     const tope = o.editor.state.doc.content.size;
     /* Sin guardar (Escape, Cancelar), vuelve lo que estaba elegido */

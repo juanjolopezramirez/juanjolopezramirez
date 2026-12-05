@@ -64,9 +64,9 @@ export function pdf(n, _, o = {}) {
 }
 export const web = (n, h, o = {}) => pdf(n, h, { ...o, web: true });
 
-/* Lo que se pasa de los margenes del libro, sin leer ningun pixel */
+/* Lo que se pasa de los margenes del libro, sin leer ningun pixel. Una zona y una nota no cuentan: no se imprimen. */
 const HOLGURA = .3;
 export function fueraDeMargen(attrs, m) {
   const fuera = (c) => c.y < m.sup - HOLGURA || c.y + c.h > 100 - m.inf + HOLGURA || c.x < m.izq - HOLGURA || c.x + c.w > 100 - m.der + HOLGURA;
-  return { fondo: !!attrs.caja && fuera(attrs.caja), objetos: attrs.objetos.filter((o) => o.tipo !== 'zona' && fuera(o)).map((o) => o.id) };
+  return { fondo: !!attrs.caja && fuera(attrs.caja), objetos: attrs.objetos.filter((o) => o.tipo !== 'zona' && o.tipo !== 'nota' && fuera(o)).map((o) => o.id) };
 }

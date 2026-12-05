@@ -1,0 +1,38 @@
+/* LA NOTA SOBRE UNA PAGINA DE PDF O DE DISEÑO, EN LA MESA (AreaNota.js). Solo se ve en el Taller: en el PDF es un enlace que
+   no se ve. Rayas (no un borde lleno) para decir «esto no se imprime», como la zona segura; un tinte suave deja ver el arte de
+   debajo, y un halo blanco la separa de cualquier fondo, claro u oscuro. Un color por clase de nota, con su rotulo:
+   morado una definicion, ambar una referencia, rojo un area sin nota. El marco azul de lo elegido es el de todos los objetos. */
+.obj--nota {
+  --nota-c: #6A4BD6;
+  border: 1.5px dashed var(--nota-c);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--nota-c) 13%, transparent);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .8), inset 0 0 0 1px rgb(255 255 255 / .6);
+}
+.obj--nota-cita { --nota-c: #8C5A00; }
+.obj--nota-falta { --nota-c: #B3261E; background: color-mix(in srgb, var(--nota-c) 9%, transparent); }
+.obj--nota:hover { background: color-mix(in srgb, var(--nota-c) 22%, transparent); }
+.hoja--activa .obj--nota { border-width: 2px; }
+/* El rotulo: icono y nombre, blanco sobre el color de su clase (5:1 o mas), en la letra de los sellos de la mesa. Cuelga ENCIMA
+   del borde de arriba, como una pestaña: asi no tapa el versiculo o la palabra que el area marca. Pegada al borde de arriba de
+   la hoja no cabria: entonces va por dentro (obj--nota-dentro). No recibe el puntero: se agarra el area entera. */
+.nota-area__rotulo {
+  position: absolute; left: -1.5px; top: -1.5px; z-index: 1; transform: translateY(-100%);
+  display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% + 3px); box-sizing: border-box;
+  padding: 2px 7px 2px 5px; border-radius: 4px 4px 0 0;
+  background: var(--nota-c); color: #fff;
+  font: 700 10.5px/1.25 var(--mono, ui-monospace, monospace); letter-spacing: 0; font-style: normal; text-align: left;
+  white-space: nowrap; pointer-events: none;
+}
+.obj--nota-dentro .nota-area__rotulo { left: 3px; top: 3px; transform: none; border-radius: 4px; max-width: calc(100% - 6px); }
+.nota-area__rotulo .tal-svg { width: 12px; height: 12px; stroke-width: 1.6; }
+.nota-area__texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* El panel del area y el aviso del pasaje */
+.tal-nota-area__que { margin: 0 0 .2rem; font-size: 13px; font-weight: 600; color: var(--tiza); overflow-wrap: anywhere; }
+.tal-ayuda--aviso { color: #F2B8B5; }
+
+/* La ventana de una nota en modo «area»: que clase de nota es (Definición / Referencia bíblica) */
+.tal-nota__clase { max-width: 24rem; margin: .1rem 0 .2rem; }
+.tal-nota__clase .tal-seg__op { min-height: 30px; padding: 0 .8rem; white-space: nowrap; font-size: 12px; }
+.tal-nota__clase[hidden] { display: none; }

@@ -337,7 +337,7 @@ export const PORTAL_TEXTOS = {
         columnas: 'Columnas', columnasAyuda: 'Un número por columna. «1 2 1» son tres columnas. La del medio es el doble.', insertarColumnas: 'Insertar',
         simbolos: 'Símbolos', insertar: 'Insertar', enlace: 'Enlace', enlaceAyuda: 'La dirección, con https://', ponerEnlace: 'Poner', otraFuente: 'Otra letra',
         /* Las notas de una palabra: definición y referencia bíblica (panel/dev/taller/NotaEditor.js) */
-        notaMenu: 'Nota', notaMenuAyuda: 'Primero elige las palabras.', notaDef: 'Definición', notaCita: 'Referencia bíblica',
+        notaMenu: 'Nota', notaMenuAyuda: 'Primero elige las palabras. En una página de PDF, marca un área.', notaDef: 'Definición', notaCita: 'Referencia bíblica',
         notaDefAyuda: 'Elige una palabra y explica qué significa (Ctrl+Mayús+D)', notaCitaAyuda: 'Elige una referencia, como Juan 3:16 (Ctrl+Mayús+E)',
         notaSobre: 'Sobre «{t}»', notaPoner: 'Poner', notaGuardar: 'Guardar', notaQuitar: 'Quitar la nota',
         ndPalabra: 'Palabra', ndTexto: 'Qué significa', ndReferencia: 'De dónde viene', ndPorPartes: 'Por partes', ndAMano: 'Escribirla yo',
@@ -381,6 +381,14 @@ export const PORTAL_TEXTOS = {
         bbPintado: 'Estilo pegado.', bbApagado: 'Copiar estilo terminado.',
         notaSinEnlace: 'Una nota no puede llevar enlace. Quita la nota primero.',
         notaPuesta: 'Nota puesta.', notaGuardada: 'Nota guardada.', notaQuitada: 'Nota quitada.', notaCitasPuestas: '{n} referencias marcadas.',
+        /* Una nota sobre una pagina de PDF o de diseño: un area invisible donde el arte ya trae el versiculo o la palabra (AreaNota.js) */
+        objNota: 'Nota', agregarNota: 'Agregar nota (definición o referencia)', notaAreaTitulo: 'Nota sobre esta página',
+        notaAreaSobre: 'Marca dónde está en la página. Quien lee no ve el área: la toca y se abre la nota.', notaAreaClase: 'Qué es',
+        notaAreaNombre: 'Nota invisible · {tipo}: {t}', notaAreaSinNota: 'Nota sin escribir', notaAreaPista: 'Doble clic o Enter para cambiarla.',
+        notaAreaAyuda: 'Solo se ve aquí. En el PDF no se ve, pero sale en el índice y se abre al tocarla.', notaAreaEditar: 'Editar la nota',
+        notaAreaTope: 'Una nota cubre como mucho un cuarto de la página.', notaAreaPuesta: 'Nota puesta. Ponla encima del versículo o de la palabra.',
+        pasajeIndiceSi: 'Sale en el índice como «{t}».', pasajeIndiceNo: 'No entiendo esta referencia, así que no saldrá en el índice. Escríbela así: Juan 3:16.',
+        pasajeIndiceSin: 'Con su referencia, sale en el índice del libro.',
         otraFuenteAyuda: 'El nombre exacto en Google Fonts', usarFuente: 'Usar esta letra', etiquetaEditor: 'El texto del capítulo',
         llavesEnPdf: 'Estas llaves saldrán tal cual en el PDF: {llaves}.', imagenesSinAlt: 'A {n} imágenes les falta decir qué muestran.', preparandoPdf: 'Preparando el PDF…',
         estados: { sucio: 'Sin guardar…', guardando: 'Guardando…', guardado: 'Guardado', red: 'Sin conexión. Lo volveré a intentar.', conflicto: 'Guardado detenido', permiso: 'Sin permiso', lleno: 'No cabe', base: 'No pude guardarlo en la base de datos. El fallo no es tuyo.' },

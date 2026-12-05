@@ -3,6 +3,7 @@
    Si el texto esta en hebreo, va de derecha a izquierda y en una letra hecha para el hebreo: Estonia no lo trae.
    Los saltos de linea se quedan: separan los versiculos. */
 import { el, txt } from './ayuda.js';
+import { enlaceDeMarcaEnLibro, marcaDePasaje } from '../notasLibro.js';
 
 export const tipo = 'pasaje';
 export const nodos = ['pasaje'];
@@ -32,13 +33,21 @@ export const datos = (_, a) => ({
 });
 
 /* El mismo arbol en la mesa, la web y el PDF, y siempre del texto ya limpio: un renglon vacio de mas en la
-   mesa haria que las paginas se cortaran distinto que en el papel */
-export function piezaDePasaje(crudo) {
+   mesa haria que las paginas se cortaran distinto que en el papel.
+   Al sacar el libro (`o`: las opciones de la hoja, con su idioma y sus notas) la referencia es ademas el enlace /nota/ de su
+   cita, el mismo de una nota del texto (notasLibro.enlaceDeMarcaEnLibro): asi sale en el «Índice» del lector (Referencias
+   bíblicas) y se abre al tocarla. El enlace cubre solo el renglon de la referencia (nunca el pasaje entero: un enlace de mas de
+   ¼ de pagina lo tiran los lectores) y no cambia como se ve: el estilo del libro le quita color y subrayado (hoja.js). Una
+   referencia que no se entiende queda como texto. La mesa lo llama sin `o`: alli no hay enlace. */
+export function piezaDePasaje(crudo, o = null) {
   const a = datos(null, crudo || {});
   const hebreo = esHebreo(a.texto);
   const cita = el('blockquote', '', [txt(a.texto)], hebreo ? { dir: 'rtl', lang: 'he' } : {});
-  return el('figure', `pasaje${hebreo ? ' pasaje--hebreo' : ''}`, a.referencia ? [cita, el('figcaption', '', [txt(a.referencia)])] : [cita]);
+  const m = o && typeof o === 'object' && a.referencia ? marcaDePasaje(a, o.idioma) : null;
+  const href = m ? enlaceDeMarcaEnLibro(m, o) : null;
+  const ref = href ? el('a', 'pasaje__nota', [txt(a.referencia)], { href }) : txt(a.referencia);
+  return el('figure', `pasaje${hebreo ? ' pasaje--hebreo' : ''}`, a.referencia ? [cita, el('figcaption', '', [ref])] : [cita]);
 }
 
-export const web = (n) => piezaDePasaje(n.attrs);
+export const web = (n, _, o = {}) => piezaDePasaje(n.attrs, o);
 export const pdf = web;

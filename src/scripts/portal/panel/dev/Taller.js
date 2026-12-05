@@ -300,6 +300,8 @@ export class Taller extends Seccion {
     this.cinta.ponerFuentes(this.obra.fuentes);
     /* Definicion y cita biblica sobre lo elegido (una sola ventana, como la cinta) */
     this.notas = this.notas || new NotaEditor(this.m('[data-tal-cinta]'), { tx: this.tx, editor: () => (this.mesa && this.mesa.activo ? this.mesa.activo.editor : null), idioma: () => (this.obra && this.obra.idioma === 'en' ? 'en' : 'es'), fuenteLibro: () => (this.obra ? this.obra.pagina.cuerpo.fuente : ''), contenidos: () => (this.mesa ? this.mesa.vivos.map((v) => v.editor.getJSON()) : []), alDecir: (t) => this.decir(t),
+      /* La pagina libre elegida: con una, «Nota ▾» pone una nota invisible sobre ella (AreaNota.js) */
+      hojaLibre: () => (this.mesa ? this.mesa.hojaActiva : null),
       /* La letra de los versiculos: una para todo el libro, guardada por el camino de siempre */
       letraVersos: () => (this.obra ? this.obra.pagina.notas.letraVersos : ''),
       alLetraVersos: (id) => {

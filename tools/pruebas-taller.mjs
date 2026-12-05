@@ -35,6 +35,8 @@ export const CASOS = {
       { id: 'o-abcd1236', tipo: 'zona', nombre: 'Quiz', x: 5, y: 60, w: 50, h: 20 },
       { id: 'o-abcd1237', tipo: 'boton', texto: 'Copiar', accion: 'copiar', copia: 'Hola', x: 5, y: 80, w: 40, h: 7, fondo: '#123456', aspecto: { estilo: 'contorno', borde: 3, sombra: { tipo: 'suave' } } },
       { id: 'o-abcd1238', tipo: 'figura', forma: 'triangulo', variante: 'rectangulo', relleno: '#c9a227', borde: '#123456', grosor: 1.2, radio: 4, opacidad: 60, x: 10, y: 20, w: 30, h: 20, rot: 15 },
+      { id: 'o-abcd123c', tipo: 'nota', x: 10, y: 5, w: 40, h: 8, marca: { type: 'citaBiblica', attrs: { r: 'JHN.13.3', x: 'Juan 13:3', rv: 'NVI' } } },
+      { id: 'o-abcd123d', tipo: 'nota', x: 50, y: 5, w: 30, h: 8, marca: { type: 'definicion', attrs: { t: 'Ahavá', d: 'Amor que decide.' } } },
       { id: 'o-abcd1239', tipo: 'figura', forma: 'plano', variante: 'cuadrante', borde: '#111111', grosor: .6, celdas: 8, cuadricula: true, x: 10, y: 50, w: 50, h: 30 }
     ] } }],
     hostil: [{ type: 'paginaLibre', attrs: { titulo: { x: 1 }, ancla: 'p-x" onload="y', objetos: [] } },
@@ -46,6 +48,9 @@ export const CASOS = {
       { tipo: 'boton', texto: '<b>', accion: 'x', enlace: 'javascript:alert(1)', copia: 5, fondo: 'url(x)' },
       { tipo: 'figura', forma: '<script>', variante: 'url(x)', relleno: 'url(#x)', borde: 'red;x:url(y)', grosor: 'Infinity', radio: -9, opacidad: 1e999, celdas: NaN, x: 'a', w: -5 },
       { tipo: 'figura', forma: 'plano', variante: '"><svg onload=x>', relleno: 'javascript:x', borde: '#12345g', grosor: 1e999, radio: 1e9, opacidad: -5, celdas: 1e9, cuadricula: 'url(x)', onclick: 'x', texto: '<script>', d: 'M0 0 url(x)', points: '0,0"><x>', w: 1e999, h: -1e999 },
+      { tipo: 'nota', x: -50, w: 1e999, h: 1e999, rot: 45, onclick: 'x', href: 'javascript:alert(1)', marca: { type: 'link', attrs: { href: 'javascript:alert(1)' } } },
+      { tipo: 'nota', marca: { type: 'citaBiblica', attrs: { r: '"><script>', x: '<img onerror=x>' } } },
+      { tipo: 'nota', marca: JSON.parse('{"type":"definicion","__proto__":{"t":"x"},"attrs":{"t":"<script>","d":"y","r":{"u":"javascript:x"}}}') },
       { tipo: 'figura', forma: 'triangulo', variante: { x: 1 }, relleno: ['#ffffff'], grosor: '5', radio: '1e9', opacidad: '50', rot: Infinity }
     ] } }]
   },

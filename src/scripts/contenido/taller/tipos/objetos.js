@@ -11,6 +11,7 @@ import { nombreDeFuente } from '../fuentes.js';
 import { alineacion, el, txt } from './ayuda.js';
 import { Zona } from '../Zona.js';
 import { arbolFigura, limpiarFigura, num, opacidadCss } from '../Figuras.js';
+import { limpiarNotaArea, pdfNotaArea } from '../NotaArea.js';
 
 export const OBJETOS_MAX = 200;
 export const TEXTO_CUADRO_MAX = 5000;
@@ -67,6 +68,12 @@ export const OBJETOS = {
   zona: {
     limpiar: (o) => ({ ...new Zona(o).aDatos(), id: idValido(o.id), tipo: 'zona', rot: 0 }),
     pdf: () => null
+  },
+  /* Una nota (definicion o cita) sobre el arte de una pagina de PDF o de diseño: en el PDF no se ve, solo es el enlace
+     /nota/ de siempre en su lugar (NotaArea.js). Nunca gira ni pasa del 24 % de la hoja. */
+  nota: {
+    limpiar: (o) => limpiarNotaArea(o),
+    pdf: (o, salida = {}) => pdfNotaArea(o, salida)
   }
 };
 

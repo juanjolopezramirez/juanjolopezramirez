@@ -15,6 +15,7 @@ import { ALT_MAX, FIGURA_NUEVA, FORMAS, VARIANTES } from '../../../../contenido/
 import { BORDE_MAX, ESTILOS, LINEAS, OPACIDAD_MIN, PILDORA, RADIO_MAX, SOMBRAS, VERDE_DUOLINGO, conEstilo, limpiarAspecto } from '../../../../contenido/taller/aspectoBoton.js';
 import { leerSvg } from './SvgSubido.js';
 import { anclaNueva, esAncla, RE_ANCLA_PAGINA, textoIndice, TITULO_INDICE_MAX } from '../../../../contenido/taller/IndiceLibro.js';
+import { avisoDePasaje, camposDeAreaNota, idiomaDe, pedirNotaArea } from './AreaNota.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 const mm = (pct, base) => Math.round(pct * base) / 100;
@@ -223,7 +224,7 @@ export class Propiedades {
 
   deObjeto(v, o) {
     const tx = this.tx, p = this.mesa.config(), l = this.lienzo;
-    l.append(crear('h2', '', { imagen: tx.objImagen, texto: tx.objCuadro, zona: tx.objZona, boton: tx.objBoton, figura: tx.objFigura }[o.tipo]));
+    l.append(crear('h2', '', { imagen: tx.objImagen, texto: tx.objCuadro, zona: tx.objZona, nota: tx.objNota, boton: tx.objBoton, figura: tx.objFigura }[o.tipo]));
     if (v.recortando) {
       const lados = crear('div', 'tal-pares');
       for (const k of ['l', 't', 'r', 'b']) lados.append(this.par(tx.recorteLados[k], Math.round(o.crop[k] * 1000) / 10, (n) => v.cambiarRecorte(k, n / 100)));
@@ -233,6 +234,7 @@ export class Propiedades {
     if (o.tipo === 'texto') l.append(this.color(tx.colorLetra, o.color, (c) => v.cambiar({ color: c })));
     if (o.tipo === 'boton') this.camposDeBoton(o, (x) => v.cambiar(x), () => v.objeto(o.id) || o);
     if (o.tipo === 'zona') l.append(this.par(tx.nombreZona, o.nombre, (t) => v.cambiar({ nombre: t }), 'text'));
+    if (o.tipo === 'nota') camposDeAreaNota(this, o, v);
     if (o.tipo === 'figura') this.camposDeFigura(o, v);
     if (o.tipo === 'imagen') l.append(this.par(tx.alt, o.alt, (t) => v.cambiar({ alt: t }), 'text'), this.par(tx.adorno, o.decorativa, (s) => v.cambiar({ decorativa: s }), 'checkbox'));
     const g = crear('div', 'tal-medidas');
@@ -241,7 +243,7 @@ export class Propiedades {
       this.medida('An', tx.ancho, mm(o.w, p.anchoMm), en('w', 'anchoMm')), this.medida('Al', tx.alto, mm(o.h, p.altoMm), en('h', 'altoMm')),
       this.medida('X', 'X (mm)', mm(o.x, p.anchoMm), en('x', 'anchoMm')), this.medida('Y', 'Y (mm)', mm(o.y, p.altoMm), en('y', 'altoMm'))
     );
-    if (o.tipo !== 'zona') g.append(this.medida('°', tx.giro, o.rot || 0, (n) => v.cambiar({ rot: n })));
+    if (o.tipo !== 'zona' && o.tipo !== 'nota') g.append(this.medida('°', tx.giro, o.rot || 0, (n) => v.cambiar({ rot: n })));
     if (o.tipo === 'texto' || o.tipo === 'boton') g.append(this.medida('pt', tx.letraPt, parseFloat(o.tam), (n) => v.cambiar({ tam: `${n}pt` })));
     l.append(this.pliegue(tx.posicion, [g]));
     const ac = crear('div', 'tal-acciones');
@@ -314,7 +316,7 @@ export class Propiedades {
       l.append(this.segmento([['contener', tx.ajusteContener], ['cubrir', tx.ajusteCubrir]], a.ajuste, (k) => v.cambiarHoja({ ajuste: k })));
     } else l.append(this.color(tx.colorHoja, a.papel, (c) => v.cambiarHoja({ papel: c })));
     const agregar = crear('div', 'tal-acciones'), pagina = crear('div', 'tal-acciones');
-    agregar.append(this.conIcono('imagen', tx.agregarImagen, () => this.mesa.pedirImagen()), this.conIcono('cuadro', tx.agregarCuadro, () => this.mesa.insertar('cuadro')), this.conIcono('boton', tx.agregarBoton, () => this.mesa.insertar('boton')), this.conIcono('zona', tx.agregarZona, () => this.mesa.insertar('zona')));
+    agregar.append(this.conIcono('imagen', tx.agregarImagen, () => this.mesa.pedirImagen()), this.conIcono('cuadro', tx.agregarCuadro, () => this.mesa.insertar('cuadro')), this.conIcono('boton', tx.agregarBoton, () => this.mesa.insertar('boton')), this.conIcono('zona', tx.agregarZona, () => this.mesa.insertar('zona')), this.conIcono('nota', tx.agregarNota, () => pedirNotaArea(v)));
     pagina.append(
       this.conIcono('subir', tx.subirPagina, () => this.mesa.moverPaso(v, -1)), this.conIcono('bajar', tx.bajarPagina, () => this.mesa.moverPaso(v, 1)),
       this.conIcono('duplicar', tx.duplicarPagina, () => this.mesa.duplicarPagina(v)), this.armado('eliminar', tx.eliminarPagina, tx.eliminarPaginaSeguro, () => this.mesa.borrarPagina(v))
@@ -527,7 +529,7 @@ export class Propiedades {
     c.append(crear('span', '', tx.pasajeTexto), t);
     const r = this.par(tx.pasajeReferencia, a.referencia, (s) => cambiar({ referencia: s }), 'text', REFERENCIA_MAX);
     r.querySelector('input').placeholder = tx.pasajeReferenciaAyuda;
-    l.append(c, r, crear('p', '', tx.pasajeHebreo));
+    l.append(c, r, avisoDePasaje(a.referencia, idiomaDe(this.mesa), tx), crear('p', '', tx.pasajeHebreo));
     const ac = crear('div', 'tal-junto');
     ac.append(this.conIcono('eliminar', tx.eliminar, () => this.mesa.borrarImagen(v), 'tal-accion--aviso'));
     l.append(ac);

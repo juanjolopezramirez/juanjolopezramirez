@@ -96,17 +96,68 @@ export const enlaceDeMarca = (m, idioma, opciones) => {
   return sin ? enlaceDeNota(sin) : null;
 };
 
+/* EL ENLACE DE UNA NOTA TAL COMO LO LLEVA EL PDF DE UN LIBRO. `o`: las opciones de la hoja ({ idioma, notas }: el idioma del
+   libro y ConfigPagina.notas). Una cita lleva la letra de los versiculos del libro (o la de los libros nuevos) y toda nota el
+   estilo del libro; sin `o.notas`, sin letra ni estilo. Es lo mismo que hace TextoLibro con una nota del texto: un area sobre
+   una pagina de PDF (NotaArea.js) y la referencia de un «Pasaje bíblico» (tipos/pasaje.js) salen con el mismo enlace. */
+export function enlaceDeMarcaEnLibro(m, o = {}) {
+  const x = objeto(o), libro = x.notas && typeof x.notas === 'object' ? x.notas : null;
+  const fv = libro && objeto(m).type === 'citaBiblica' ? letraDeVersos(libro.letraVersos) : undefined;
+  return enlaceDeMarca(m, x.idioma, { fv, estilo: libro ? estiloDeNotas(libro) : undefined });
+}
+
+/* UN «PASAJE BÍBLICO» (el bloque con su texto y su referencia, tipos/pasaje.js) TAMBIEN ES UNA CITA DEL LIBRO: su referencia
+   («Juan 3:16») se lee como una referencia escrita a mano. La marca de su nota, o null si la referencia no se entiende o trae
+   mas de una (entonces no sale en el indice: el panel lo dice). `idioma`: el del libro.
+   La referencia pasa por la MISMA limpieza que al guardar el bloque (pasaje.datos: sin controles ni signos que den la vuelta al
+   texto, 120 letras, un espacio): asi lo que cuenta el libro es lo que sale en el PDF. El nombre que se guarda (`x`) va sin el
+   adorno de alrededor («— Juan 3:16», «(Juan 3:16)», «Juan 3:16.»). */
+export const REFERENCIA_PASAJE_MAX = 120;
+const rango = (a, b) => `${String.fromCharCode(a)}-${String.fromCharCode(b)}`;
+/* Los mismos que quita pasaje.js (escritos por su numero: nada de esto se escribe a mano en el archivo) */
+const QUITAR_REF = new RegExp(`[${rango(0, 8)}${rango(11, 31)}${String.fromCharCode(127)}${rango(0x202a, 0x202e)}${rango(0x2066, 0x2069)}${String.fromCharCode(0xfeff)}]`, 'g');
+export const referenciaDePasaje = (v) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(QUITAR_REF, '').trim().slice(0, REFERENCIA_PASAJE_MAX).replace(/\s+/g, ' ') : '');
+const sinAdorno = (r) => r.replace(/^[\s—–\-(\[«"“]+/u, '').replace(/[\s)\]»"”.,;:]+$/u, '');
+export function marcaDePasaje(attrs, idioma) {
+  const ref = referenciaDePasaje(objeto(attrs).referencia);
+  const c = ref ? citaEscrita(ref, idioma) : null;
+  return c ? marcaLimpia({ type: 'citaBiblica', attrs: { r: c.r, x: sinAdorno(ref) || ref } }) : null;
+}
+
 /* Recorre el texto de los capitulos (el JSON del editor, o `{ doc }`) y da cada marca de nota que encuentra, EN EL ORDEN DEL
-   LIBRO (capitulo por capitulo, de arriba abajo): la pila se llena al reves para sacar primero lo primero */
-function* marcasDe(contenidos) {
+   LIBRO (capitulo por capitulo, de arriba abajo): la pila se llena al reves para sacar primero lo primero. Cuentan tambien las
+   areas de nota de una pagina de PDF o de diseño y la referencia de un «Pasaje bíblico», con la misma limpieza que al sacar el
+   PDF: de una pagina solo sus primeros OBJETOS_HOJA objetos (tipos/objetos.limpiarObjetos), y la nota del area limpia.
+   Los pasajes: cada referencia se lee una vez (las repetidas salen de la memoria) y no mas de PASAJES_MAX. */
+export const OBJETOS_HOJA = 200;
+export const PASAJES_MAX = 2000;
+function* marcasDe(contenidos, idioma) {
   const pila = [];
   const lista = Array.isArray(contenidos) ? contenidos : [];
   for (let i = lista.length - 1; i >= 0; i--) { const x = objeto(lista[i]); pila.push(objeto(x.doc || x)); }
-  let vistos = 0;
+  const leidas = new Map();
+  let vistos = 0, pasajes = 0;
   while (pila.length && vistos < 200000) {
     const n = pila.pop();
     vistos++;
     if (n.type === 'text') { for (const m of Array.isArray(n.marks) ? n.marks : []) if (esMarcaNota(objeto(m).type)) yield m; continue; }
+    if (n.type === 'paginaLibre') {
+      const objetos = objeto(n.attrs).objetos;
+      for (const o of Array.isArray(objetos) ? objetos.slice(0, OBJETOS_HOJA) : []) {
+        if (objeto(o).tipo !== 'nota') continue;
+        const m = marcaLimpia(o.marca);
+        if (m) yield m;
+      }
+      continue;
+    }
+    if (n.type === 'pasaje') {
+      const ref = referenciaDePasaje(objeto(n.attrs).referencia);
+      if (!ref) continue;
+      if (!leidas.has(ref)) { if (pasajes >= PASAJES_MAX) continue; pasajes++; leidas.set(ref, marcaDePasaje({ referencia: ref }, idioma)); }
+      const m = leidas.get(ref);
+      if (m) yield m;
+      continue;
+    }
     if (Array.isArray(n.content)) for (let i = n.content.length - 1; i >= 0; i--) pila.push(objeto(n.content[i]));
   }
 }
@@ -115,7 +166,7 @@ function* marcasDe(contenidos) {
    versiculos y el mismo estilo que lleva el PDF (asi la cuenta de «Compartir» sale igual que la del PDF) */
 export function hrefsDeNotas(contenidos, idioma, opciones) {
   const salida = new Set();
-  for (const m of marcasDe(contenidos)) { const h = enlaceDeMarca(m, idioma, opciones); if (h) salida.add(h); }
+  for (const m of marcasDe(contenidos, idioma)) { const h = enlaceDeMarca(m, idioma, opciones); if (h) salida.add(h); }
   return salida;
 }
 

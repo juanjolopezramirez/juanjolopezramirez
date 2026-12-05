@@ -15,6 +15,8 @@ import { arbolFigura, opacidadCss } from '../../../../contenido/taller/Figuras.j
 import { ConfigPagina } from '../../../../contenido/taller/ConfigPagina.js';
 import { TINTA_SOBRE_PDF, variablesDe } from '../../../../contenido/taller/colores.js';
 import { grupoDe, paginaDe } from '../../../../contenido/taller/OrigenPdf.js';
+import { idiomaDe, nombreAreaNota, pedirNotaArea, pintarAreaNota } from './AreaNota.js';
+import { tamanoConTope } from '../../../../contenido/taller/NotaArea.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 const tope = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -188,6 +190,7 @@ export class HojaLibre {
       e.style.fontSize = o.tam;
       ponerEstilo(e, estiloDeBoton(o));
     } else if (o.tipo === 'figura') this.pintarFigura(e, o);
+    else if (o.tipo === 'nota') pintarAreaNota(e, o, this.mesa.tx, idiomaDe(this.mesa));
     else e.textContent = o.nombre;
     if (this.mesa.segura && o.tipo !== 'zona' && fueraDeMargen({ caja: null, objetos: [o] }, this.mesa.margenes()).objetos.length) e.classList.add('fuera');
     return e;
@@ -238,7 +241,7 @@ export class HojaLibre {
       a.style.left = `${(sx + 1) * 50}%`; a.style.top = `${(sy + 1) * 50}%`;
       m.append(a);
     }
-    if (!this.recortando && o.tipo !== 'zona') {
+    if (!this.recortando && o.tipo !== 'zona' && o.tipo !== 'nota') {
       const g = crear('span', 'asa asa--giro');
       g.dataset.giro = '1';
       m.append(g);
@@ -253,7 +256,7 @@ export class HojaLibre {
     this.pintarMarco();
     this.mesa.alElegir(this);
     const o = this.objeto();
-    if (o) this.mesa.decir({ imagen: this.mesa.tx.objImagen, texto: this.mesa.tx.objCuadro, zona: this.mesa.tx.objZona, boton: this.mesa.tx.objBoton, figura: o.tipo === 'figura' ? this.nombreFigura(o) : '' }[o.tipo]);
+    if (o) this.mesa.decir({ imagen: this.mesa.tx.objImagen, texto: this.mesa.tx.objCuadro, zona: this.mesa.tx.objZona, nota: o.tipo === 'nota' ? nombreAreaNota(o, this.mesa.tx, idiomaDe(this.mesa)) : '', boton: this.mesa.tx.objBoton, figura: o.tipo === 'figura' ? this.nombreFigura(o) : '' }[o.tipo]);
   }
 
   /* ---- El puntero ---- */
@@ -357,6 +360,12 @@ export class HojaLibre {
       if (esquina && ((o.tipo === 'imagen' && !v.shiftKey) || (o.tipo === 'figura' && v.shiftKey))) { if (nw / prop > nh) nh = nw / prop; else nw = nh * prop; }
       if (!sx) nw = w0;
       if (!sy) nh = h0;
+      /* Una nota no pasa del tope de area (NotaArea.js): el lado que se arrastra para alli, y se dice (no mas de una vez cada 4 s) */
+      if (o.tipo === 'nota') {
+        const t = tamanoConTope(nw, nh, r.width, r.height, sx, sy), ahora = Date.now();
+        nw = t.w; nh = t.h;
+        if (t.tope && ahora - (this.topeDicho || 0) > 4000) { this.topeDicho = ahora; this.mesa.decir(this.mesa.tx.notaAreaTope); }
+      }
       const dw = nw - w0, dh = nh - h0;
       const cx = ((k.x + k.w / 2) / 100) * r.width + ((sx * dw) / 2) * cos - ((sy * dh) / 2) * sin;
       const cy = ((k.y + k.h / 2) / 100) * r.height + ((sx * dw) / 2) * sin + ((sy * dh) / 2) * cos;
@@ -444,6 +453,7 @@ export class HojaLibre {
     if (!o) return;
     if (o.tipo === 'imagen') { this.elegir(o.id); this.abrirRecorte(); }
     if (o.tipo === 'texto') this.escribir(oe, o);
+    if (o.tipo === 'nota') { this.elegir(o.id); pedirNotaArea(this, o.id); }
   }
 
   escribir(oe, o) {
@@ -545,6 +555,7 @@ export class HojaLibre {
       e.preventDefault();
       if (o.tipo === 'imagen') { if (this.recortando) this.terminarRecorte(); else this.abrirRecorte(); }
       if (o.tipo === 'texto') this.escribir(this.hoja.querySelector(`[data-o="${o.id}"]`), o);
+      if (o.tipo === 'nota') pedirNotaArea(this, o.id);
       return;
     }
     const paso = e.shiftKey ? 5 : 1, p = this.mesa.config();
@@ -554,6 +565,12 @@ export class HojaLibre {
     if (this.recortando) return;
     const dx = (f[0] * paso * 100) / p.anchoMm, dy = (f[1] * paso * 100) / p.altoMm;
     if (e.altKey) { o.w = Math.max(1, o.w + dx); o.h = Math.max(1, o.h + dy); } else { o.x += dx; o.y += dy; }
+    /* Con el teclado, una nota tampoco pasa del tope: el lado que crece para alli, y se dice como con el raton */
+    if (e.altKey && o.tipo === 'nota') {
+      const t = tamanoConTope(o.w, o.h, 100, 100, dx ? 1 : 0, dy ? 1 : 0), ahora = Date.now();
+      o.w = t.w; o.h = t.h;
+      if (t.tope && ahora - (this.topeDicho || 0) > 4000) { this.topeDicho = ahora; this.mesa.decir(this.mesa.tx.notaAreaTope); }
+    }
     this.guardar();
     this.mesa.alElegir(this);
   }

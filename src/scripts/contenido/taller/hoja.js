@@ -181,6 +181,8 @@ const cssBaseDe = (letra, b, capital, conCapital, cita, hilo) => `.libro, .libro
 .libro .pasaje { margin: 1.7em 0; padding: .95em 0 .85em; border-top: .75pt solid ${hilo}; border-bottom: .75pt solid ${hilo}; text-align: center; break-inside: avoid; }
 .libro .pasaje blockquote { margin: 0; font: 2em/1.3 ${familiaCss('Estonia')}; font-style: normal; white-space: pre-line; overflow-wrap: break-word; font-variant-ligatures: normal; font-feature-settings: normal; }
 .libro .pasaje figcaption { margin-top: .8em; font: .74em/1.3 ${familiaCss('Young Serif')}; font-style: normal; letter-spacing: .07em; color: color-mix(in srgb, var(--hoja-tinta) 68%, var(--hoja-papel)); }
+/* La referencia de un pasaje es el enlace de su nota (tipos/pasaje.js): se ve igual que antes, sin color de enlace ni subrayado */
+.libro .pasaje figcaption a { color: inherit; text-decoration: none; }
 .libro .pasaje--hebreo blockquote { font: 1.25em/1.55 ${familiaCss(FUENTE_HEBREO)}; }
 .libro hr { border: 0; border-top: 1px solid #888; margin: 1.4em 0; }
 .libro ul, .libro ol { margin: 0 0 .7em; padding-left: 1.4em; }
