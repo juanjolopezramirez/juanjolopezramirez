@@ -211,6 +211,20 @@ export function notaDeEnlace(href, { origenes = [] } = {}) {
 
 export const esEnlaceNota = (href, opciones) => notaDeEnlace(href, opciones) !== null;
 
+/* Cuantas notas trae un libro, por tipo: { d: definiciones, c: citas }. Cuenta ENLACES de verdad (la misma regla que el indice:
+   una falsa o un enlace de fuera no cuenta). Sirve para esconder del «Índice» la pestaña que no tendria nada. */
+export function contarNotas(hojas, opciones = {}) {
+  const cuenta = { d: 0, c: 0 };
+  for (const h of Array.isArray(hojas) ? hojas : []) {
+    for (const l of h && Array.isArray(h.links) ? h.links : []) {
+      if (!l || typeof l.href !== 'string') continue;
+      const nota = notaDeEnlace(l.href, opciones);
+      if (nota && (nota.k === 'd' || nota.k === 'c')) cuenta[nota.k]++;
+    }
+  }
+  return cuenta;
+}
+
 /* Como se nombra una nota: la palabra, o la referencia COMPLETA en el idioma del libro, sacada de su forma canonica
    («Mateo 4:3», «Salmo 24:1-3»). Nunca `x`: en una cita partida («Mateo 3:17 y 4:3») la segunda solo dice «4:3». */
 export function tituloDeNota(nota, idioma = 'es') {

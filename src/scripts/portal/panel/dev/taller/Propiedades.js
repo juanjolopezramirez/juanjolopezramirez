@@ -50,14 +50,29 @@ export class Propiedades {
     caja.addEventListener('change', (e) => { delete e.target.dataset.escribiendo; }, true);
     /* Con el boton del raton abajo el panel no se reemplaza: el boton pulsado desapareceria y el clic se perderia */
     caja.addEventListener('pointerdown', () => { this.apretado = true; }, true);
-    const soltar = () => setTimeout(() => {
-      this.apretado = false;
+    /* Una lista de Windows abierta tampoco se reemplaza: el panel nuevo la cerraria y haria falta otro clic. */
+    const vaciar = () => {
+      if (this.apretado || this.hayLista()) return;
       const f = this.pendiente;
       this.pendiente = null;
       if (f) f();
+    };
+    const soltar = () => setTimeout(() => {
+      this.apretado = false;
+      vaciar();
     }, 0);
     window.addEventListener('pointerup', soltar);
     window.addEventListener('pointercancel', soltar);
+    /* Elegir en una lista de Windows termina la pulsacion que la abrio, aunque el navegador se quede con el «pointerup»; salir de ella
+       sin elegir (Escape, Tab) tambien deja repintar. Solo para las listas: un boton pulsado si debe seguir protegido. */
+    const deLista = (e) => !!e.target.matches && e.target.matches('select');
+    caja.addEventListener('change', (e) => { if (deLista(e)) soltar(); }, true);
+    caja.addEventListener('focusout', (e) => { if (deLista(e)) setTimeout(vaciar, 0); });
+    caja.addEventListener('keydown', (e) => { if (e.key === 'Escape' && deLista(e)) soltar(); }, true);
+  }
+
+  hayLista() {
+    try { return !!this.caja.querySelector('select:open'); } catch (e) { return false; }
   }
 
   /* ---- Las piezas del panel ---- */
@@ -175,7 +190,7 @@ export class Propiedades {
   escribiendo() { return !!this.caja.querySelector('[data-escribiendo]'); }
 
   rehacer(hacer) {
-    if (this.apretado) this.pendiente = hacer;
+    if (this.apretado || this.hayLista()) this.pendiente = hacer;
     else hacer();
   }
 

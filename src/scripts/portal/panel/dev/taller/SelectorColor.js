@@ -4,6 +4,7 @@
    la letra o el papel que salgan del libro. */
 import { MUESTRAS } from '../../../../contenido/taller/colores.js';
 import { colorValido } from '../../../../contenido/taller/marcas.js';
+import { afectaA, colocarLista, quedaVisible } from './posicionLista.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 const POR_FILA = 8;
@@ -12,19 +13,21 @@ const BORDE = 8, SEPARA = 6;
 export class SelectorColor {
   constructor({ tx, etiqueta, valor = '', recientes = () => [], alCambiar, automatico = true }) {
     Object.assign(this, { tx, etiqueta, valor, recientes, alCambiar, automatico });
+    this.cuadro = 0;
+    this.oyentes = null;
     this.nodo = crear('div', 'tal-color');
     this.nodo.selector = this;
     this.boton = crear('button', 'tal-color__boton');
     this.boton.type = 'button';
     this.boton.dataset.clave = `color:${etiqueta}`;
-    this.boton.setAttribute('aria-haspopup', 'true');
+    this.boton.setAttribute('aria-haspopup', 'dialog');
     this.boton.setAttribute('aria-expanded', 'false');
     this.muestra = crear('span', 'tal-color__muestra');
     this.dice = crear('span', 'tal-color__dice');
     this.boton.append(this.muestra, this.dice);
     this.caja = crear('div', 'tal-color__panel');
     this.caja.popover = 'auto';
-    this.caja.setAttribute('role', 'group');
+    this.caja.setAttribute('role', 'dialog');
     this.caja.setAttribute('aria-label', etiqueta);
     this.boton.popoverTargetElement = this.caja;
     this.nodo.append(this.boton, this.caja);
@@ -35,6 +38,11 @@ export class SelectorColor {
       if (abierto) this.abierto();
       else this.dejarDeSeguir();
     });
+    /* Salir del panel con Tab lo cierra: un panel abierto sin el foco quedaria tapando la pagina */
+    this.caja.addEventListener('focusout', (e) => {
+      const va = e.relatedTarget;
+      if (va && !this.caja.contains(va) && this.caja.matches(':popover-open')) this.caja.hidePopover();
+    });
     this.nodo.addEventListener('keydown', (e) => this.alTeclear(e));
     this.poner(valor);
   }
@@ -44,12 +52,19 @@ export class SelectorColor {
     this.muestra.style.background = c || '';
     this.muestra.classList.toggle('tal-color__muestra--auto', !c);
     this.dice.textContent = c ? c.toUpperCase() : this.tx.colorAuto;
-    this.boton.setAttribute('aria-label', `${this.etiqueta}: ${this.dice.textContent}`);
+    this.nombrar(this.etiqueta);
+  }
+
+  /* El nombre dice tambien lo elegido; sin etiqueta no empieza con dos puntos */
+  nombrar(etiqueta) {
+    this.etiqueta = etiqueta;
+    this.caja.setAttribute('aria-label', etiqueta || this.dice.textContent);
+    this.boton.setAttribute('aria-label', etiqueta ? `${etiqueta}: ${this.dice.textContent}` : this.dice.textContent);
   }
 
   cerrar() {
     if (this.caja.matches(':popover-open')) this.caja.hidePopover();
-    this.boton.focus();
+    this.boton.focus({ preventScroll: true });
   }
 
   elegir(c) {
@@ -106,28 +121,58 @@ export class SelectorColor {
     this.caja.replaceChildren(...hijos);
   }
 
-  /* Si la ventana cambia o su boton se mueve, se cierra: flotaria lejos de lo que colorea */
+  /* Si cambia el ancho de la ventana, se cierra. Si ruedan la pagina o el panel que la sostienen, sigue a su boton y solo se cierra si
+     el boton sale de la vista: cerrarla con cualquier scroll la cerraba recien abierta cuando la rueda seguia rodando (el segundo
+     clic). Todo cuelga de un AbortController; si el panel se quita del documento abierto, el primer evento lo da de baja. */
   seguir() {
-    this.alMoverse = (e) => { if (e.type === 'resize' || (e.target.contains && e.target.contains(this.boton))) this.caja.hidePopover(); };
-    window.addEventListener('resize', this.alMoverse);
-    window.addEventListener('scroll', this.alMoverse, true);
+    this.dejarDeSeguir();
+    const control = new AbortController();
+    this.oyentes = control;
+    this.anchoVentana = innerWidth;
+    const viva = () => { if (this.caja.isConnected) return true; this.dejarDeSeguir(); return false; };
+    addEventListener('resize', () => {
+      if (!viva()) return;
+      if (innerWidth !== this.anchoVentana) this.cerrar(); else this.alMoverse();
+    }, { signal: control.signal });
+    addEventListener('scroll', (e) => { if (viva() && afectaA(e.target, this.boton, document, this.caja)) this.alMoverse(); }, { capture: true, signal: control.signal });
+  }
+
+  alMoverse() {
+    if (this.cuadro) return;
+    this.cuadro = requestAnimationFrame(() => {
+      this.cuadro = 0;
+      if (!this.caja.matches(':popover-open')) return;
+      const cajas = [{ left: 0, top: 0, right: innerWidth, bottom: innerHeight }];
+      for (let n = this.boton.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+        const c = getComputedStyle(n);
+        if (c.overflowX !== 'visible' || c.overflowY !== 'visible') cajas.push(n.getBoundingClientRect());
+      }
+      if (quedaVisible(this.boton.getBoundingClientRect(), cajas)) this.colocar(); else this.cerrar();
+    });
   }
 
   dejarDeSeguir() {
-    if (!this.alMoverse) return;
-    window.removeEventListener('resize', this.alMoverse);
-    window.removeEventListener('scroll', this.alMoverse, true);
-    this.alMoverse = null;
+    if (this.oyentes) this.oyentes.abort();
+    this.oyentes = null;
+    cancelAnimationFrame(this.cuadro);
+    this.cuadro = 0;
   }
 
-  /* Junto a su boton, sin salirse de la ventana: hacia arriba si abajo no cabe */
-  abierto() {
-    this.seguir();
-    const r = this.boton.getBoundingClientRect(), w = this.caja.offsetWidth, h = this.caja.offsetHeight;
-    const abajo = r.bottom + SEPARA, arriba = r.top - h - SEPARA;
-    const top = abajo + h + BORDE <= innerHeight ? abajo : Math.max(BORDE, arriba);
+  /* Junto a su boton, sin salirse de la ventana ni tapar al boton: del lado con mas sitio; si no cabe entero, se acorta y rueda */
+  colocar() {
+    const rodado = this.caja.scrollTop;   // al quitar el tope el panel se estira y su scroll interior se pierde: se guarda y se devuelve
+    this.caja.style.maxHeight = '';
+    const r = this.boton.getBoundingClientRect(), w = this.caja.offsetWidth;
+    const { top, maxAlto } = colocarLista({ ancla: r, ancho: w, alto: this.caja.offsetHeight, ventana: { ancho: innerWidth, alto: innerHeight }, borde: BORDE, separa: SEPARA });
+    if (maxAlto !== null) this.caja.style.maxHeight = `${maxAlto}px`;
+    this.caja.scrollTop = rodado;
     this.caja.style.left = `${Math.max(BORDE, Math.min(innerWidth - w - BORDE, r.right - w))}px`;
     this.caja.style.top = `${top}px`;
+  }
+
+  abierto() {
+    this.seguir();
+    this.colocar();
     const hoy = this.caja.querySelector('.tal-color__m[aria-pressed="true"]') || this.caja.querySelector('.tal-color__m');
     if (hoy) hoy.focus();
   }

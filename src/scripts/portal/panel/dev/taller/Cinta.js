@@ -153,15 +153,32 @@ export class Cinta {
       if (e.target.closest('button')) p.closest('details').open = false;
     }));
     this.raiz.querySelectorAll('details').forEach((d) => d.addEventListener('toggle', () => {
-      if (!d.open) return;
+      if (!d.open) {
+        d.querySelectorAll(':scope > .tal-b-panel').forEach((p) => { p.style.translate = ''; });
+        return;
+      }
+      this.encajar(d);
       /* La opcion que ya esta elegida, o el primer control: la letra antes que el tamaño */
       const c = d.querySelector('input:checked') || d.querySelector('.tal-sel, input:not([type="radio"]), [data-b-simbolos] button');
-      if (c) c.focus();
+      if (c) c.focus({ preventScroll: true });
     }));
+    addEventListener('resize', () => this.raiz.querySelectorAll('details[open]').forEach((d) => this.encajar(d)));
     document.addEventListener('pointerdown', (e) => {
       if (e.target.closest && e.target.closest('.tal-b-mas')) return;
       this.raiz.querySelectorAll('details[open]').forEach((d) => { d.open = false; });
     });
+  }
+
+  /* Un menu de la cinta nunca se sale de la ventana: si se saldria por la derecha, se corre a la izquierda lo justo (y por la
+     izquierda, a la derecha). Se mide con el menu abierto y sin correr, cada vez que se abre y cuando cambia la ventana. */
+  encajar(d) {
+    const p = d.querySelector(':scope > .tal-b-panel');
+    if (!p) return;
+    p.style.translate = '';
+    const r = p.getBoundingClientRect(), borde = 8, ancho = document.documentElement.clientWidth;
+    let dx = Math.min(0, ancho - borde - r.right);
+    if (r.left + dx < borde) dx = borde - r.left;
+    if (dx) p.style.translate = `${Math.round(dx)}px 0`;
   }
 
   cerrarPlegable(f) {

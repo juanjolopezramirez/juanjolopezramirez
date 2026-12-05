@@ -122,7 +122,8 @@ export class EstiloNotas {
     [0, 1].forEach((i) => {
       rejilla.append(this.nombresFila[i]);
       for (const tema of TEMAS) {
-        const sel = new SelectorColor({ tx, etiqueta: '', valor: '', alCambiar: (c) => { this.colores[this.tipo][tema][i] = colorNota(c); this.pintarMuestra(); } });
+        /* Con un nombre de verdad desde el principio («Titulo de las citas, en claro»): ponerTipo lo reescribe segun la clase elegida */
+        const sel = new SelectorColor({ tx, etiqueta: `${i === 0 ? tx.enTituloCita : tx.enTextoCita}, ${tema === 'claro' ? tx.enClaro : tx.enOscuro}`, valor: '', alCambiar: (c) => { this.colores[this.tipo][tema][i] = colorNota(c); this.pintarMuestra(); } });
         this.selectores[`${tema}${i}`] = sel;
         rejilla.append(sel.nodo);
       }
@@ -249,8 +250,7 @@ export class EstiloNotas {
     this.nombresFila.forEach((s, i) => { s.textContent = nombres[i]; });
     for (const tema of TEMAS) for (const i of [0, 1]) {
       const sel = this.selectores[`${tema}${i}`];
-      sel.etiqueta = `${nombres[i]}, ${tema === 'claro' ? tx.enClaro : tx.enOscuro}`.toLowerCase().replace(/^./, (l) => l.toUpperCase());
-      sel.caja.setAttribute('aria-label', sel.etiqueta);
+      sel.nombrar(`${nombres[i]}, ${tema === 'claro' ? tx.enClaro : tx.enOscuro}`.toLowerCase().replace(/^./, (l) => l.toUpperCase()));
       sel.poner(this.colores ? this.colores[this.tipo][tema][i] : '');
     }
     if (!sinMuestra) this.pintarMuestra();

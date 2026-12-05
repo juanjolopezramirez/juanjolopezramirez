@@ -19,6 +19,7 @@ import { LIBROS, TIPOS, SECCIONES } from '../data/biblioteca.js';
 /* Las ayudas para recorrer un libro largo (Volver, la barra, Contenido, RePag/AvPag): una sola cuenta, en scripts/lector/ */
 import { barraDePliego, etiquetaDeHoja, hojaDelContenido, idiomaDelLector, leerPagina, numeracion, otraEdicion, paginasDe, pliegoALaVuelta, pliegoDe, rotuloDeVuelta } from './lector/pliegos.js';
 import { crearRecorrido } from './lector/recorrido.js';
+import { pestanaElegida, pestanasQueHay } from './lector/pestanasIndice.js';
 /* La estanteria de «Libros» que se pasa de lado (Recursos): lo que se le puede pedir. El
    carrusel (scripts/estanteria.js) se baja con import() solo donde hay estanteria. */
 import { estanteria } from './estanteria-puente.js';
@@ -941,6 +942,7 @@ function initBook() {
   let pestana = 'palabras';
   let hojasLibro = [];        // el texto y los enlaces de cada pagina del libro abierto (pages.json o el enlace privado)
   let datosIndice = null;     // { palabras, citas }, armado la primera vez que se abre el indice de este libro
+  let notasDelLibro = null;   // { d, c }: cuantas definiciones y citas trae el libro abierto (null: aun sin contar). Esconde las pestañas vacias.
   let modIndice = null;       // lector/indiceLector.js, cuando ya llego
   /* LAS NOTAS (lector/notaEnPdf.js): una palabra con definicion o una cita, dentro de un enlace del PDF. Se aceptan las del
      sitio de verdad y las de esta copia (npm run dev, o el sitio en una subcarpeta). */
@@ -2316,7 +2318,13 @@ function initBook() {
     const conAspecto = Array.isArray(texts) && texts.some((x) => x && Array.isArray(x.links) && x.links.some((L) => L && typeof L.href === 'string' && L.href.includes('&b=') && pareceBoton(L.href, { origenes: ORIGENES_NOTA })));
     const leerNota = conNotas || conAspecto ? await import('./lector/notaEnPdf.js').catch(() => null) : null;
     if (gen !== fbGen) return;
-    if (boot) { hojasLibro = Array.isArray(texts) ? texts : []; datosIndice = null; }
+    if (boot) {
+      hojasLibro = Array.isArray(texts) ? texts : [];
+      datosIndice = null;
+      /* Sin lector de notas (ningun enlace /nota/) no hay notas que contar; con el, se cuentan aqui y el «Índice» esconde lo vacio */
+      notasDelLibro = leerNota ? leerNota.contarNotas(hojasLibro, { origenes: ORIGENES_NOTA }) : conNotas ? null : { d: 0, c: 0 };
+      pintarPestanasQueHay();
+    }
     if (gen !== fbGen) return;          // se cerro o se abrio otra mientras cargaba
     const { PageFlip } = lib;
     rec.cortar();                       // un reencuadernado a medio viaje: lo que giraba se corta (de donde se salto, no)
@@ -2740,11 +2748,17 @@ function initBook() {
       cinta.title = r;
     });
   }
+  /* Las pestañas del «Índice» que se ven: Definiciones y Referencias bíblicas solo si el libro trae de esas notas, Marcadores
+     si hay donde guardar, Buscar siempre (lector/pestanasIndice.js) */
+  function pintarPestanasQueHay() {
+    const vis = pestanasQueHay({ notas: notasDelLibro, marcas: !!marcas });
+    pestanas.forEach((b) => { b.hidden = !vis.includes(b.dataset.pestana); });
+  }
   function pintarMarcar() {
     const hay = !!marcas;
     marcarBtn.hidden = !hay;
     /* Sin donde guardar no hay marcadores: su pestaña del indice tampoco sale */
-    pestanas.forEach((b) => { if (b.dataset.pestana === 'marcadores') b.hidden = !hay; });
+    pintarPestanasQueHay();
     if (!hay) { cerrarElige(); return; }
     const o = opcionesAhora();
     const dos = o.modo === 'elegir';
@@ -2975,7 +2989,8 @@ function initBook() {
     estadoBusca.textContent = r.filas.length === 1 ? tl('hallado1') : tl('hallados').replace('{n}', r.filas.length);
   }
   function pintarPestanas() {
-    if (pestana === 'marcadores' && !marcas) pestana = 'palabras';
+    /* Si la pedida no se ve (vacia, o sin donde guardar), se abre la primera que si */
+    pestana = pestanaElegida(pestana, pestanasVisibles().map((b) => b.dataset.pestana));
     pestanas.forEach((b) => {
       const si = b.dataset.pestana === pestana;
       b.setAttribute('aria-selected', String(si));
@@ -3853,6 +3868,8 @@ function initBook() {
     campoBusca.value = '';
     hojasLibro = [];
     datosIndice = null;
+    notasDelLibro = null;
+    pintarPestanasQueHay();
     /* El muelle ya ocupa su sitio (carga.css lo deja sin verse mientras el libro llega): asi se puede medir */
     ruta.hidden = false;
   }

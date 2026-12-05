@@ -81,6 +81,7 @@ jobs:
           node tools/test-taller-base.mjs
           node tools/test-publicar-base.mjs
           node tools/test-biblioteca.mjs
+          node tools/test-selector.mjs
           node tools/test-biblia.mjs
           node tools/test-lector.mjs
           node tools/test-marcas-notas.mjs

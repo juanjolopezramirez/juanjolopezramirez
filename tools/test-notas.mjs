@@ -9,6 +9,7 @@ import path from 'node:path';
 import * as N from '../src/scripts/lector/notaEnPdf.js';
 import * as X from '../src/scripts/lector/notaTexto.js';
 import * as I from '../src/scripts/lector/indiceLector.js';
+import * as PI from '../src/scripts/lector/pestanasIndice.js';
 import { pasajeDeNota } from '../src/scripts/lector/pasajeNota.js';
 import * as PE from '../src/scripts/contenido/taller/PaginasEdicion.js';
 import { enlaceDeCopia } from '../src/scripts/lector/copiaEnPdf.js';
@@ -299,6 +300,65 @@ export async function probarNotas(ok) {
     const caja = { x: 0.1, y: 0.1, w: 0.2, h: 0.03 };
     const s = PE.hojasSeguras([{ text: 't', links: [{ ...caja, href: larga }, { ...caja, href: BASE + 'falsa' }, { ...caja, href: 'https://example.com/' }] }], 1);
     assert.deepEqual(s[0].links.map((l) => l.href), [larga, 'https://example.com/']);
+  });
+
+  console.log('las notas: las pestañas vacias del indice');
+  await ok('contarNotas: cuenta definiciones y citas por separado; la falsa y el enlace de fuera no cuentan', () => {
+    assert.deepEqual(N.contarNotas(hojas), { d: 2, c: 3 }, 'cuenta enlaces, no palabras distintas');
+    assert.deepEqual(N.contarNotas([{ text: 'a' }, { links: [{ href: 'https://example.com/' }, { href: BASE + 'falsa' }, { href: 5 }, null] }, null]), { d: 0, c: 0 });
+    assert.deepEqual(N.contarNotas([{ links: [nota(DEF)] }]), { d: 1, c: 0 });
+    assert.deepEqual(N.contarNotas([{ links: [nota(CITA)] }]), { d: 0, c: 1 });
+    for (const malo of [null, undefined, 'x', 7, {}, []]) assert.deepEqual(N.contarNotas(malo), { d: 0, c: 0 });
+    assert.deepEqual(N.contarNotas([{ links: 'no' }, { links: null }]), { d: 0, c: 0 });
+  });
+  await ok('contarNotas: acepta el origen de una copia de prueba, y 10 000 paginas se cuentan sin tropiezo', () => {
+    const local = 'http://localhost:4321/nota/#n=' + b64(JSON.stringify(DEF));
+    assert.deepEqual(N.contarNotas([{ links: [{ href: local }] }]), { d: 0, c: 0 }, 'sin el origen, no es de este sitio');
+    assert.deepEqual(N.contarNotas([{ links: [{ href: local }] }], { origenes: ['http://localhost:4321/'] }), { d: 1, c: 0 });
+    const muchas = Array.from({ length: 10000 }, () => ({ text: 'x' }));
+    muchas[9999] = { links: [nota(CITA)] };
+    assert.deepEqual(N.contarNotas(muchas), { d: 0, c: 1 });
+  });
+  await ok('pestanasQueHay: solo se esconden las pestañas vacias; Buscar siempre; Marcadores si hay donde guardar', () => {
+    const ids = (x) => PI.pestanasQueHay(x);
+    assert.deepEqual(ids({ notas: { d: 1, c: 1 }, marcas: true }), ['palabras', 'citas', 'marcadores', 'buscar']);
+    assert.deepEqual(ids({ notas: { d: 0, c: 0 }, marcas: true }), ['marcadores', 'buscar'], 'un libro sin notas');
+    assert.deepEqual(ids({ notas: { d: 0, c: 0 }, marcas: false }), ['buscar']);
+    assert.deepEqual(ids({ notas: { d: 3, c: 0 }, marcas: true }), ['palabras', 'marcadores', 'buscar']);
+    assert.deepEqual(ids({ notas: { d: 0, c: 2 }, marcas: false }), ['citas', 'buscar']);
+    assert.deepEqual(ids({ notas: null, marcas: true }), ['palabras', 'citas', 'marcadores', 'buscar'], 'sin contar todavia: no se esconde nada');
+    assert.deepEqual(ids({}), ['palabras', 'citas', 'buscar']);
+    assert.deepEqual(ids(undefined), ['palabras', 'citas', 'buscar']);
+  });
+  await ok('pestanaElegida: la que se pide si se ve; si no, la primera que se ve', () => {
+    const vis = ['marcadores', 'buscar'];
+    assert.equal(PI.pestanaElegida('palabras', vis), 'marcadores');
+    assert.equal(PI.pestanaElegida('citas', vis), 'marcadores');
+    assert.equal(PI.pestanaElegida('buscar', vis), 'buscar');
+    assert.equal(PI.pestanaElegida('marcadores', ['buscar']), 'buscar');
+    assert.equal(PI.pestanaElegida('palabras', ['palabras', 'buscar']), 'palabras');
+    assert.equal(PI.pestanaElegida('nada', ['citas', 'buscar']), 'citas');
+    assert.equal(PI.pestanaElegida('palabras', []), 'buscar', 'nunca sin pestaña');
+  });
+  await ok('site.js: el indice cuenta las notas al abrir el libro y esconde solo las pestañas vacias', () => {
+    const site = leer('src/scripts/site.js');
+    assert.match(site, /import \{ pestanaElegida, pestanasQueHay \} from '\.\/lector\/pestanasIndice\.js';/);
+    /* se cuenta con la misma regla de las notas; sin lector de notas y sin enlaces /nota/ no hay nada; si el lector no llego, no se esconde nada */
+    assert.match(site, /notasDelLibro = leerNota \? leerNota\.contarNotas\(hojasLibro, \{ origenes: ORIGENES_NOTA \}\) : conNotas \? null : \{ d: 0, c: 0 \};/);
+    assert.match(site, /notasDelLibro = null;/, 'cada libro empieza sin contar');
+    /* una sola funcion decide cuales se ven; la usan el libro al llegar y «Marcar» */
+    const f = site.slice(site.indexOf('function pintarPestanasQueHay()'), site.indexOf('function pintarMarcar()'));
+    assert.match(f, /const vis = pestanasQueHay\(\{ notas: notasDelLibro, marcas: !!marcas \}\);/);
+    assert.match(f, /b\.hidden = !vis\.includes\(b\.dataset\.pestana\);/);
+    assert.match(site.slice(site.indexOf('function pintarMarcar()'), site.indexOf('function pintarMarcar()') + 400), /pintarPestanasQueHay\(\);/);
+    /* el indice abre en la primera que se ve; teclas y aria siguen a las visibles */
+    const pp = site.slice(site.indexOf('function pintarPestanas()'), site.indexOf('function pintarIndice('));
+    assert.match(pp, /pestana = pestanaElegida\(pestana, pestanasVisibles\(\)\.map\(\(b\) => b\.dataset\.pestana\)\);/);
+    assert.match(pp, /b\.setAttribute\('aria-selected', String\(si\)\);\s*b\.tabIndex = si \? 0 : -1;/);
+    assert.match(site, /const vis = pestanasVisibles\(\);\s*const i = vis\.indexOf\(e\.target\);/);
+    /* la hoja es liviana: el modulo nuevo es puro */
+    const m = leer('src/scripts/lector/pestanasIndice.js').replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.ok(!/document\.|window\.|localStorage|fetch\(|import\.meta|^import /m.test(m), 'pestanasIndice.js es puro');
   });
 
   console.log('las notas: las reglas de los archivos');

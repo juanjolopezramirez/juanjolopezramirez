@@ -131,6 +131,8 @@
 /* Una letra manuscrita a 13 px no se lee: las que se ven en su propia fuente van mas grandes */
 .tal-sel__op[style*="font-family"] { font-size: 16px; padding-block: .35rem; }
 .tal-sel__op:hover, .tal-sel__op--activa { background: rgb(var(--prompt-rgb) / .16); }
+/* La opcion marcada con el teclado se ve tambien sin el color de fondo: un aro */
+.tal-sel__op--activa { box-shadow: inset 0 0 0 2px var(--prompt); }
 .tal-sel__op[aria-selected="true"] { color: var(--prompt); font-weight: 600; }
 .tal-campo { display: inline-flex; align-items: center; }
 .tal-campo .tal-ctl { border-top-right-radius: 0; border-bottom-right-radius: 0; }
@@ -154,14 +156,14 @@
 .tal-color__muestra { width: 14px; height: 14px; flex: none; border: 1px solid var(--raya-fuerte); border-radius: 4px; box-sizing: border-box; }
 .tal-color__muestra--auto { background: linear-gradient(135deg, #fff 0 49%, #111 51% 100%); }
 /* Flota sobre todo: nada lo recorta y nada se corre. Nace junto a su boton. */
-.tal-color__panel { position: fixed; inset: auto; margin: 0; width: 15rem; max-height: calc(100dvh - 16px); overflow-y: auto; scrollbar-width: thin; box-sizing: border-box; padding: .7rem; background: var(--consola-alta); border: 1px solid var(--raya-fuerte); border-radius: 12px; box-shadow: 0 16px 36px -14px rgb(var(--sombra-rgb) / .8); color: var(--tiza); opacity: 0; transform: translateY(-4px); transition: opacity .14s var(--ease), transform .14s var(--ease), display .14s allow-discrete, overlay .14s allow-discrete; }
+.tal-color__panel { position: fixed; inset: auto; margin: 0; width: 15.5rem; max-height: calc(100dvh - 16px); overflow-y: auto; scrollbar-width: thin; box-sizing: border-box; padding: .7rem; background: var(--consola-alta); border: 1px solid var(--raya-fuerte); border-radius: 12px; box-shadow: 0 16px 36px -14px rgb(var(--sombra-rgb) / .8); color: var(--tiza); opacity: 0; transform: translateY(-4px); transition: opacity .14s var(--ease), transform .14s var(--ease), display .14s allow-discrete, overlay .14s allow-discrete; }
 .tal-color__panel:popover-open { display: grid; gap: .5rem; opacity: 1; transform: none; }
 @starting-style { .tal-color__panel:popover-open { opacity: 0; transform: translateY(-4px); } }
 .tal-color__panel label { display: grid; gap: .15rem; flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--tiza-2); }
 .tal-color__panel input { width: 100%; height: 30px; box-sizing: border-box; background: var(--consola); border: 1px solid var(--raya-fuerte); border-radius: 7px; padding: 0 .4rem; }
 .tal-color__panel [aria-invalid="true"] { outline: 2px dashed var(--tiza); }
 .tal-color__codigo { display: flex; align-items: end; gap: .35rem; }
-.tal-color__m { aspect-ratio: 1; min-width: 0; padding: 0; border: 1px solid var(--raya-fuerte); border-radius: 5px; cursor: pointer; transition: transform .1s var(--ease); }
+.tal-color__m { aspect-ratio: 1; min-width: 24px; padding: 0; border: 1px solid var(--raya-fuerte); border-radius: 5px; cursor: pointer; transition: transform .1s var(--ease); }
 .tal-color__m:hover { transform: scale(1.12); }
 .tal-color__m[aria-pressed="true"] { outline: 2px solid var(--prompt); outline-offset: 1px; }
 .tal-color__rejilla { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
@@ -587,6 +589,8 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
   .tal-ic[aria-pressed="true"] { background: Highlight; color: HighlightText; }
   .tal-sel__op:hover, .tal-sel__op--activa { forced-color-adjust: none; background: Highlight; color: HighlightText; }
   .tal-sel__op[aria-selected="true"]::before { content: "• " / ""; }
+  .tal-color__m, .tal-color__muestra { forced-color-adjust: none; border-color: CanvasText; }
+  .tal-color__m[aria-pressed="true"] { outline-color: Highlight; }
   .mini[aria-selected="true"], .hoja--elegida { outline-color: Highlight; }
   .tal-icono-b[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
