@@ -136,10 +136,11 @@ await ok('ConfigPagina guarda colores (#rrggbb) y efectos (de la lista); lo dema
   assert.deepEqual(new ConfigPagina(d).notas.colores.cita.claro, ['#000000', '']);
 });
 await ok('estiloDeNotas: solo lo elegido, por clase de nota', () => {
-  assert.deepEqual(NL.estiloDeNotas(new ConfigPagina({}).notas), { c: {}, d: {} });
+  /* etapa 7: sin pedir nada, cada clase lleva su resaltado de siempre (citas «Resaltador» amarillo, definiciones «Líneas») */
+  assert.deepEqual(NL.estiloDeNotas(new ConfigPagina({}).notas), { c: { h: 'r', hc: 'a' }, d: { h: 'l' } });
   const e = NL.estiloDeNotas(new ConfigPagina({ notas: { colores: { cita: { oscuro: ['#9fd3c0', ''] }, definicion: { claro: ['', '#3b2f26'] } }, entrada: 'letra', bucle: 'respira' } }).notas);
-  assert.deepEqual(e, { c: { cd: ['#9fd3c0', ''] }, d: { cl: ['', '#3b2f26'] }, ee: 'letra', el: 'respira' });
-  assert.deepEqual(NL.estiloDeNotas(null), { c: {}, d: {} });
+  assert.deepEqual(e, { c: { cd: ['#9fd3c0', ''], h: 'r', hc: 'a' }, d: { cl: ['', '#3b2f26'], h: 'l' }, ee: 'letra', el: 'respira' });
+  assert.deepEqual(NL.estiloDeNotas(null), { c: { h: 'r', hc: 'a' }, d: { h: 'l' } });
 });
 await ok('al sacar el PDF cada nota lleva el estilo de su clase; un libro sin estilo da los enlaces de siempre', () => {
   const cap = { contenido: doc(parrafo(texto('Juan 3:16', [{ type: 'citaBiblica', attrs: { r: 'JHN.3.16', x: 'Juan 3:16' } }]), texto(' y '), texto('Ahavá', [{ type: 'definicion', attrs: { t: 'Ahavá', d: 'Amor' } }]))) };
@@ -154,8 +155,9 @@ await ok('al sacar el PDF cada nota lleva el estilo de su clase; un libro sin es
   for (const x of [c, d]) { assert.equal(x.ee, 'tinta'); assert.equal(x.el, 'subraya'); }
   /* sin estilo: los mismos de antes de esta ronda (solo la letra de los versiculos en la cita) */
   const [c0, d0] = sin.map(plano);
-  assert.deepEqual(Object.keys(c0), ['v', 'k', 'r', 'x', 'fv', 'l']);
-  assert.deepEqual(Object.keys(d0), ['v', 'k', 't', 'd', 'l']);
+  /* y el resaltado de siempre (etapa 7): las citas ya impresas en «Resaltador» amarillo, las definiciones en «Líneas» */
+  assert.deepEqual(Object.keys(c0), ['v', 'k', 'r', 'x', 'fv', 'h', 'hc', 'hb', 'l']);
+  assert.deepEqual(Object.keys(d0), ['v', 'k', 't', 'd', 'h', 'l']);
   /* la cuenta de «Compartir» con el mismo estilo cuadra con el PDF */
   const estilo = NL.estiloDeNotas(new ConfigPagina({ notas: { colores: { cita: { claro: ['#2f5d50', ''] }, definicion: { oscuro: ['#e8c58a', '#d9d4c7'] } }, entrada: 'tinta', bucle: 'subraya' } }).notas);
   assert.deepEqual([...NL.hrefsDeNotas([cap.contenido], 'es', { fv: NL.LETRA_VERSOS, estilo })].sort(), [...con].sort());
@@ -215,7 +217,7 @@ await ok('al sacar el PDF: la cita lleva la letra del libro; la definicion, la s
   assert.equal(p0.ft, 'petemoss');
   assert.equal(s0.ft, undefined);
   /* estiloDeNotas: la letra va en su clase */
-  assert.deepEqual(NL.estiloDeNotas({ tituloRef: 'lora', tituloDef: 'x' }), { c: { ft: 'lora' }, d: {} });
+  assert.deepEqual(NL.estiloDeNotas({ tituloRef: 'lora', tituloDef: 'x' }), { c: { ft: 'lora', h: 'r', hc: 'a' }, d: { h: 'l' } });
 });
 await ok('la hoja, /nota/ y el indice ponen la letra del titulo con ponerFuente; la letra a mano sale mas grande', () => {
   const hoja = leer('src/scripts/lector/hojaNota.js'), pag = leer('src/scripts/nota.js'), site = leer('src/scripts/site.js'), css = leer('src/styles/base.css');
@@ -336,8 +338,8 @@ await ok('al sacar el PDF: cada nota lleva el grosor del libro, el mas cercano q
   const sin = notasDe({ notas: { tituloRef: 'frank-ruhl-libre' } });
   for (const x of sin) { assert.equal(x.wt, undefined); assert.equal(x.wd, undefined); }
   /* estiloDeNotas lleva lo PEDIDO (cada nota lo ajusta); sin grosor, nada nuevo */
-  assert.deepEqual(NL.estiloDeNotas({ tituloRef: 'lora', pesos: '9000' }), { c: { ft: 'lora', wt: 900 }, d: {} });
-  assert.deepEqual(NL.estiloDeNotas({ tituloRef: 'lora' }), { c: { ft: 'lora' }, d: {} });
+  assert.deepEqual(NL.estiloDeNotas({ tituloRef: 'lora', pesos: '9000' }), { c: { ft: 'lora', wt: 900, h: 'r', hc: 'a' }, d: { h: 'l' } });
+  assert.deepEqual(NL.estiloDeNotas({ tituloRef: 'lora' }), { c: { ft: 'lora', h: 'r', hc: 'a' }, d: { h: 'l' } });
   /* la marca guardada no lleva grosor: es del libro */
   assert.ok(!('wt' in NL.marcaDeNota({ v: 1, k: 'd', t: 'x', ft: 'lora', wt: 700 }).attrs));
   /* la cuenta de «Compartir» cuadra con el PDF */

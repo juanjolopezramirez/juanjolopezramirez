@@ -1,0 +1,33 @@
+/* «ESTILO DE LAS NOTAS» > «COMO SE MARCAN» (etapa 7 del plan del Taller de 2026-12-05): la muestra viva y sus campos. Solo lo que
+   falta: los campos, los botones y los grupos son los de siempre (taller.css, taller-nota.css). Las reglas del resaltado mismo
+   (las capas, la estrella, el brillo) son las del lector: resalte.css. */
+.tal-rs-papel {
+  position: relative; box-sizing: border-box; min-width: 0; isolation: isolate;
+  padding: .95rem 1.1rem 1rem; border-radius: 10px;
+  font: 400 16px/1.8 Georgia, "Times New Roman", serif;
+  background: #F6F3EA; color: #23302A;
+  box-shadow: inset 0 0 0 1px rgb(35 48 42 / .12);
+}
+.tal-rs-papel[data-oscuro] { background: #1D2E1F; color: #F1EFE9; box-shadow: inset 0 0 0 1px rgb(241 239 233 / .14); }
+.tal-rs-papel p { margin: 0; padding-inline: 1.5rem .5rem; text-wrap: pretty; }
+.tal-rs-papel > .flip__estrella { left: 1.5%; right: auto; width: 20px; }
+.tal-rs-pal { white-space: nowrap; }
+/* El boton de la muestra: una caja sobre la palabra, sin zona de toque propia (no abre nada) */
+.tal-rs-papel > .flip__nota { position: absolute; z-index: 1; display: block; margin: 0; padding: 0; background: none; }
+.tal-rs-papel > .flip__nota::before { content: none; }
+.tal-rs-papel > .flip__nota[data-rs="b"]::after { bottom: 3px; }
+.tal-rs-papel > .flip__rs { z-index: 0; }
+
+.tal-rs-tonos { display: flex; flex-wrap: wrap; gap: .5rem; }
+.tal-rs-tono { position: relative; display: block; width: 2rem; height: 2rem; }
+.tal-rs-tono input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tal-rs-tono span { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--m); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .3); }
+.tal-rs-tono input:checked + span { box-shadow: inset 0 0 0 1px rgb(0 0 0 / .3), 0 0 0 2px var(--consola-alta, #1D2E1F), 0 0 0 4px var(--tiza, #F1EFE9); }
+.tal-rs-tono input:focus-visible + span { outline: 2px solid var(--prompt, #F1EFE9); outline-offset: 5px; }
+.tal-rs-tono[data-t="amarillo"] { --m: #FFE36E; } .tal-rs-tono[data-t="naranja"] { --m: #FFC58A; } .tal-rs-tono[data-t="oro"] { --m: #F0CF8C; }
+.tal-rs-tono[data-t="salvia"] { --m: #CFE3B8; } .tal-rs-tono[data-t="rosa"] { --m: #F8CBD3; } .tal-rs-tono[data-t="celeste"] { --m: #C3E3F2; }
+.tal-rs .tal-nota__campo[hidden] { display: none; }
+.tal-rs-fila { display: flex; align-items: center; gap: .7rem; }
+.tal-rs-rango { flex: 1 1 auto; min-width: 0; height: 2rem; accent-color: var(--prompt, #E0B778); cursor: pointer; }
+.tal-rs-valor { min-width: 2.6ch; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--tiza, #F1EFE9); text-align: right; }
+@media (prefers-reduced-motion: reduce) { .tal-rs-papel * { transition: none; } }

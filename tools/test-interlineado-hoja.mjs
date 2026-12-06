@@ -13,6 +13,8 @@ import { cadenaDeRenglones, cssRenglones, RENGLON_BASE, TIPOS_RENGLON } from '..
 import { estiloSeguro } from '../src/scripts/contenido/taller/armar.js';
 import { OBJETOS, limpiarObjetos } from '../src/scripts/contenido/taller/tipos/objetos.js';
 import { Obra } from '../src/scripts/contenido/taller/Obra.js';
+import { ConfigPagina } from '../src/scripts/contenido/taller/ConfigPagina.js';
+import { cssResalteDeLibro } from '../src/scripts/contenido/taller/notasLibro.js';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const leer = (r) => readFileSync(join(raiz, r), 'utf8');
@@ -25,14 +27,15 @@ const capi = (id, titulo, ...bloques) => ({ id, titulo, contenido: { doc: { type
 const parrafo = (t, attrs) => ({ type: 'paragraph', ...(attrs ? { attrs } : {}), content: [{ type: 'text', text: t }] });
 
 console.log('el CSS del libro: igual que siempre si no se pidio nada');
-/* LO QUE DABA origin/main 1e5c5ab (antes de esta etapa): el SHA1 del css del libro, el de la hoja de impresion y el del arbol de la hoja, para las cinco
-   configuraciones de abajo y este capitulo. Un libro de antes tiene que seguir dando EXACTAMENTE esto. Si otra etapa cambia el css a proposito,
-   se vuelven a sacar de origin/main con el cambio y se actualiza aqui. */
-const SNAPSHOT = [["0ecbdc01161c8108daf17b55c0119f52ddd56c60", "19ccf60002a30547db4a6b5d4c49eeae3992f83f", "db2263a9319d54b1c33c758d4dc73bdad8ead589"], ["421885f75cff5b2a14636690d5494f3b10689197", "6246419247a0bcb67c64420547d1cf7d26ff5801", "db2263a9319d54b1c33c758d4dc73bdad8ead589"], ["dfe9d8d9b46aa3f8614ba8ab1b8a59cef0b43781", "b95a8ba539e8dc6c38390311b5e66b55a4a3561c", "db2263a9319d54b1c33c758d4dc73bdad8ead589"], ["0ecbdc01161c8108daf17b55c0119f52ddd56c60", "06b1d183c64b65b4542ef9ae213dbb4bffcdf311", "a3bd05f5e5ed52aba073958ba6f2d74aad8a7c6e"], ["0ecbdc01161c8108daf17b55c0119f52ddd56c60", "7093c6924e7c26b9f8747542fcaeb157a88990c6", "a4ae69c4588c86ac973334cea739f76a9aa0ad56"]];
+/* LO QUE DABA origin/main 3395758 MAS EL RESALTADO DE LAS NOTAS (etapa 7, 2026-12-06): el SHA1 del css del libro, el de la hoja de impresion y el del arbol
+   de la hoja, para las cinco configuraciones de abajo y este capitulo. Un libro de antes tiene que seguir dando EXACTAMENTE esto. Lo unico que cambio
+   respecto a 1e5c5ab, a proposito, es el bloque que agrega el resaltado al final del css (las citas por omision van en «Resaltador» amarillo; el arbol,
+   que no trae ninguna nota, no cambio). Si otra etapa cambia el css a proposito, se vuelven a sacar de origin/main con el cambio y se actualiza aqui. */
+const SNAPSHOT = [["eed1dbb6dd998ebe3c636333f5fa1dda522ab86a", "b4bd9cb669aeb8a184572713c89f72813cb08c85", "db2263a9319d54b1c33c758d4dc73bdad8ead589"], ["09c669bd3edbff73f904a6a5fb26f091a63d0102", "feaa981f270b43a8b5f39efcc7bd8e6c0c2fb55c", "db2263a9319d54b1c33c758d4dc73bdad8ead589"], ["e1d9f3f998757c2c81c958d6724dd314c37f2323", "16d463ff8e7f94299f70bf73ea2d0b82e87569d1", "db2263a9319d54b1c33c758d4dc73bdad8ead589"], ["eed1dbb6dd998ebe3c636333f5fa1dda522ab86a", "fd190fca1441d7e808a6c504759e732140ab7a76", "a3bd05f5e5ed52aba073958ba6f2d74aad8a7c6e"], ["eed1dbb6dd998ebe3c636333f5fa1dda522ab86a", "4937d0a51465e2f9d520bd714a35a76d9dda5c4c", "a4ae69c4588c86ac973334cea739f76a9aa0ad56"]];
 const CAPITULO = [{ id: 'a', titulo: 'Uno', contenido: { doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'T' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Hola mundo' }] }, { type: 'paginaLibre', attrs: { objetos: [{ id: 'o-aaaaaaaa', tipo: 'texto', texto: 'x', x: 10, y: 10, w: 50, h: 10 }] } }] } } }];
 const sha = (t) => createHash('sha1').update(t).digest('hex');
 const MUESTRAS = [{}, { cuerpo: { interlinea: 2, tamanoPt: 12 } }, { capital: { estilo: 'sencilla' }, cita: { tamanoPct: 90 } }, { indice: { plantilla: 'linea', ver: true }, papel: '#fdf6e3', imprenta: true }, { cabeza: { ver: true }, notas: { pesos: '7030' } }];
-await ok('un libro de antes da lo MISMO que origin/main 1e5c5ab: css de la mesa, css de la hoja de impresion y arbol, por SHA1', () => {
+await ok('un libro de antes da lo MISMO que origin/main 3395758 + resaltado: css de la mesa, css de la hoja de impresion y arbol, por SHA1', () => {
   assert.equal(MUESTRAS.length, SNAPSHOT.length);
   MUESTRAS.forEach((m, i) => {
     const h = aHoja(new Obra({ titulo: 'L', pagina: m }).aDatos(), CAPITULO, { libres: [[1, 2]] });
@@ -49,8 +52,10 @@ await ok('sin renglones, cssLibro es el de siempre; con ellos, lo unico que camb
     const cadena = cadenaDeRenglones({ t1: 1.4, t2: 1.1, cita: 2, pasaje: 1.6, listas: 1.3, cuadros: 2, indice: 1.2, antes: 4, despues: 10 });
     const con = cssLibro({ ...base, renglones: cadena }), extra = cssRenglones(cadena);
     assert.ok(extra.length > 100);
-    assert.ok(con.endsWith(extra), 'el bloque va al final');
-    assert.equal(con.slice(0, con.length - extra.length), css, 'lo de antes, intacto');
+    /* el resaltado de las notas (etapa 7) va al final de todo: los renglones quedan justo antes */
+    const fin = cssResalteDeLibro(new ConfigPagina(base).notas);
+    assert.ok(con.endsWith(extra + fin), 'el bloque va al final (antes del resaltado)');
+    assert.equal(con.slice(0, con.length - extra.length - fin.length) + fin, css, 'lo de antes, intacto');
   }
 });
 await ok('lo de siempre sigue donde estaba: los renglones de cada tipo, ahora los del libro', () => {

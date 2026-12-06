@@ -14,6 +14,8 @@ import { limpiarRenglones } from './Renglones.js';
 import { AUTOR_MAX, limpiarLados, textoCabezaPropio } from './CabezaLibro.js';
 import { limpiarNumeracion } from './Numeracion.js';
 import { fuenteValida, colorNota, entradaValida, bucleValido } from '../../lector/notaEnPdf.js';
+import { limpiarResalte } from '../../lector/resalteNota.js';
+import { esOscuro } from '../../lector/colorNota.js';
 
 /* La base guarda `pagina` con un tope de 8000 bytes (supabase/012_taller.sql): lo que se agregue aqui debe caber
    (tools/test-marcas-notas.mjs mide el peor caso) */
@@ -201,8 +203,14 @@ export class ConfigPagina {
       tituloDef: fuenteValida(nt.tituloDef) ? nt.tituloDef : '',
       /* El grosor, cuatro cifras (cada una = grosor / 100; 0 = el de siempre): titulo de las referencias, versiculos, titulo
          de las definiciones y su descripcion. Todo en cero (o mal escrito) = '' (notasLibro.pesosDeLibro lo lee) */
-      pesos: typeof nt.pesos === 'string' && /^[0-9]{4}$/.test(nt.pesos) && nt.pesos !== '0000' ? nt.pesos : ''
+      pesos: typeof nt.pesos === 'string' && /^[0-9]{4}$/.test(nt.pesos) && nt.pesos !== '0000' ? nt.pesos : '',
+      /* Como se MARCA cada clase de nota en la pagina (lector/resalteNota.js): ocho letras, estilo + tono + segundos de las citas
+         y de las definiciones. '' = lo de siempre (citas «Resaltador» amarillo, definiciones «Líneas»); lo malo, tambien */
+      resalte: limpiarResalte(nt.resalte)
     };
+    /* Si el papel del libro es oscuro: lo sabe el estilo de las notas (el lector mezcla el resaltado distinto de noche). Se saca
+       del papel cada vez que se arma la pagina, y no se guarda ni se cuenta (no es enumerable). */
+    Object.defineProperty(this.notas, 'oscuro', { value: !!this.papel && esOscuro(this.papel), enumerable: false });
   }
 
   /* La caja donde va el texto, en mm. Sin espacio para escribir, la pagina no sirve. */

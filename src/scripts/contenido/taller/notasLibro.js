@@ -10,6 +10,8 @@
    las notas (sus colores por tema y sus efectos: ConfigPagina.notas), que va en cada nota como cl/cd/ee/el (estiloDeNotas).
    Puro: sin pagina, sin red. */
 import { enlaceDeNota, fuenteValida, limpiarNota, parDeColores, entradaValida, bucleValido, pesoMasCercano } from '../../lector/notaEnPdf.js';
+import { sellosDeResalte, resalteDeLibro, cssImpreso } from '../../lector/resalteNota.js';
+import { esOscuro, leerColor } from '../../lector/colorNota.js';
 import { canonica, leerReferencias, rotulo } from '../../biblia/referencias.js';
 
 export const TIPO_DE_MARCA = Object.freeze({ definicion: 'd', citaBiblica: 'c' });
@@ -39,10 +41,12 @@ export function cadenaDePesos(lista) {
 
 /* EL ESTILO DE LAS NOTAS DE UN LIBRO, listo para cada nota: de ConfigPagina.notas -> { c: { cl?, cd?, ft?, wt?, wd? },
    d: { cl?, cd?, ft?, wt?, wd? }, ee?, el? } (c las citas, d las definiciones; ft la letra del titulo para todo el libro; wt / wd
-   el grosor PEDIDO del titulo y del texto: cada nota lo acerca al que tiene su letra, notaDeMarca). Lo que falta no va: una
-   nota sin estilo se ve como siempre. */
+   el grosor PEDIDO del titulo y del texto: cada nota lo acerca al que tiene su letra, notaDeMarca; h, hc, hz y hn como se MARCA
+   la clase en la pagina: resaltado + papel oscuro del libro, lector/resalteNota.js, siempre presentes: sin pedir nada, las citas
+   van en «Resaltador» amarillo y las definiciones en «Líneas»). Lo que falta no va: una nota sin estilo se ve como siempre. */
 export function estiloDeNotas(notas) {
   const o = objeto(notas), col = objeto(o.colores), p = pesosDeLibro(o.pesos);
+  const sellos = sellosDeResalte(resalteDeLibro(o.resalte), { oscuro: o.oscuro === true });
   const porTipo = (k, letra, wt, wd) => {
     const t = objeto(col[k]), salida = {};
     const cl = parDeColores(t.claro), cd = parDeColores(t.oscuro);
@@ -51,21 +55,29 @@ export function estiloDeNotas(notas) {
     if (fuenteValida(letra)) salida.ft = letra;
     if (wt) salida.wt = wt;
     if (wd) salida.wd = wd;
+    Object.assign(salida, sellos[k === 'cita' ? 'c' : 'd']);
     return salida;
   };
   return { c: porTipo('cita', o.tituloRef, p[0], p[1]), d: porTipo('definicion', o.tituloDef, p[2], p[3]), ...(entradaValida(o.entrada) ? { ee: o.entrada } : {}), ...(bucleValido(o.bucle) ? { el: o.bucle } : {}) };
 }
 
+/* LO QUE IMPRIME EL PDF (y se ve en la mesa) con el resaltado del libro: el CSS que agrega cssLibro (hoja.js) al final. `notas`:
+   ConfigPagina.notas. Solo el «Resaltador» imprime algo (su color plano); «Líneas» es la regla de siempre. Un libro mal armado da
+   lo de siempre. */
+export const cssResalteDeLibro = (notas) => { const o = objeto(notas); return cssImpreso(resalteDeLibro(o.resalte), { oscuro: o.oscuro === true }); };
+
 /* La nota (limpia) que dice una marca, o null. `idioma`: el del libro (va como `l`). `fv`: la letra de los versiculos del
    libro (solo en una cita; una que no es de la lista se tira). `estilo`: el de estiloDeNotas (colores de su clase, efectos y
    la letra del titulo del libro: en una cita es la suya; en una definicion solo si ella no eligio una propia). El grosor va
    con la letra que de verdad usa la nota (la propia de la definicion o la del libro; fd; fv), el mas cercano que ella tenga;
-   una letra de un solo grosor no lleva ninguno. */
-export function notaDeMarca(m, idioma, { fv, estilo } = {}) {
+   una letra de un solo grosor no lleva ninguno. `impreso`: la nota sale del TEXTO del libro, donde el PDF ya trae el marcador del
+   «Resaltador» en la pagina (hb: el lector no lo pinta dos veces); en un area de nota o un pasaje no. `oscuro` (true / false): el
+   papel de donde va la nota (el de su capitulo); sin el, el del libro (estilo.hn). */
+export function notaDeMarca(m, idioma, { fv, estilo, impreso = false, oscuro } = {}) {
   const o = objeto(m), k = typeof o.type === 'string' && Object.hasOwn(TIPO_DE_MARCA, o.type) ? TIPO_DE_MARCA[o.type] : null;
   if (!k) return null;
   const a = objeto(o.attrs), e = objeto(estilo), deTipo = objeto(e[k]);
-  const extra = { cl: deTipo.cl, cd: deTipo.cd, ee: e.ee, el: e.el };
+  const extra = { cl: deTipo.cl, cd: deTipo.cd, ee: e.ee, el: e.el, h: deTipo.h, hc: deTipo.hc, hz: deTipo.hz, hn: typeof oscuro === 'boolean' ? (oscuro ? 1 : undefined) : deTipo.hn, ...(impreso === true && deTipo.h === 'r' ? { hb: 1 } : {}) };
   const ft = k === 'd' ? (fuenteValida(a.ft) ? a.ft : deTipo.ft) : deTipo.ft;
   const pesos = { wt: pesoMasCercano(ft, deTipo.wt), wd: pesoMasCercano(k === 'd' ? a.fd : fv, deTipo.wd) };
   const n = limpiarNota({ ...(k === 'd' ? { t: a.t, d: a.d, r: a.r, rf: a.rf, ft, fd: a.fd } : { r: a.r, x: a.x, rv: a.rv, ft, fv }), ...pesos, ...extra, v: 1, k, ...(idioma ? { l: idiomaLibro(idioma) } : {}) });
@@ -103,7 +115,9 @@ export const enlaceDeMarca = (m, idioma, opciones) => {
 export function enlaceDeMarcaEnLibro(m, o = {}) {
   const x = objeto(o), libro = x.notas && typeof x.notas === 'object' ? x.notas : null;
   const fv = libro && objeto(m).type === 'citaBiblica' ? letraDeVersos(libro.letraVersos) : undefined;
-  return enlaceDeMarca(m, x.idioma, { fv, estilo: libro ? estiloDeNotas(libro) : undefined });
+  /* el papel del capitulo (`papelCapitulo`), si lo dice, decide el sello de papel oscuro; si no, el del libro */
+  const papel = leerColor(x.papelCapitulo);
+  return enlaceDeMarca(m, x.idioma, { fv, estilo: libro ? estiloDeNotas(libro) : undefined, ...(papel ? { oscuro: esOscuro(papel) } : {}) });
 }
 
 /* UN «PASAJE BÍBLICO» (el bloque con su texto y su referencia, tipos/pasaje.js) TAMBIEN ES UNA CITA DEL LIBRO: su referencia
@@ -124,7 +138,8 @@ export function marcaDePasaje(attrs, idioma) {
   return c ? marcaLimpia({ type: 'citaBiblica', attrs: { r: c.r, x: sinAdorno(ref) || ref } }) : null;
 }
 
-/* Recorre el texto de los capitulos (el JSON del editor, o `{ doc }`) y da cada marca de nota que encuentra, EN EL ORDEN DEL
+/* Recorre el texto de los capitulos (el JSON del editor, o `{ doc }`) y da cada marca de nota que encuentra como [marca, impreso]
+   (impreso: sale del texto del libro, donde el PDF ya trae el marcador; un area o un pasaje no), EN EL ORDEN DEL
    LIBRO (capitulo por capitulo, de arriba abajo): la pila se llena al reves para sacar primero lo primero. Cuentan tambien las
    areas de nota de una pagina de PDF o de diseño y la referencia de un «Pasaje bíblico», con la misma limpieza que al sacar el
    PDF: de una pagina solo sus primeros OBJETOS_HOJA objetos (tipos/objetos.limpiarObjetos), y la nota del area limpia.
@@ -140,13 +155,13 @@ function* marcasDe(contenidos, idioma) {
   while (pila.length && vistos < 200000) {
     const n = pila.pop();
     vistos++;
-    if (n.type === 'text') { for (const m of Array.isArray(n.marks) ? n.marks : []) if (esMarcaNota(objeto(m).type)) yield m; continue; }
+    if (n.type === 'text') { for (const m of Array.isArray(n.marks) ? n.marks : []) if (esMarcaNota(objeto(m).type)) yield [m, true]; continue; }
     if (n.type === 'paginaLibre') {
       const objetos = objeto(n.attrs).objetos;
       for (const o of Array.isArray(objetos) ? objetos.slice(0, OBJETOS_HOJA) : []) {
         if (objeto(o).tipo !== 'nota') continue;
         const m = marcaLimpia(o.marca);
-        if (m) yield m;
+        if (m) yield [m, false];
       }
       continue;
     }
@@ -155,7 +170,7 @@ function* marcasDe(contenidos, idioma) {
       if (!ref) continue;
       if (!leidas.has(ref)) { if (pasajes >= PASAJES_MAX) continue; pasajes++; leidas.set(ref, marcaDePasaje({ referencia: ref }, idioma)); }
       const m = leidas.get(ref);
-      if (m) yield m;
+      if (m) yield [m, false];
       continue;
     }
     if (Array.isArray(n.content)) for (let i = n.content.length - 1; i >= 0; i--) pila.push(objeto(n.content[i]));
@@ -166,7 +181,7 @@ function* marcasDe(contenidos, idioma) {
    versiculos y el mismo estilo que lleva el PDF (asi la cuenta de «Compartir» sale igual que la del PDF) */
 export function hrefsDeNotas(contenidos, idioma, opciones) {
   const salida = new Set();
-  for (const m of marcasDe(contenidos, idioma)) { const h = enlaceDeMarca(m, idioma, opciones); if (h) salida.add(h); }
+  for (const [m, impreso] of marcasDe(contenidos, idioma)) { const h = enlaceDeMarca(m, idioma, { ...opciones, impreso }); if (h) salida.add(h); }
   return salida;
 }
 
@@ -175,7 +190,7 @@ export function hrefsDeNotas(contenidos, idioma, opciones) {
 export function versionDelLibro(contenidos) {
   const cuenta = new Map(), ultimaVez = new Map();
   let i = 0;
-  for (const m of marcasDe(contenidos)) {
+  for (const [m] of marcasDe(contenidos)) {
     const n = notaDeMarca(m);
     i++;
     if (n && n.k === 'c' && n.rv) { cuenta.set(n.rv, (cuenta.get(n.rv) || 0) + 1); ultimaVez.set(n.rv, i); }

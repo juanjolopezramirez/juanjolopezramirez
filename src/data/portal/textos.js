@@ -371,6 +371,26 @@ export const PORTAL_TEXTOS = {
         enQuieto: 'Tu equipo pide menos movimiento: aquí y en el lector se ve sin moverse.',
         enGuardar: 'Guardar', enGuardado: 'Estilo guardado. Se ve en el lector al sacar el PDF otra vez.', enNoGuardo: 'No se pudo guardar. Inténtalo otra vez.',
         enSinLibro: 'Abre un libro primero.',
+        /* «Estilo de las notas» > «Cómo se marcan»: el resaltado de las citas y las definiciones (lector/resalteNota.js) */
+        rsTitulo: 'Cómo se marcan', rsEstilo: 'Estilo', rsColor: 'Color', rsCada: 'Cada cuánto', rsSegundos: '{n} s',
+        rsMuestra: 'Así se ve en la página', rsPapel: 'Sobre el papel de tu libro: {papel}.', rsPapelClaro: 'claro', rsPapelOscuro: 'oscuro',
+        rsOtraVez: 'Ver la marca otra vez', rsPorDefecto: 'Por defecto.',
+        rsQuieto: 'Tu equipo pide menos movimiento: aquí y en el lector se ve sin moverse.',
+        rsSoloLector: 'Se ve en el lector. El PDF impreso queda limpio.', rsImpresoColor: 'También sale en el PDF impreso.', rsImpresoLinea: 'También sale en el PDF impreso.',
+        rsTexto: {
+          cita: ['Antes de nacer ya eras conocido, dice ', 'Jeremías 1:4-5', ', y lo canta el Salmo 139.'],
+          definicion: ['La ', 'gracia', ' no se compra: se recibe con las manos abiertas.']
+        },
+        rsEstilos: {
+          lineas: { nombre: 'Líneas', ayuda: 'Puntos de oro debajo de la palabra. Como hasta ahora.' },
+          resaltador: { nombre: 'Resaltador', ayuda: 'Como un marcador de color.' },
+          luz: { nombre: 'Luz', ayuda: 'Un calor suave y, de vez en cuando, una luz que pasa.' },
+          margen: { nombre: 'Marca al margen', ayuda: 'Una estrella en el margen, junto al renglón.' },
+          tinta: { nombre: 'Tinta', ayuda: 'Un lavado de oro que aparece una vez, al llegar a la página.' },
+          pincel: { nombre: 'Pincel', ayuda: 'Un trazo a mano, en oro. Se dibuja al llegar.' },
+          brillo: { nombre: 'Brillo al pasar', ayuda: 'Un hilo de oro que brilla al tocarlo.' }
+        },
+        rsTonos: { amarillo: 'Amarillo', naranja: 'Naranja', oro: 'Oro', salvia: 'Salvia', rosa: 'Rosa suave', celeste: 'Celeste' },
         enLetras: 'Letras', enLetraTitulo: 'Letra del título', enLetraSiempre: 'La de siempre (Young Serif)',
         enLetraDefAyuda: 'Si una definición tiene su propia letra, se queda con la suya.',
         /* El grosor de cada parte (A1): solo se ofrece si la letra tiene más de uno */

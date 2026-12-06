@@ -5804,8 +5804,9 @@ html[data-tema="claro"] .book-panel[data-lector] {
 .lector__info-otra:hover { text-decoration-thickness: 2.5px; }
 
 /* La palabra o la cita que se puede tocar dentro de la pagina: un punteado de oro debajo, y al pasar o al llegar con el
-   teclado, el oro la cubre. El dedo cabe aunque la palabra sea corta. */
-.flip__nota { border-bottom: 2px dotted var(--ring); border-radius: 2px; }
+   teclado, el oro la cubre. El dedo cabe aunque la palabra sea corta. El oro es `--ring-700` (4,2 a 1 sobre el papel claro; con
+   `--ring` daba 2,7): una marca necesita 3 a 1. Una nota con estilo propio (resalte.css, `data-rs`) elige el suyo segun el papel. */
+.flip__nota { border-bottom: 2px dotted var(--ring-700); border-radius: 2px; }
 .flip__nota::before { content: ""; position: absolute; inset: -8px -4px; }
 .flip__nota:hover, .flip__nota:focus-visible { background: rgb(192 138 46 / .22); }
 .flip__nota:focus-visible { outline: 2px solid #16231A; outline-offset: 1px; }

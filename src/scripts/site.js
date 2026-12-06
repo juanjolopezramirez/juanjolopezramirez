@@ -1783,6 +1783,8 @@ function initBook() {
   let fb = null;
   let fbInfo = null;
   let fbGen = 0;
+  /* El resaltado de las notas de este libro (lector/resalteLector.js): las animaciones de sus paginas. Se para al cerrar y al armar de nuevo. */
+  let controlResalte = null;
   let heavy = false;     // la hoja que gira ahora es de carton
   /* Cuanto tarda en girar: la hoja, casi lo que tarda en caer la
      grabacion; el carton, lo que tarda la grabacion lenta de las tapas. */
@@ -2255,6 +2257,7 @@ function initBook() {
 
   function closeFlip() {
     fbGen++;
+    if (controlResalte) { controlResalte.parar(); controlResalte = null; }
     /* Un viaje de «Abrir en…» que esperaba en la tapa no sigue con el libro cerrado */
     if (destinoEnCurso) { const x = destinoEnCurso; destinoEnCurso = null; x.cancelar(); }
     /* Al cerrar el libro se olvida de donde se salto, y lo que giraba se corta */
@@ -2318,7 +2321,12 @@ function initBook() {
     /* Un boton con su aspecto (`&b=`) dice «Copiado» con la letra del libro si esta en la lista de las notas: tambien la pide */
     const conAspecto = Array.isArray(texts) && texts.some((x) => x && Array.isArray(x.links) && x.links.some((L) => L && typeof L.href === 'string' && L.href.includes('&b=') && pareceBoton(L.href, { origenes: ORIGENES_NOTA })));
     const leerNota = conNotas || conAspecto ? await import('./lector/notaEnPdf.js').catch(() => null) : null;
+    /* Como se MARCA cada nota en la pagina (etapa 7): solo si el libro trae notas; sin ello se ven como siempre */
+    const leerResalte = conNotas && leerNota ? await import('./lector/resalteLector.js').catch(() => null) : null;
     if (gen !== fbGen) return;
+    if (controlResalte) { controlResalte.parar(); controlResalte = null; }
+    if (leerResalte) controlResalte = new leerResalte.ControlResalte();
+    const altoPag = flipSize(info.ratio).ph;
     if (boot) {
       hojasLibro = Array.isArray(texts) ? texts : [];
       datosIndice = null;
@@ -2413,6 +2421,9 @@ function initBook() {
           : copia ? tl('copiarMsg') : L.href || tl('paginaDe').replace('{n}', L.page + 1).replace('{t}', n));
         Object.assign(a.style, { left: L.x * 100 + '%', top: L.y * 100 + '%', width: L.w * 100 + '%', height: L.h * 100 + '%' });
         pg.appendChild(a);
+        /* El estilo de la nota (resaltado): el sello en el boton y sus capas, sobre la imagen y despues del boton. Una nota de antes
+           (sin sello) se queda con el punteado de siempre. */
+        if (nota && leerResalte) leerResalte.armarResalte(controlResalte, { doc: d, a, nota, pg, lugar: L, altoPagina: altoPag, p: i, indice: i * 31 + pg.childElementCount });
       });
       imgs.push(img);
       els.push(pg);

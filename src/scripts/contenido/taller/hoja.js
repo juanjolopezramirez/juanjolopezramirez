@@ -20,6 +20,7 @@ import { conMinis, entradasDe, esContraportada, hayPortada, hojasDeIndice, lugar
 import { arbolDeMarcas, CSS_MARCAS, marcasDeLibre } from './MarcasLibre.js';
 import { cuentaDeImpresion, folioDeImpresion } from './Numeracion.js';
 import { cssRenglones } from './Renglones.js';
+import { cssResalteDeLibro } from './notasLibro.js';
 
 const tieneClase = (n, c) => !!n && ((n.clase || '').split(' ').includes(c) || (n.hijos || []).some((h) => tieneClase(h, c)));
 
@@ -83,7 +84,7 @@ ${CSS_SUBETAPA}
 ${CSS_MARCAS}
 ${cssImagenAlta(c.enPixeles())}
 ${porLetra}
-${porTitulo}${cssRenglones(c.renglones)}`;
+${porTitulo}${cssRenglones(c.renglones)}${cssResalteDeLibro(c.notas)}`;
 }
 
 /* UNA IMAGEN NO PASA DE LA CAJA DEL TEXTO. Una imagen entera no se parte: si es mas alta que la hoja se sale de su columna y

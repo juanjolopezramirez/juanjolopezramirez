@@ -14,6 +14,8 @@ import { el, txt } from './tipos/ayuda.js';
 import { VERSION_CONTENIDO } from './Migrar.js';
 import { palabraLimpia, rolLimpio } from './IndiceLibro.js';
 import { enlaceDeMarca, esMarcaNota, estiloDeNotas, letraDeVersos } from './notasLibro.js';
+import { nombreDeTono, tonoSobrePapel } from '../../lector/resalteNota.js';
+import { esOscuro, leerColor } from '../../lector/colorNota.js';
 import { conContextoBoton } from './tipos/boton.js';
 
 export const TOPE_BYTES = 3 * 1000 * 1000;
@@ -144,8 +146,16 @@ export function llavesDe(contenido) {
 function conNota(nodo, m, o) {
   const libro = o.notas && typeof o.notas === 'object' ? o.notas : null;
   const fv = libro && m.type === 'citaBiblica' ? letraDeVersos(libro.letraVersos) : undefined;
-  const href = enlaceDeMarca(m, o.idioma, { fv, estilo: libro ? estiloDeNotas(libro) : undefined });
-  return href ? el('a', `nota ${m.type === 'definicion' ? 'nota--def' : 'nota--cita'}`, [nodo], { href }) : nodo;
+  /* `impreso`: el marcador del «Resaltador» ya sale impreso en la pagina (hoja.js), el lector no lo pinta de nuevo.
+     El PAPEL de su capitulo (`o.papelCapitulo`) decide el sello de papel oscuro y el tono del marcador impreso (resalteNota.
+     tonoSobrePapel: el claro sobre papel claro, el bajo sobre oscuro, y uno que se distinga sobre un papel de color); sin el
+     (la mesa), el del libro. */
+  const estilo = libro ? estiloDeNotas(libro) : undefined;
+  const papel = leerColor(o.papelCapitulo);
+  const href = enlaceDeMarca(m, o.idioma, { fv, estilo, impreso: true, ...(papel ? { oscuro: esOscuro(papel) } : {}) });
+  const deClase = estilo ? estilo[m.type === 'definicion' ? 'd' : 'c'] : null;
+  const marcador = href && papel && deClase && deClase.h === 'r' ? { 'background-color': tonoSobrePapel(nombreDeTono(deClase.hc), o.papelCapitulo) } : {};
+  return href ? el('a', `nota ${m.type === 'definicion' ? 'nota--def' : 'nota--cita'}`, [nodo], { href }, marcador) : nodo;
 }
 
 function marcado(n, o = {}) {

@@ -387,7 +387,8 @@ await ok('notaDeMarca y enlaceDeMarca llevan la letra del libro solo a las citas
 await ok('hrefsDeNotas cuenta lo mismo con la letra (el aviso de «Compartir» sigue cuadrando con el PDF)', () => {
   const caps = [doc(parrafo(texto('a', [marcaCita({ r: 'JHN.3.16', rv: 'NVI' })]), texto('b', [marcaCita({ r: 'JHN.3.17' })]), texto('c', [marcaDef({ t: 'c' })]))),
     doc(parrafo(texto('d', [marcaCita({ r: 'JHN.3.16', rv: 'NVI' })]), texto('e', [marcaDef({ t: 'c' })])))];
-  const sin = NL.hrefsDeNotas(caps, 'es'), con = NL.hrefsDeNotas(caps, 'es', { fv: 'estonia' });
+  const estilo = NL.estiloDeNotas(new ConfigPagina({ notas: { letraVersos: 'estonia' } }).notas);
+  const sin = NL.hrefsDeNotas(caps, 'es'), con = NL.hrefsDeNotas(caps, 'es', { fv: 'estonia', estilo });
   assert.equal(sin.size, 3);
   assert.equal(con.size, sin.size);
   const citas = [...con].map((h) => N.notaDeEnlace(h)).filter((x) => x.k === 'c');
@@ -414,14 +415,14 @@ await ok('al sacar el PDF, la letra se ESCRIBE: la elegida, o Bricolage Grotesqu
   assert.equal(N.notaDeEnlace(buscar(sueltos, (x) => x.tag === 'a' && /nota--cita/.test(x.clase)).attrs.href).fv, undefined);
 });
 await ok('ConfigPagina guarda la letra del libro (solo de la lista) y la devuelve en aDatos', () => {
-  const vacias = { letraVersos: '', colores: { cita: { claro: ['', ''], oscuro: ['', ''] }, definicion: { claro: ['', ''], oscuro: ['', ''] } }, entrada: '', bucle: '', tituloRef: '', tituloDef: '', pesos: '' };
+  const vacias = { letraVersos: '', colores: { cita: { claro: ['', ''], oscuro: ['', ''] }, definicion: { claro: ['', ''], oscuro: ['', ''] } }, entrada: '', bucle: '', tituloRef: '', tituloDef: '', pesos: '', resalte: '' };
   assert.deepEqual(new ConfigPagina({}).notas, vacias);
   assert.deepEqual(new ConfigPagina({}).aDatos().notas, vacias);
   assert.equal(new ConfigPagina({ notas: { letraVersos: 'lora' } }).aDatos().notas.letraVersos, 'lora');
   for (const v of ['Lora', 'x', '__proto__', 3, null]) assert.equal(new ConfigPagina({ notas: { letraVersos: v } }).notas.letraVersos, '', String(v));
   assert.equal(new ConfigPagina({ notas: 'estonia' }).notas.letraVersos, '');
   /* lo de mas no entra */
-  assert.deepEqual(Object.keys(new ConfigPagina({ notas: { letraVersos: 'lora', otra: 1 } }).aDatos().notas), ['letraVersos', 'colores', 'entrada', 'bucle', 'tituloRef', 'tituloDef', 'pesos']);
+  assert.deepEqual(Object.keys(new ConfigPagina({ notas: { letraVersos: 'lora', otra: 1 } }).aDatos().notas), ['letraVersos', 'colores', 'entrada', 'bucle', 'tituloRef', 'tituloDef', 'pesos', 'resalte']);
 });
 await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (como lo cuenta jsonb::text)', () => {
   /* Postgres escribe jsonb con «, » y «: »: se mide igual */
@@ -443,7 +444,7 @@ await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (
     papel: '#123456', letras: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [fuente(i), '#123456'])), titulos: { t1: '#123456', t2: '#123456', t3: '#123456' },
     colores: Array.from({ length: 20 }, (_, i) => '#1234' + String(i % 100).padStart(2, '0')),
     cuerpo: { fuente: fuente(1), tamanoPt: 11.5, interlinea: 1.55 }, capital: { estilo: 'sencilla', fuente: fuente(2), lineas: 3, separaMm: 1.5 }, cita: { fuente: fuente(3), tamanoPt: 100, sangriaMm: 4.7, cursiva: false },
-    notas: { letraVersos: 'bricolage-grotesque', colores: { cita: { claro: ['#123456', '#123456'], oscuro: ['#123456', '#123456'] }, definicion: { claro: ['#123456', '#123456'], oscuro: ['#123456', '#123456'] } }, entrada: 'aparece', bucle: 'respira', tituloRef: 'bricolage-grotesque', tituloDef: 'bricolage-grotesque', pesos: '9999' }
+    notas: { letraVersos: 'bricolage-grotesque', colores: { cita: { claro: ['#123456', '#123456'], oscuro: ['#123456', '#123456'] }, definicion: { claro: ['#123456', '#123456'], oscuro: ['#123456', '#123456'] } }, entrada: 'aparece', bucle: 'respira', tituloRef: 'bricolage-grotesque', tituloDef: 'bricolage-grotesque', pesos: '9999', resalte: 'zr30pa04' }
   }).aDatos();
   assert.equal(Object.keys(peor.letras).length, 40, 'el tope de letras se cumplio');
   assert.equal(peor.lomo.imagen.ruta.length, 200, 'la imagen del lomo (ruta de 200 letras) entra en el peor caso');
@@ -454,6 +455,7 @@ await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (
   assert.equal(notas.pesos, '9999', 'el grosor (A1) entra en el peor caso');
   assert.deepEqual(peor.apertura, { tapaMs: 3000 }, 'la apertura (etapa 3) entra en el peor caso');
   assert.equal(peor.renglones.length, 30, 'los renglones (etapa 5) entran en el peor caso');
+  assert.equal(notas.resalte, 'zr30pa04', 'el resaltado (etapa 7) entra en el peor caso: 8 letras');
   const total = bytes(peor), sinNotas = bytes(sin);
   console.log(`      (peor caso: ${total} de ${PAGINA_BYTES_MAX} bytes; las notas, ${total - sinNotas})`);
   assert.ok(total <= PAGINA_BYTES_MAX, `peor caso: ${total} bytes`);

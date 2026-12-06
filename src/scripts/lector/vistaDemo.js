@@ -19,9 +19,13 @@
    llamarla «Mateo 4:3»), colores por tema (uno oscuro sobre el papel oscuro, que el lector debe tirar) y un efecto distinto
    en cada nota (en un libro de verdad es uno para todas), para verlos todos.
    El lomo de «Ver el lomo» (lector/lomo.js) viaja en la primera hoja, con una imagen pequeña dibujada aqui.
+   El RESALTADO de las notas (etapa 7): sin pedir nada, las citas salen en «Resaltador» amarillo y la definicion en «Líneas» (lo
+   de siempre del libro). Para ver los otros: `?rs=zb` (una letra por clase: la de las citas y la de las definiciones, las del
+   enlace: l r z m t p b; `?rs=z` solo las citas), `&seg=5` (los segundos de la luz) y `&papel=oscuro` (paginas oscuras, con su sello).
    Abrir: /es/vista/?demo#k=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA (o /en/vista/… : el mismo libro en ingles). */
 import { estadoDe, huella, leerToken } from '../contenido/taller/Enlaces.js';
 import { enlaceDeNota } from './notaEnPdf.js';
+import { RESALTE_DEFECTO, ESTILOS_RESALTE, LETRA_ESTILO, sellosDeResalte } from './resalteNota.js';
 import { enlaceDeCopia } from './copiaEnPdf.js';
 import { enlaceDeCopiaConAspecto, enlaceDeIr } from './botonEnPdf.js';
 
@@ -117,9 +121,11 @@ function pagina(partes, i, n, X) {
   c.width = W; c.height = H;
   const g = c.getContext('2d');
   const tapa = i === 0 || i === n - 1;
-  g.fillStyle = tapa ? '#263B28' : '#F6F3EA';
+  const noche = X.oscuro === true;
+  g.fillStyle = tapa ? '#263B28' : noche ? '#1D2E1F' : '#F6F3EA';
   g.fillRect(0, 0, W, H);
-  g.fillStyle = tapa ? '#F1EFE9' : '#23302A';
+  const tinta = noche ? '#F1EFE9' : '#23302A';
+  g.fillStyle = tapa ? '#F1EFE9' : tinta;
   g.textBaseline = 'alphabetic';
   const links = [];
   const texto = [];
@@ -148,7 +154,7 @@ function pagina(partes, i, n, X) {
         : { e: 'duolingo', f: D.f, c: '#ffffff', s: D.s, lh: LEDGE / H, rr: r / H, n: 1, x: s, fu: D.fu, fs: 32 / H, pf: '#f6f3ea', ...(k !== 'id' ? { k: X.copiado } : {}) };
       const href = k === 'id' ? enlaceDeIr('https://example.com/', aspecto) : enlaceDeCopiaConAspecto(X.copia, aspecto);
       links.push({ ...caja(x0, y - 46, w, alto), href });
-      g.fillStyle = '#23302A';
+      g.fillStyle = tinta;
       y += linea; texto.push(s);
       continue;
     }
@@ -163,7 +169,7 @@ function pagina(partes, i, n, X) {
       g.fillText(s, M + 32, y);
       const href = k === 'k' ? enlaceDeCopia(X.copia) : 'https://juanjolopezramirez.com/nota/#n=bm9lc3VuYW5vdGE';
       links.push({ ...caja(M, y - 44, w, 64), href });
-      g.fillStyle = '#23302A';
+      g.fillStyle = tinta;
       y += linea; texto.push(s);
       continue;
     }
@@ -181,7 +187,7 @@ function pagina(partes, i, n, X) {
     texto.push(s);
     if (k === 'p' && /[.!?]$/.test(s)) { y += linea * 1.4; x = M; }
   }
-  if (!tapa) { g.font = '400 26px Georgia, serif'; g.fillStyle = '#55625A'; g.fillText(String(i), W / 2 - 8, H - 70); }
+  if (!tapa) { g.font = '400 26px Georgia, serif'; g.fillStyle = noche ? '#B9C2B6' : '#55625A'; g.fillText(String(i), W / 2 - 8, H - 70); }
   return { url: c.toDataURL('image/jpeg', 0.86), text: texto.join(' ').replace(/\s+/g, ' ').trim(), links };
 }
 
@@ -211,8 +217,27 @@ function lomoDeMuestra(titulo) {
   return { c: '#5a2431', t: '#f1efe9', x: titulo.slice(0, 40), g: 0.09, img: webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/png') };
 }
 
+/* El resaltado de la muestra (etapa 7): lo de siempre, o lo que pida la direccion (`?rs=zb&seg=5&papel=oscuro`) */
+function resaltadoDeMuestra() {
+  const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+  const letra = (c) => Object.keys(LETRA_ESTILO).find((k) => LETRA_ESTILO[k] === c);
+  const pedido = q.get('rs') || '', seg = q.has('seg') ? Number(q.get('seg')) : NaN;
+  const base = { c: { ...RESALTE_DEFECTO.c }, d: { ...RESALTE_DEFECTO.d } };
+  for (const [i, k] of ['c', 'd'].entries()) {
+    const e = letra(pedido[i]);
+    if (e && ESTILOS_RESALTE.includes(e)) base[k].estilo = e;
+    if (Number.isFinite(seg)) base[k].segundos = seg;
+  }
+  const oscuro = q.get('papel') === 'oscuro';
+  return { oscuro, sellos: sellosDeResalte(base, { oscuro }) };
+}
+
 function libroDeMuestra(idioma) {
-  const X = TEXTOS[idioma];
+  const R = resaltadoDeMuestra();
+  const X = { ...TEXTOS[idioma], oscuro: R.oscuro };
+  /* el resaltado: el sello de cada clase en cada nota (las citas del texto van sin el marcador impreso: lo pinta el lector) */
+  X.def = { ...X.def, ...R.sellos.d };
+  for (const k of ['c1', 'c2', 'c3', 'c4']) X[k] = { ...X[k], ...R.sellos.c };
   const n = X.paginas.length;
   const hechas = X.paginas.map((p, i) => pagina(p, i, n, X));
   const hojas = hechas.map((p, i) => {

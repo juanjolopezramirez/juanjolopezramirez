@@ -18,9 +18,13 @@
    ve como siempre. En una cita, ft es la letra de su titulo (la del libro para todas sus referencias; sin ella, Young Serif).
    wt / wd el grosor del titulo y del texto (descripcion o versiculos): un numero 100-900 de cien en cien, solo si su letra
    (ft; fd o fv) lo tiene (pesosDeFuente); si no, se tira.
+   h / hc / hz / hn / hb como se MARCA la nota en la pagina (resalteNota.js): la letra del estilo, la del tono (solo el
+   resaltador), los segundos de la luz (4-30), 1 si el papel del libro es oscuro y 1 si el PDF ya trae el marcador impreso. Una
+   nota sin `h` es de antes y se ve como siempre.
 
    Puro: sin pagina, sin red. Lo usaran el lector, la pagina /nota/ y el Taller. Todo lo que llega se trata como hostil. */
 import { deCanonica, rotulo, VERSION_GATEWAY } from '../biblia/referencias.js';
+import { limpiarSello } from './resalteNota.js';
 
 export const ORIGEN_NOTA = 'https://juanjolopezramirez.com';
 export const RUTA_NOTA = '/nota/';
@@ -157,6 +161,7 @@ export function limpiarNota(x) {
   for (const k of ['cl', 'cd']) { const par = propia(x, k) ? parDeColores(x[k]) : null; if (par) n[k] = par; }
   if (entradaValida(x.ee)) n.ee = x.ee;
   if (bucleValido(x.el)) n.el = x.el;
+  Object.assign(n, limpiarSello(x));
   if (x.l === 'es' || x.l === 'en') n.l = x.l;
   return n;
 }
@@ -239,7 +244,7 @@ export function enlaceDeNota(nota, { origen = ORIGEN_NOTA } = {}) {
   const ruta = rutaDeNota(origen);
   if (!n || !ruta) return null;
   /* Siempre en el mismo orden: la misma nota da el mismo enlace */
-  const orden = n.k === 'd' ? ['v', 'k', 't', 'd', 'r', 'rf', 'ft', 'fd', 'wt', 'wd', 'cl', 'cd', 'ee', 'el', 'l'] : ['v', 'k', 'r', 'x', 'rv', 'ft', 'fv', 'wt', 'wd', 'cl', 'cd', 'ee', 'el', 'l'];
+  const orden = n.k === 'd' ? ['v', 'k', 't', 'd', 'r', 'rf', 'ft', 'fd', 'wt', 'wd', 'cl', 'cd', 'ee', 'el', 'h', 'hc', 'hz', 'hn', 'hb', 'l'] : ['v', 'k', 'r', 'x', 'rv', 'ft', 'fv', 'wt', 'wd', 'cl', 'cd', 'ee', 'el', 'h', 'hc', 'hz', 'hn', 'hb', 'l'];
   const plano = {};
   for (const k of orden) if (n[k] !== undefined) plano[k] = n.k === 'd' && k === 'r' ? { ...n.r } : Array.isArray(n[k]) ? [...n[k]] : n[k];
   const href = ruta + '#n=' + aBase64Url(new TextEncoder().encode(JSON.stringify(plano)));

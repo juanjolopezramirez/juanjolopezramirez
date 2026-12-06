@@ -4,7 +4,10 @@
      - el GROSOR de cada parte (pesos), debajo de su letra y solo si esa letra tiene mas de uno;
      - los colores: de las referencias biblicas (titulo y versiculos) y de las definiciones (palabra y descripcion), cada uno
        para el tema claro y para el oscuro del lector ('' = el de siempre);
-     - el efecto al abrir y el movimiento suave mientras esta abierta (la lista fija del lector: notaEnPdf.js).
+     - el efecto al abrir y el movimiento suave mientras esta abierta (la lista fija del lector: notaEnPdf.js);
+     - COMO SE MARCA cada clase de nota en la pagina (etapa 7: lector/resalteNota.js): un estilo por clase (Lineas, Resaltador, Luz,
+       Marca al margen, Tinta, Pincel, Brillo al pasar), el color del resaltador y cada cuantos segundos pasa la luz, con una
+       muestra viva sobre el papel del libro (ConfigPagina.notas.resalte).
    Se ve en vivo sobre los dos papeles del lector (colorNota.js), con los mismos efectos que el lector (efectosNota.js). Un
    color que se lee poco (menos de 4.5 a 1) se avisa, no se prohibe; el lector, con menos de 3 a 1, usa el de siempre.
 
@@ -18,6 +21,8 @@ import { FUENTES_NOTA, ENTRADAS_NOTA, BUCLES_NOTA, colorNota, entradaValida, buc
 import { PAPEL_NOTA, TINTA_NOTA, ORO_NOTA, CONTRASTE_AVISO, CONTRASTE_LECTOR, contraste } from '../../../../lector/colorNota.js';
 import { animarNota, reducido } from '../../../../lector/efectosNota.js';
 import { letraDeVersos, pesosDeLibro, cadenaDePesos } from '../../../../contenido/taller/notasLibro.js';
+import { ESTILOS_RESALTE, TONOS_RESALTE, LUZ_MIN, LUZ_MAX, RESALTE_DEFECTO, resalteDeLibro, cadenaDeResalte, sellosDeResalte, tonoDe, acotarSegundos } from '../../../../lector/resalteNota.js';
+import { ControlResalte, armarResalte } from '../../../../lector/resalteLector.js';
 
 const poner = (t, datos) => String(t || '').replace(/\{(\w+)\}/g, (m, k) => (datos && datos[k] !== undefined ? String(datos[k]) : m));
 function h(tag, attrs = {}, hijos = []) {
@@ -35,6 +40,9 @@ let cuenta = 0;
 const TEMAS = ['claro', 'oscuro'];
 const TIPOS = ['cita', 'definicion'];
 const LETRAS_GRANDES = new Set(['estonia', 'petemoss']);
+const CLASE_DE_TIPO = { cita: 'c', definicion: 'd' };
+/* Lo que imprime el PDF del resaltador (hoja.js / resalteNota.cssImpreso): el color plano con las esquinas un poco torcidas */
+const ESQUINAS_MARCADOR = '.2em .42em .26em .5em / .34em .3em .4em .26em';
 const TITULO_SIEMPRE = '"Young Serif", Georgia, serif';
 /* La muestra: lo mismo que se ve en el lector (una referencia corta y una palabra de la casa) */
 const MUESTRA = {
@@ -172,12 +180,34 @@ export class EstiloNotas {
       h('div', {}, [otraVez])
     ]);
 
+    /* Como se marcan: el estilo de la clase elegida (citas o definiciones), con su color o sus segundos, y una muestra viva */
+    this.rsPapel = h('div', { clase: 'tal-rs-papel', 'aria-hidden': 'true' });
+    this.rsEstilo = h('select', { clase: 'tal-ctl', 'aria-label': tx.rsEstilo });
+    this.rsEstilo.append(...ESTILOS_RESALTE.map((id) => h('option', { value: id, texto: tx.rsEstilos[id].nombre })));
+    this.rsAyuda = h('p', { clase: 'tal-ayuda' });
+    this.rsTonos = h('div', { clase: 'tal-rs-tonos', role: 'radiogroup', 'aria-label': tx.rsColor });
+    this.rsTonos.append(...TONOS_RESALTE.map((id) => h('label', { clase: 'tal-rs-tono', 'data-t': id }, [h('input', { type: 'radio', name: `tal-rs-tono-${this.n}`, value: id, 'aria-label': tx.rsTonos[id] }), h('span')])));
+    this.campoTonos = h('div', { clase: 'tal-nota__campo' }, [h('span', { texto: tx.rsColor }), this.rsTonos]);
+    this.rsRango = h('input', { type: 'range', clase: 'tal-rs-rango', min: LUZ_MIN, max: LUZ_MAX, step: 1, 'aria-label': tx.rsCada });
+    this.rsValor = h('span', { clase: 'tal-rs-valor', 'aria-hidden': 'true' });
+    this.campoSeg = h('label', { clase: 'tal-nota__campo' }, [h('span', { texto: tx.rsCada }), h('span', { clase: 'tal-rs-fila' }, [this.rsRango, this.rsValor])]);
+    this.rsPapelTxt = h('p', { clase: 'tal-ayuda' });
+    this.rsQuieto = h('p', { clase: 'tal-ayuda', texto: tx.rsQuieto, hidden: true });
+    const rsOtraVez = h('button', { clase: 'tal-btn', type: 'button', texto: tx.rsOtraVez });
+    rsOtraVez.addEventListener('click', () => this.pintarResalte());
+    const resaltado = h('fieldset', { clase: 'tal-nota__grupo tal-rs' }, [
+      h('legend', { texto: tx.rsTitulo }),
+      h('div', { clase: 'tal-nota__vista-caja' }, [h('span', { clase: 'tal-nota__rotulo', texto: tx.rsMuestra }), this.rsPapel, this.rsPapelTxt, this.rsQuieto]),
+      campo(tx.rsEstilo, this.rsEstilo), this.rsAyuda, this.campoTonos, this.campoSeg,
+      h('div', {}, [rsOtraVez])
+    ]);
+
     this.error = h('p', { clase: 'tal-nota__error', role: 'alert' });
     const cancelar = h('button', { clase: 'tal-btn', type: 'button', texto: tx.cancelar });
     const guardar = this.botonGuardar = h('button', { clase: 'tal-btn tal-btn--fuerte', type: 'submit', texto: tx.enGuardar });
     f.append(
       h('div', { clase: 'tal-nota__cabeza' }, [h('h2', { clase: 'tal-ajustes__titulo', id: this.id('t'), texto: tx.enVentana }), h('p', { clase: 'tal-nota__sobre', id: this.id('sobre'), texto: tx.enSobre })]),
-      tipos, muestra, colores, letras, efectos, this.error,
+      tipos, muestra, colores, letras, efectos, resaltado, this.error,
       h('div', { clase: 'tal-nota__botones' }, [cancelar, guardar])
     );
     d.append(f);
@@ -196,6 +226,15 @@ export class EstiloNotas {
     this.pw.forEach((s, i) => s.addEventListener('change', () => { this.pesos[i] = this.pedidos[i] = Number(s.value) || 0; this.pintarMuestra(); }));
     this.ftCita.addEventListener('change', () => { this.rehacerPeso(0); this.pintarMuestra(); });
     this.ftDef.addEventListener('change', () => { this.rehacerPeso(2); this.pintarMuestra(); });
+    this.selRsEstilo = new Selector(this.rsEstilo);
+    this.rsEstilo.addEventListener('change', () => { this.resalte[this.claseDe()].estilo = this.rsEstilo.value; this.verResalte(); this.pintarResalte(); });
+    this.rsTonos.addEventListener('change', (e) => { if (e.target && e.target.name === `tal-rs-tono-${this.n}`) { this.resalte[this.claseDe()].tono = e.target.value; this.verResalte(); this.pintarResalte(); } });
+    this.rsRango.addEventListener('input', () => {
+      this.resalte[this.claseDe()].segundos = acotarSegundos(Number(this.rsRango.value));
+      this.verResalte();
+      clearTimeout(this.rsReloj);
+      this.rsReloj = setTimeout(() => this.pintarResalte(), 250);
+    });
     this.selEe = new Selector(this.ee);
     this.selEl = new Selector(this.el);
     this.fv.addEventListener('change', () => { this.rehacerPeso(1); this.pintarMuestra(); });
@@ -203,7 +242,7 @@ export class EstiloNotas {
     this.el.addEventListener('change', () => this.pintarMuestra());
     cancelar.addEventListener('click', () => d.close());
     f.addEventListener('submit', (e) => { e.preventDefault(); this.guardar(); });
-    d.addEventListener('close', () => { this.pararMuestra(); this.alCerrar(); });
+    d.addEventListener('close', () => { this.pararMuestra(); this.pararResalte(); this.alCerrar(); });
   }
 
   /* ---- Abrir: lo que el libro tiene hoy ---- */
@@ -230,9 +269,13 @@ export class EstiloNotas {
     this.ee.value = entradaValida(n.entrada) ? n.entrada : '';
     this.el.value = bucleValido(n.bucle) ? n.bucle : '';
     this.error.textContent = '';
+    /* Como se marcan: lo del libro, y si su papel es oscuro (la muestra se pinta sobre el papel del libro) */
+    this.resalte = resalteDeLibro(n.resalte);
+    this.oscuro = n.oscuro === true;
     this.ponerTipo(this.tipo, true);
     if (!this.dialogo.open) this.dialogo.showModal();
     this.pintarMuestra();
+    this.pintarResalte();
     (this.tipo === 'cita' ? this.bCita : this.bDef).focus();
   }
 
@@ -248,12 +291,13 @@ export class EstiloNotas {
     for (const i of [0, 1, 2, 3]) this.verPeso(i);
     const nombres = cita ? [tx.enTituloCita, tx.enTextoCita] : [tx.enTituloDef, tx.enTextoDef];
     this.nombresFila.forEach((s, i) => { s.textContent = nombres[i]; });
+    this.verResalte();
     for (const tema of TEMAS) for (const i of [0, 1]) {
       const sel = this.selectores[`${tema}${i}`];
       sel.nombrar(`${nombres[i]}, ${tema === 'claro' ? tx.enClaro : tx.enOscuro}`.toLowerCase().replace(/^./, (l) => l.toUpperCase()));
       sel.poner(this.colores ? this.colores[this.tipo][tema][i] : '');
     }
-    if (!sinMuestra) this.pintarMuestra();
+    if (!sinMuestra) { this.pintarMuestra(); this.pintarResalte(); }
   }
 
   /* ---- El grosor ---- */
@@ -319,6 +363,62 @@ export class EstiloNotas {
     this.pintarAviso(avisos);
   }
 
+  /* ---- Como se marcan: los campos de la clase elegida y la muestra ---- */
+  claseDe() { return CLASE_DE_TIPO[this.tipo] || 'c'; }
+
+  /* Los campos dicen lo de la clase elegida; el color solo con el resaltador y los segundos solo con la luz */
+  verResalte() {
+    if (!this.resalte) return;
+    const tx = this.tx, k = this.claseDe(), r = this.resalte[k], e = tx.rsEstilos[r.estilo];
+    this.rsEstilo.value = r.estilo;
+    for (const i of this.rsTonos.querySelectorAll('input')) i.checked = i.value === r.tono;
+    this.rsRango.value = String(r.segundos);
+    this.rsRango.setAttribute('aria-valuetext', poner(tx.rsSegundos, { n: r.segundos }));
+    this.rsValor.textContent = poner(tx.rsSegundos, { n: r.segundos });
+    this.campoTonos.hidden = r.estilo !== 'resaltador';
+    this.campoSeg.hidden = r.estilo !== 'luz';
+    const impreso = r.estilo === 'resaltador' ? tx.rsImpresoColor : r.estilo === 'lineas' ? tx.rsImpresoLinea : tx.rsSoloLector;
+    this.rsAyuda.textContent = [e.ayuda, r.estilo === RESALTE_DEFECTO[k].estilo ? tx.rsPorDefecto : '', impreso].filter(Boolean).join(' ');
+    this.rsPapelTxt.textContent = poner(tx.rsPapel, { papel: this.oscuro ? tx.rsPapelOscuro : tx.rsPapelClaro });
+    this.rsQuieto.hidden = !reducido() || !['luz', 'tinta', 'pincel'].includes(r.estilo);
+  }
+
+  pararResalte() {
+    this.rsFicha = (this.rsFicha || 0) + 1;
+    clearTimeout(this.rsReloj);
+    if (this.rsFrame) cancelAnimationFrame(this.rsFrame);
+    this.rsFrame = 0;
+    if (this.rsControl) this.rsControl.parar();
+    this.rsControl = null;
+  }
+
+  /* Un renglon del libro sobre su papel, con la palabra marcada como la marcara el lector (las mismas piezas: resalteLector.js).
+     El resaltador ya sale impreso en la pagina (hoja.js): aqui tambien va en la palabra misma, y el lector no lo pinta encima. */
+  pintarResalte() {
+    this.pararResalte();
+    if (!this.resalte || !this.dialogo.open) return;
+    const tx = this.tx, k = this.claseDe(), r = this.resalte[k], ficha = this.rsFicha;
+    const [antes, palabra, despues] = tx.rsTexto[this.tipo];
+    const pal = h('span', { clase: 'tal-rs-pal', texto: palabra });
+    if (r.estilo === 'resaltador') Object.assign(pal.style, { backgroundColor: tonoDe(r.tono, this.oscuro), borderRadius: ESQUINAS_MARCADOR });
+    this.rsPapel.replaceChildren(h('p', {}, [antes, pal, despues]));
+    if (this.oscuro) this.rsPapel.setAttribute('data-oscuro', '1'); else this.rsPapel.removeAttribute('data-oscuro');
+    this.rsFrame = requestAnimationFrame(() => {
+      this.rsFrame = 0;
+      if (ficha !== this.rsFicha || !this.dialogo.open) return;
+      const P = this.rsPapel.getBoundingClientRect(), W = pal.getBoundingClientRect();
+      if (!(P.width > 0) || !(P.height > 0) || !(W.width > 0)) return;
+      const lugar = { x: (W.left - P.left) / P.width, y: (W.top - P.top) / P.height, w: W.width / P.width, h: W.height / P.height };
+      const nota = { k, ...sellosDeResalte(this.resalte, { oscuro: this.oscuro })[k], ...(r.estilo === 'resaltador' ? { hb: 1 } : {}) };
+      const a = h('span', { clase: 'flip__nota', 'aria-hidden': 'true' });
+      Object.assign(a.style, { left: `${lugar.x * 100}%`, top: `${lugar.y * 100}%`, width: `${lugar.w * 100}%`, height: `${lugar.h * 100}%` });
+      this.rsPapel.append(a);
+      this.rsControl = new ControlResalte();
+      armarResalte(this.rsControl, { doc: document, a, nota, pg: this.rsPapel, lugar, altoPagina: P.height, p: 0, indice: 3 });
+      this.rsControl.mostrar(this.rsPapel);
+    });
+  }
+
   pintarAviso(avisos) {
     const tx = this.tx, cita = this.tipo === 'cita';
     const nombre = (i) => (i === 0 ? (cita ? tx.enTituloCita : tx.enTituloDef) : (cita ? tx.enTextoCita : tx.enTextoDef));
@@ -338,7 +438,8 @@ export class EstiloNotas {
       bucle: bucleValido(this.el.value) ? this.el.value : '',
       tituloRef: fuenteValida(this.ftCita.value) ? this.ftCita.value : '',
       tituloDef: fuenteValida(this.ftDef.value) ? this.ftDef.value : '',
-      pesos: cadenaDePesos([0, 1, 2, 3].map((i) => this.pesoEfectivo(i)))
+      pesos: cadenaDePesos([0, 1, 2, 3].map((i) => this.pesoEfectivo(i))),
+      resalte: cadenaDeResalte(this.resalte)
     };
     let bien = false;
     this.guardando = true;
