@@ -4,11 +4,12 @@
    Lo que se copia del texto: negrita, cursiva, subrayado, tachado, exponente, subindice y el estilo de la letra (color, tamaño
    y fuente). Pasa por la misma regla que lo que se guarda (marcas.js → limpiarMarcas). NUNCA se copian un enlace, una
    definicion ni una cita: son datos de esa palabra, no su aspecto.
-   Lo que se copia del parrafo: si es parrafo o titulo (y su nivel) y la alineacion. Solo se pega en los bloques que la nueva
+   Lo que se copia del parrafo: si es parrafo o titulo (y su nivel), la alineacion y su espacio propio (interlinea, antes y despues). Solo se pega en los bloques que la nueva
    seleccion toma ENTEROS (como en Word: pintar unas palabras no cambia su parrafo). La letra capital no se copia: es el adorno
    de UN comienzo. */
 import { limpiarMarcas } from './marcas.js';
 import { leerReferencias } from '../../biblia/referencias.js';
+import { datosDeEspacio } from './Renglones.js';
 
 export const MARCAS_DE_ESTILO = Object.freeze(['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'textStyle']);
 const ALINEAR = ['', 'izquierda', 'centro', 'derecha', 'justificado'];
@@ -19,12 +20,12 @@ export function marcasDeEstilo(marcas) {
   return limpiarMarcas((Array.isArray(marcas) ? marcas : []).filter((m) => MARCAS_DE_ESTILO.includes(objeto(m).type)));
 }
 
-/* El estilo de un bloque: { tipo: 'paragraph' | 'heading', nivel?, alinear } o null si no es uno de esos */
+/* El estilo de un bloque: { tipo: 'paragraph' | 'heading', nivel?, alinear, interlinea?, antes?, despues? } o null si no es uno de esos */
 export function estiloDeBloque(b) {
   const o = objeto(b), a = objeto(o.attrs);
   const alinear = ALINEAR.includes(a.alinear) ? a.alinear : '';
-  if (o.type === 'paragraph') return { tipo: 'paragraph', alinear };
-  if (o.type === 'heading' && [1, 2, 3].includes(a.level)) return { tipo: 'heading', nivel: a.level, alinear };
+  if (o.type === 'paragraph') return { tipo: 'paragraph', alinear, ...datosDeEspacio(a) };
+  if (o.type === 'heading' && [1, 2, 3].includes(a.level)) return { tipo: 'heading', nivel: a.level, alinear, ...datosDeEspacio(a) };
   return null;
 }
 
@@ -40,11 +41,12 @@ export function marcasPintadas(actuales, estilo) {
 
 /* Los atributos nuevos de un bloque tomado entero: { type, attrs } o null si no cambia nada (o no es parrafo ni titulo) */
 export function bloquePintado(bloque, estilo) {
-  const actual = estiloDeBloque(bloque), nuevo = estiloDeBloque(objeto(estilo).bloque ? { type: estilo.bloque.tipo, attrs: { level: estilo.bloque.nivel, alinear: estilo.bloque.alinear } } : null);
+  const actual = estiloDeBloque(bloque), nuevo = estiloDeBloque(objeto(estilo).bloque ? { type: estilo.bloque.tipo, attrs: { level: estilo.bloque.nivel, alinear: estilo.bloque.alinear, ...datosDeEspacio(estilo.bloque) } } : null);
   if (!actual || !nuevo) return null;
   const a = objeto(objeto(bloque).attrs);
-  if (nuevo.tipo === 'heading') return { type: 'heading', attrs: { level: nuevo.nivel, alinear: nuevo.alinear, ...(actual.tipo === 'heading' && a.id ? { id: a.id } : {}) } };
-  return { type: 'paragraph', attrs: { alinear: nuevo.alinear, capital: actual.tipo === 'paragraph' ? a.capital === true : false } };
+  const espacio = datosDeEspacio(nuevo);
+  if (nuevo.tipo === 'heading') return { type: 'heading', attrs: { level: nuevo.nivel, alinear: nuevo.alinear, ...(actual.tipo === 'heading' && a.id ? { id: a.id } : {}), ...espacio } };
+  return { type: 'paragraph', attrs: { alinear: nuevo.alinear, capital: actual.tipo === 'paragraph' ? a.capital === true : false, ...espacio } };
 }
 
 /* ¿Toma la seleccion el bloque entero? (desde su primera letra hasta la ultima) */

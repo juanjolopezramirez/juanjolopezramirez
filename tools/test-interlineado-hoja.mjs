@@ -1,0 +1,153 @@
+/* EL INTERLINEADO EN LA HOJA (etapas 5 y 6 del plan del Taller de 2026-12-05), sin navegador:
+     node tools/test-interlineado-hoja.mjs
+   Lo que pide cambios en hoja.js y tipos/objetos.js (interlineado-hunks.md): el CSS del libro (cssLibro) con los renglones por tipo, el estilo
+   de cada parrafo, titulo y cuadro de texto en la hoja de impresion, y las listas de lo permitido. Lo demas esta en tools/test-interlineado.mjs.
+   La regla de oro: un libro sin renglones pedidos produce el MISMO css de siempre, letra por letra. */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { aHoja, cssLibro, ESTILOS_HOJA } from '../src/scripts/contenido/taller/hoja.js';
+import { cadenaDeRenglones, cssRenglones, RENGLON_BASE, TIPOS_RENGLON } from '../src/scripts/contenido/taller/Renglones.js';
+import { estiloSeguro } from '../src/scripts/contenido/taller/armar.js';
+import { OBJETOS, limpiarObjetos } from '../src/scripts/contenido/taller/tipos/objetos.js';
+import { Obra } from '../src/scripts/contenido/taller/Obra.js';
+
+const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
+const leer = (r) => readFileSync(join(raiz, r), 'utf8');
+let bien = 0, mal = 0;
+async function ok(nombre, fn) {
+  try { await fn(); bien++; } catch (e) { mal++; console.log(`  FALLA  ${nombre}\n         ${e.message}`); }
+}
+const todos = (n, f, l = []) => { if (n && typeof n === 'object') { if (f(n)) l.push(n); (n.hijos || []).forEach((h) => todos(h, f, l)); } return l; };
+const capi = (id, titulo, ...bloques) => ({ id, titulo, contenido: { doc: { type: 'doc', content: bloques } } });
+const parrafo = (t, attrs) => ({ type: 'paragraph', ...(attrs ? { attrs } : {}), content: [{ type: 'text', text: t }] });
+
+console.log('el CSS del libro: igual que siempre si no se pidio nada');
+/* LO QUE DABA origin/main 1e5c5ab (antes de esta etapa): el SHA1 del css del libro, el de la hoja de impresion y el del arbol de la hoja, para las cinco
+   configuraciones de abajo y este capitulo. Un libro de antes tiene que seguir dando EXACTAMENTE esto. Si otra etapa cambia el css a proposito,
+   se vuelven a sacar de origin/main con el cambio y se actualiza aqui. */
+const SNAPSHOT = [["0ecbdc01161c8108daf17b55c0119f52ddd56c60", "19ccf60002a30547db4a6b5d4c49eeae3992f83f", "db2263a9319d54b1c33c758d4dc73bdad8ead589"], ["421885f75cff5b2a14636690d5494f3b10689197", "6246419247a0bcb67c64420547d1cf7d26ff5801", "db2263a9319d54b1c33c758d4dc73bdad8ead589"], ["dfe9d8d9b46aa3f8614ba8ab1b8a59cef0b43781", "b95a8ba539e8dc6c38390311b5e66b55a4a3561c", "db2263a9319d54b1c33c758d4dc73bdad8ead589"], ["0ecbdc01161c8108daf17b55c0119f52ddd56c60", "06b1d183c64b65b4542ef9ae213dbb4bffcdf311", "a3bd05f5e5ed52aba073958ba6f2d74aad8a7c6e"], ["0ecbdc01161c8108daf17b55c0119f52ddd56c60", "7093c6924e7c26b9f8747542fcaeb157a88990c6", "a4ae69c4588c86ac973334cea739f76a9aa0ad56"]];
+const CAPITULO = [{ id: 'a', titulo: 'Uno', contenido: { doc: { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'T' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Hola mundo' }] }, { type: 'paginaLibre', attrs: { objetos: [{ id: 'o-aaaaaaaa', tipo: 'texto', texto: 'x', x: 10, y: 10, w: 50, h: 10 }] } }] } } }];
+const sha = (t) => createHash('sha1').update(t).digest('hex');
+const MUESTRAS = [{}, { cuerpo: { interlinea: 2, tamanoPt: 12 } }, { capital: { estilo: 'sencilla' }, cita: { tamanoPct: 90 } }, { indice: { plantilla: 'linea', ver: true }, papel: '#fdf6e3', imprenta: true }, { cabeza: { ver: true }, notas: { pesos: '7030' } }];
+await ok('un libro de antes da lo MISMO que origin/main 1e5c5ab: css de la mesa, css de la hoja de impresion y arbol, por SHA1', () => {
+  assert.equal(MUESTRAS.length, SNAPSHOT.length);
+  MUESTRAS.forEach((m, i) => {
+    const h = aHoja(new Obra({ titulo: 'L', pagina: m }).aDatos(), CAPITULO, { libres: [[1, 2]] });
+    assert.deepEqual([sha(cssLibro(m)), sha(h.css), sha(JSON.stringify(h.nodos))], SNAPSHOT[i], `configuracion ${i + 1}`);
+  });
+});
+await ok('sin renglones, cssLibro es el de siempre; con ellos, lo unico que cambia es un bloque al final', () => {
+  for (const base of MUESTRAS) {
+    const css = cssLibro(base);
+    assert.ok(!/--rg-|var\(--rg/.test(css), 'ninguna variable');
+    assert.equal(cssLibro({ ...base, renglones: '' }), css);
+    assert.equal(cssLibro({ ...base, renglones: '0'.repeat(30) }), css, 'todo en cero tambien');
+    assert.equal(cssLibro({ ...base, renglones: 'basura' }), css, 'una cadena mala tampoco');
+    const cadena = cadenaDeRenglones({ t1: 1.4, t2: 1.1, cita: 2, pasaje: 1.6, listas: 1.3, cuadros: 2, indice: 1.2, antes: 4, despues: 10 });
+    const con = cssLibro({ ...base, renglones: cadena }), extra = cssRenglones(cadena);
+    assert.ok(extra.length > 100);
+    assert.ok(con.endsWith(extra), 'el bloque va al final');
+    assert.equal(con.slice(0, con.length - extra.length), css, 'lo de antes, intacto');
+  }
+});
+await ok('lo de siempre sigue donde estaba: los renglones de cada tipo, ahora los del libro', () => {
+  const css = cssLibro({});
+  assert.match(css, /\.libro h1 \{ font-size: 1\.9em; line-height: 1\.2;/);
+  assert.match(css, /\.libro h2 \{ font-size: 1\.45em; line-height: 1\.25;/);
+  assert.match(css, /\.libro h3 \{ font-size: 1\.2em; line-height: 1\.3;/);
+  assert.match(css, /\.libro p \{ margin: 0 0 \.7em;/);
+  assert.match(css, /\.libro \.pasaje blockquote \{ margin: 0; font: 2em\/1\.3 /);
+  assert.match(css, /\.libro \.pasaje--hebreo blockquote \{ font: 1\.25em\/1\.55 /);
+  const h = aHoja(new Obra({ titulo: 'L', pagina: {} }).aDatos(), [capi('a', 'Uno', parrafo('Hola'))], { libres: [[1]] });
+  assert.match(h.css, /\.obj--texto \{[^}]*line-height: 1\.3; \}/, 'los cuadros de texto: 1,3');
+  assert.deepEqual(RENGLON_BASE, { t1: 1.2, t2: 1.25, t3: 1.3, pasaje: 1.3, cuadros: 1.3 });
+});
+await ok('con renglones pedidos: cada tipo con su regla despues de la de siempre (gana la ultima)', () => {
+  const css = cssLibro({ renglones: cadenaDeRenglones({ t1: 1.5, pasaje: 1.5, antes: 6 }) });
+  assert.ok(css.indexOf('.libro h1 { line-height: var(--rg-t1); }') > css.indexOf('.libro h1 { font-size: 1.9em;'));
+  assert.ok(css.indexOf('.libro .pasaje blockquote { line-height: var(--rg-pasaje); }') > css.indexOf('.libro .pasaje blockquote { margin: 0; font: 2em/1.3'));
+  assert.ok(css.indexOf('.libro .pasaje--hebreo blockquote { line-height: calc(var(--rg-pasaje) + .25); }') > css.indexOf('.libro .pasaje--hebreo blockquote { font: 1.25em/1.55'));
+  assert.ok(css.indexOf('.libro p { margin-top: 6pt; }') > css.indexOf('.libro p { margin: 0 0 .7em;'));
+  assert.match(css, /:root \{ --rg-t1: 1\.5; --rg-pasaje: 1\.5; \}/);
+  assert.ok(!/--rg-t2|--rg-cita|--rg-listas|--rg-cuadros|--rg-indice/.test(css), 'solo lo pedido');
+});
+await ok('la hoja de impresion lleva el mismo bloque (la mesa, «Ver como libro» y el PDF comparten cssLibro)', () => {
+  const pagina = { renglones: cadenaDeRenglones({ t1: 1.5, despues: 9, cuadros: 1.8 }) };
+  const h = aHoja(new Obra({ titulo: 'L', pagina }).aDatos(), [capi('a', 'Uno', parrafo('Hola'))], { libres: [[1]] });
+  assert.ok(h.css.includes(cssLibro(pagina)), 'el css de la hoja contiene el del libro entero');
+  assert.match(h.css, /\.libro h1 \{ line-height: var\(--rg-t1\); \}/);
+  assert.match(h.css, /\.libro p \{ margin-bottom: 9pt; \}/);
+  /* Sin pedir nada, el css de la hoja no lleva ni una variable */
+  const sin = aHoja(new Obra({ titulo: 'L', pagina: {} }).aDatos(), [capi('a', 'Uno', parrafo('Hola'))], { libres: [[1]] });
+  assert.ok(!/--rg-/.test(sin.css));
+});
+
+console.log('cada parrafo, titulo y cuadro de texto: su estilo llega a la hoja');
+await ok('ESTILOS_HOJA deja pasar line-height, margin-top y margin-bottom, y armar.estiloSeguro los revisa', () => {
+  for (const k of ['line-height', 'margin-top', 'margin-bottom']) assert.ok(ESTILOS_HOJA.has(k), k);
+  for (const k of ['margin', 'margin-left', 'padding', 'position', 'display']) assert.ok(!ESTILOS_HOJA.has(k), `${k} no entra`);
+  assert.equal(estiloSeguro('line-height', '1.5'), true);
+  assert.equal(estiloSeguro('margin-top', '12pt'), true);
+});
+await ok('el arbol de la hoja lleva el estilo de cada bloque, y solo el que se pidio', () => {
+  const doc = [parrafo('Uno', { interlinea: 2, antes: 12, despues: 0 }), { type: 'heading', attrs: { level: 2, interlinea: 1.15, despues: 6 }, content: [{ type: 'text', text: 'Dos' }] }, parrafo('Tres')];
+  const h = aHoja(new Obra({ titulo: 'L', pagina: {} }).aDatos(), [capi('a', 'Uno', ...doc)], { libres: [[1]] });
+  const p = todos(h.nodos[0], (n) => n.tag === 'p'), t = todos(h.nodos[0], (n) => n.tag === 'h2');
+  assert.deepEqual(p[0].estilo, { 'line-height': '2', 'margin-top': '12pt', 'margin-bottom': '0pt' });
+  assert.deepEqual(t[0].estilo, { 'line-height': '1.15', 'margin-bottom': '6pt' });
+  assert.deepEqual(p[p.length - 1].estilo, {}, 'el que no pidio nada, sin estilo');
+  /* Todo lo que lleva pasa por la puerta de siempre */
+  for (const n of [...p, ...t]) for (const [k, v] of Object.entries(n.estilo)) assert.ok(ESTILOS_HOJA.has(k) && estiloSeguro(k, v), `${k}: ${v}`);
+});
+await ok('el cuadro de texto: su interlinea se guarda (con tope), va a la hoja, y sin ella no cambia nada', () => {
+  const base = { id: 'o-aaaaaaaa', tipo: 'texto', x: 10, y: 10, w: 50, h: 20, texto: 'Hola', tam: '14pt' };
+  assert.equal('interlinea' in OBJETOS.texto.limpiar(base), false, 'un cuadro de siempre no cambia ni una clave');
+  assert.equal(OBJETOS.texto.limpiar({ ...base, interlinea: 1.8 }).interlinea, 1.8);
+  assert.equal(OBJETOS.texto.limpiar({ ...base, interlinea: 9 }).interlinea, 4);
+  assert.equal(OBJETOS.texto.limpiar({ ...base, interlinea: .1 }).interlinea, .8);
+  for (const raro of ['2', null, NaN, {}, 'calc(1)', true]) assert.equal('interlinea' in OBJETOS.texto.limpiar({ ...base, interlinea: raro }), false, String(raro));
+  const con = OBJETOS.texto.pdf(OBJETOS.texto.limpiar({ ...base, interlinea: 1.8 }));
+  assert.equal(con.estilo['line-height'], '1.8');
+  assert.equal('line-height' in OBJETOS.texto.pdf(OBJETOS.texto.limpiar(base)).estilo, false);
+  assert.equal(limpiarObjetos([{ ...base, interlinea: 2.5 }])[0].interlinea, 2.5);
+  for (const [k, v] of Object.entries(con.estilo)) assert.ok(ESTILOS_HOJA.has(k) && estiloSeguro(k, v), `${k}: ${v}`);
+});
+
+console.log('el cableado: la cinta, el panel de Diseño y el panel de la derecha estan conectados de verdad');
+await ok('Taller.astro, Cinta.js, Taller.js, Propiedades.js y HojaLibre.js llevan lo que el menu y el panel necesitan', () => {
+  const astro = leer('src/components/portal/dev/Taller.astro'), cinta = leer('src/scripts/portal/panel/dev/taller/Cinta.js'), taller = leer('src/scripts/portal/panel/dev/Taller.js');
+  /* El lugar del menu esta en el Inicio (antes de la lista) y la cinta lo crea con ese lugar y lo mantiene al dia */
+  const inicio = astro.slice(astro.indexOf('data-grupo="inicio"'), astro.indexOf('data-grupo="insertar"'));
+  assert.ok(inicio.includes('<span data-b-interlineado></span>'), 'el lugar del menu esta en Inicio');
+  assert.ok(inicio.indexOf('data-b-alinear') < inicio.indexOf('data-b-interlineado') && inicio.indexOf('data-b-interlineado') < inicio.indexOf('data-b-marca="bulletList"'), 'entre las alineaciones y las listas');
+  assert.match(cinta, /import \{ Interlineado \} from '\.\/Interlineado\.js';/);
+  assert.match(cinta, /this\.interlineado = new Interlineado\(this\.q\('\[data-b-interlineado\]'\), \{ tx, editor: \(\) => this\.ed\(\), alError \}\);/);
+  assert.ok(cinta.indexOf('new Interlineado(') < cinta.indexOf('this.prepararPlegables();'), 'antes de preparar los menus');
+  const actualizar = cinta.slice(cinta.indexOf('  actualizar() {'));
+  assert.ok(actualizar.includes('this.interlineado.actualizar();'), 'Cinta.actualizar lo mantiene al dia');
+  /* El panel de Diseño: el campo del texto del libro sigue siendo del formulario; los demas, uno por lugar, sin nombre */
+  const panel = astro.slice(astro.indexOf('data-tal-renglones'), astro.indexOf('</details>', astro.indexOf('data-tal-renglones')));
+  assert.match(panel, /name="interlinea"/);
+  assert.match(panel, /TIPOS_RENGLON\.map/);
+  for (const k of ['antes', 'despues']) assert.ok(panel.includes(`data-rg="${k}"`), k);
+  assert.ok(panel.includes('data-rg-volver') && panel.includes('{tx.espacioJuntan}'), 'el boton y el aviso de «el mayor»');
+  assert.ok(!/<input[^>]*data-rg[^>]*name=/.test(panel), 'los de aqui no llevan nombre: no pasan por leerPagina');
+  assert.ok(TIPOS_RENGLON.length === 8);
+  assert.match(astro, /import \{ TIPOS_RENGLON \} from '[^']*Renglones\.js';/);
+  assert.ok(!/<label class="tal-corto"><span>\{tx\.renglones\}<\/span><input[^>]*name="interlinea"/.test(astro), 'el campo suelto de antes ya no esta');
+  /* Taller.js: crea el panel, lo pinta con la pagina, guarda por el camino de siempre y le da su libro al menu */
+  assert.match(taller, /import \{ PanelRenglones \} from '\.\/taller\/PanelRenglones\.js';/);
+  assert.match(taller, /this\.renglones = new PanelRenglones\(this\.m\('\[data-tal-renglones\]'\)/);
+  assert.match(taller, /this\.renglones\.pintar\(\);/);
+  assert.match(taller, /cambiarRenglones\(cadena\) \{[\s\S]*?new ConfigPagina\(\{ \.\.\.this\.obra\.pagina\.aDatos\(\), renglones: cadena \}\);[\s\S]*?this\.guardarObra\(\);[\s\S]*?this\.mesa\.repintarHojas\(\);/);
+  assert.match(taller, /this\.cinta\.interlineado\.libro = \(\) => \(this\.obra \? this\.obra\.pagina : null\);/);
+  /* El cuadro de texto: su campo en el panel de la derecha y su estilo en la mesa */
+  assert.match(leer('src/scripts/portal/panel/dev/taller/Propiedades.js'), /o\.tipo === 'texto'\) g\.append\(this\.medida\(tx\.interlineadoCuadroCorto, tx\.interlineadoCuadro,/);
+  assert.match(leer('src/scripts/portal/panel/dev/taller/HojaLibre.js'), /lineHeight: o\.interlinea \? String\(o\.interlinea\) : ''/);
+});
+
+console.log(`\n${bien} bien${mal ? `, ${mal} MAL` : ''}`);
+process.exit(mal ? 1 : 0);

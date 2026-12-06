@@ -10,6 +10,7 @@ import { textoIndice, TITULO_INDICE_MAX, PALABRA_MAX, PLANTILLAS } from './Indic
 import { limpiarLomo } from './LomoLibro.js';
 import { limpiarAviso } from './AvisoLibro.js';
 import { limpiarTapaMs, TAPA_MS } from '../../lector/apertura.js';
+import { limpiarRenglones } from './Renglones.js';
 import { AUTOR_MAX, limpiarLados, textoCabezaPropio } from './CabezaLibro.js';
 import { limpiarNumeracion } from './Numeracion.js';
 import { fuenteValida, colorNota, entradaValida, bucleValido } from '../../lector/notaEnPdf.js';
@@ -165,6 +166,9 @@ export class ConfigPagina {
       tamanoPt: mm(c.tamanoPt, 4, 72, 11),
       interlinea: mm(c.interlinea, 1, 3, 1.5, 100)
     };
+    /* El espacio entre renglones de los titulos, la cita, el pasaje, las listas, los cuadros y el contenido, y el espacio antes y
+       despues de los parrafos: treinta cifras (Renglones.js). Vacia = todo como siempre, y asi se ve un libro de antes. */
+    this.renglones = limpiarRenglones(o.renglones);
     /* La letra grande del comienzo y las citas, para todo el libro. Sin datos quedan como siempre estuvieron.
        Una letra vacia es la del libro. */
     const cap = objeto(o.capital), ci = objeto(o.cita);
@@ -250,7 +254,7 @@ export class ConfigPagina {
 
   aDatos() {
     return {
-      anchoMm: this.anchoMm, altoMm: this.altoMm, margenes: { ...this.margenes }, numeros: { ...this.numeros }, enLibres: this.enLibres, numeracion: { ...this.numeracion }, indice: { ...this.indice, imagen: { ...this.indice.imagen }, negrita: { ...this.indice.negrita } }, cuerpo: { ...this.cuerpo },
+      anchoMm: this.anchoMm, altoMm: this.altoMm, margenes: { ...this.margenes }, numeros: { ...this.numeros }, enLibres: this.enLibres, numeracion: { ...this.numeracion }, indice: { ...this.indice, imagen: { ...this.indice.imagen }, negrita: { ...this.indice.negrita } }, cuerpo: { ...this.cuerpo }, renglones: this.renglones,
       rotulo: { ...this.rotulo }, cabeza: { ...this.cabeza, partes: { ...this.cabeza.partes }, lados: { izquierda: copiaLados(this.cabeza.lados.izquierda), derecha: copiaLados(this.cabeza.lados.derecha) } }, autor: this.autor, portada: this.portada, imprenta: this.imprenta, lomo: { ...this.lomo, tapas: { ...this.lomo.tapas }, ...(this.lomo.imagen ? { imagen: { ...this.lomo.imagen } } : {}) }, aviso: { ...this.aviso }, apertura: { ...this.apertura }, papel: this.papel, letras: { ...this.letras }, titulos: { ...this.titulos }, colores: [...this.colores],
       capital: { ...this.capital }, cita: { ...this.cita }, notas: { ...this.notas, colores: copiaColores(this.notas.colores) }
     };

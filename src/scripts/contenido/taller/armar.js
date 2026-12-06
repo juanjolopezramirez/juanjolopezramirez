@@ -85,6 +85,9 @@ export function estiloSeguro(k, v) {
     case 'background-color': return HEX.test(v) || v === 'transparent';
     case 'left': case 'top': case 'width': case 'height': return MEDIDA.test(v) && Math.abs(parseFloat(v)) <= 100000;
     case 'transform': return TRANSFORMAR.test(v) && transformarEnTope(v);
+    /* El espacio propio de un parrafo o un cuadro (Renglones.js): renglones sin unidad de 0,8 a 4, y pt de 0 a 72, con un decimal */
+    case 'line-height': return /^\d(?:\.\d{1,2})?$/.test(v) && Number(v) >= 0.8 && Number(v) <= 4;
+    case 'margin-top': case 'margin-bottom': { const m = /^(\d{1,2}(?:\.\d)?)pt$/.exec(v); return !!m && Number(m[1]) <= 72; }
     case 'text-align': return ['left', 'center', 'right', 'justify'].includes(v);
     case 'grid-template-columns': return /^\d+(?:\.\d+)?fr(?: \d+(?:\.\d+)?fr){0,11}$/.test(v);
     case 'font-size': return /^\d{1,3}(?:\.\d{1,2})?(?:pt|em|%)$/.test(v);

@@ -9,6 +9,7 @@ import { icono } from './iconos.js';
 import { enlaceDeBoton, COPIA_MAX, TEXTO_MAX } from '../../../../contenido/taller/tipos/boton.js';
 import { REFERENCIA_MAX, TEXTO_MAX as PASAJE_MAX } from '../../../../contenido/taller/tipos/pasaje.js';
 import { SUBETAPA_MAX } from '../../../../contenido/taller/tipos/subetapa.js';
+import { RENGLON_BASE, leerRenglones } from '../../../../contenido/taller/Renglones.js';
 import { enBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
 import { NOMBRES_ICONO, arbolIcono } from '../../../../contenido/taller/iconosBoton.js';
 import { armar } from '../../../../contenido/taller/armar.js';
@@ -261,6 +262,8 @@ export class Propiedades {
     );
     if (o.tipo !== 'zona' && o.tipo !== 'nota') g.append(this.medida('°', tx.giro, o.rot || 0, (n) => v.cambiar({ rot: n })));
     if (o.tipo === 'texto' || o.tipo === 'boton') g.append(this.medida('pt', tx.letraPt, parseFloat(o.tam), (n) => v.cambiar({ tam: `${n}pt` })));
+    /* El espacio entre renglones del cuadro: vacio (0) es el del libro (Diseño → Renglones) */
+    if (o.tipo === 'texto') g.append(this.medida(tx.interlineadoCuadroCorto, tx.interlineadoCuadro, o.interlinea || leerRenglones(this.mesa.config().renglones).cuadros || RENGLON_BASE.cuadros, (n) => v.cambiar({ interlinea: n || null }), .05));
     l.append(this.pliegue(tx.posicion, [g]));
     const ac = crear('div', 'tal-acciones');
     if (o.tipo === 'imagen') {

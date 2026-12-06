@@ -1,0 +1,17 @@
+/* EL ESPACIO ENTRE RENGLONES (etapas 5 y 6 del plan del Taller de 2026-12-05).
+   «Interlineado ▾» en Inicio (taller/Interlineado.js) y el panel «Renglones ▾» de Diseño. Solo las medidas que faltan: los botones,
+   los campos y los paneles son los de siempre (taller.css). */
+.tal-interlineado__boton { gap: .15rem; min-width: 0; padding: 0 .3rem; }
+.tal-interlineado__boton .tal-svg { width: 16px; height: 16px; }
+.tal-interlineado__boton .tal-svg:last-child { width: 12px; height: 12px; color: var(--tiza-2); }
+.tal-interlineado__valor { min-width: 2.4ch; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--tiza-2); }
+.tal-interlineado { width: 14.5rem; gap: .35rem; }
+.tal-interlineado__rejilla { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; }
+.tal-interlineado__rejilla .tal-btn { justify-content: center; padding: 0 .3rem; font-variant-numeric: tabular-nums; }
+.tal-interlineado .tal-interlineado__fila { justify-content: flex-start; text-align: left; }
+.tal-interlineado__otro { display: grid; gap: .4rem; padding: .5rem; background: var(--consola); border: 1px solid var(--raya); border-radius: 8px; }
+.tal-interlineado__otro[hidden] { display: none; }
+.tal-interlineado__otro label { grid-template-columns: 1fr 4.6rem; align-items: center; gap: .5rem; }
+.tal-interlineado__raya { width: 100%; margin: .1rem 0; border: 0; border-top: 1px solid var(--raya); }
+.tal-renglones .tal-btn { grid-column: 1 / -1; justify-content: center; }
+.tal-renglones .tal-ctl--num { width: 100%; }

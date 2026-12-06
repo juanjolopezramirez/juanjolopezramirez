@@ -12,6 +12,7 @@ import { alineacion, el, txt } from './ayuda.js';
 import { Zona } from '../Zona.js';
 import { arbolFigura, limpiarFigura, num, opacidadCss } from '../Figuras.js';
 import { limpiarNotaArea, pdfNotaArea } from '../NotaArea.js';
+import { datosDeEspacio, estiloDeEspacio } from '../Renglones.js';
 
 export const OBJETOS_MAX = 200;
 export const TEXTO_CUADRO_MAX = 5000;
@@ -46,12 +47,15 @@ export const OBJETOS = {
   texto: {
     limpiar: (o) => ({
       id: idValido(o.id), tipo: 'texto', ...caja(o), texto: typeof o.texto === 'string' ? o.texto.slice(0, TEXTO_CUADRO_MAX) : '',
-      fuente: nombreDeFuente(o.fuente) ? o.fuente : '', tam: tamanoValido(o.tam) || '14pt', color: colorValido(o.color), alinear: alineacion(o.alinear)
+      fuente: nombreDeFuente(o.fuente) ? o.fuente : '', tam: tamanoValido(o.tam) || '14pt', color: colorValido(o.color), alinear: alineacion(o.alinear),
+      /* Su espacio entre renglones, solo si se pidio (Renglones.js); sin el, el del libro */
+      ...datosDeEspacio({ interlinea: o.interlinea })
     }),
     pdf: (o) => el('div', 'obj obj--texto', [txt(o.texto)], {}, {
       ...estiloCaja(o), 'font-size': o.tam, ...(o.color ? { color: o.color } : {}),
       ...(o.fuente ? { 'font-family': `"${o.fuente}", Georgia, serif` } : {}),
-      ...(o.alinear ? { 'text-align': CSS_ALINEAR[o.alinear] } : {})
+      ...(o.alinear ? { 'text-align': CSS_ALINEAR[o.alinear] } : {}),
+      ...estiloDeEspacio({ interlinea: o.interlinea })
     })
   },
   boton: {

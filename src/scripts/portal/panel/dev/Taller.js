@@ -37,6 +37,7 @@ import { Publicar } from './taller/Publicar.js';
 import { Ficha } from './taller/Ficha.js';
 import { Apertura } from './taller/Apertura.js';
 import { contextoDeLomo, LomoSubido } from './taller/LomoSubido.js';
+import { PanelRenglones } from './taller/PanelRenglones.js';
 import { ratioDeHoja } from '../../../contenido/taller/RevisarPdf.js';
 import { icono } from './taller/iconos.js';
 import { familiaCss } from '../../../contenido/taller/fuentes.js';
@@ -302,6 +303,8 @@ export class Taller extends Seccion {
       alFormula: () => this.mesa.nuevaFormula()
     });
     this.cinta.ponerFuentes(this.obra.fuentes);
+    /* «Interlineado ▾» lee del libro lo que valen los parrafos que no piden el suyo (taller/Interlineado.js) */
+    this.cinta.interlineado.libro = () => (this.obra ? this.obra.pagina : null);
     /* Definicion y cita biblica sobre lo elegido (una sola ventana, como la cinta) */
     this.notas = this.notas || new NotaEditor(this.m('[data-tal-cinta]'), { tx: this.tx, editor: () => (this.mesa && this.mesa.activo ? this.mesa.activo.editor : null), idioma: () => (this.obra && this.obra.idioma === 'en' ? 'en' : 'es'), fuenteLibro: () => (this.obra ? this.obra.pagina.cuerpo.fuente : ''), contenidos: () => (this.mesa ? this.mesa.vivos.map((v) => v.editor.getJSON()) : []), alDecir: (t) => this.decir(t),
       /* La pagina libre elegida: con una, «Nota ▾» pone una nota invisible sobre ella (AreaNota.js) */
@@ -514,6 +517,8 @@ export class Taller extends Seccion {
     if (f.elements.numeracionModo) new Selector(f.elements.numeracionModo);
     for (const p of PAGINAS_CABEZA) for (const l of LUGARES_CABEZA) new Selector(f.elements[`cabezaQue-${p}-${l}`]);
     this.prepararIndice(f);
+    /* El espacio entre renglones de cada tipo de texto (taller/PanelRenglones.js) */
+    this.renglones = new PanelRenglones(this.m('[data-tal-renglones]'), { libro: () => (this.obra ? this.obra.pagina : null), alCambiar: (cadena) => this.cambiarRenglones(cadena) });
     for (const k of ['fuente', 'capitalFuente', 'citaFuente']) new Selector(f.elements[k], { fuenteDe: (v) => (v ? familiaCss(v) : '') });
     const ajustes = this.m('[data-tal-ajustes]');
     tam.addEventListener('change', () => {
@@ -589,6 +594,7 @@ export class Taller extends Seccion {
     f.elements.anchoMm.value = c.anchoMm; f.elements.altoMm.value = c.altoMm;
     for (const m of ['sup', 'inf', 'izq', 'der']) f.elements[m].value = c.margenes[m];
     f.elements.tamanoPt.value = c.cuerpo.tamanoPt; f.elements.interlinea.value = c.cuerpo.interlinea;
+    this.renglones.pintar();
     f.elements.numerosVer.checked = c.numeros.ver; f.elements.imprenta.checked = c.imprenta;
     if (f.elements.enLibres) f.elements.enLibres.checked = c.enLibres;
     if (f.elements.numeracionModo) { f.elements.numeracionModo.value = c.numeracion.modo; f.elements.numeracionHoja.value = c.numeracion.hoja; this.mostrarHojaUno(c.numeracion.modo); }
@@ -901,6 +907,15 @@ export class Taller extends Seccion {
     if (this.mesa.hojaActiva) this.mesa.alElegir(this.mesa.hojaActiva);
     /* Si el panel habla de la capital, dice como quedo */
     this.mesa.refrescarCapital();
+  }
+
+  /* Los renglones por tipo de texto (taller/PanelRenglones.js): se guardan en la pagina del libro por el camino de siempre */
+  cambiarRenglones(cadena) {
+    if (!this.obra) return;
+    this.obra.pagina = new ConfigPagina({ ...this.obra.pagina.aDatos(), renglones: cadena });
+    this.guardarObra();
+    this.mesa.repintarHojas();
+    this.renglones.pintar();
   }
 
   /* ---- Los colores del libro ---- */

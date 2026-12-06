@@ -10,6 +10,7 @@ import { familiaCss, nombreDeFuente } from '../../../../contenido/taller/fuentes
 import { tamanoValido, colorValido } from '../../../../contenido/taller/marcas.js';
 import { enlaceSeguro } from '../../../../contenido/comun.js';
 import { cargarFuente } from './Fuentes.js';
+import { Interlineado } from './Interlineado.js';
 
 const MARCAS = { bold: 'toggleBold', italic: 'toggleItalic', underline: 'toggleUnderline', strike: 'toggleStrike', superscript: 'toggleSuperscript', subscript: 'toggleSubscript', bulletList: 'toggleBulletList', orderedList: 'toggleOrderedList', blockquote: 'toggleBlockquote' };
 /* Los campos de numero no son paradas de la fila: en ellos las flechas son del campo, y se llega con Tab */
@@ -74,6 +75,8 @@ export class Cinta {
     raiz.querySelectorAll('[data-b-portada]').forEach((b) => b.addEventListener('click', () => this.pedirPdf('portada')));
     pdf.addEventListener('change', () => { if (pdf.files[0]) alPdf(pdf.files[0], { portada: this.modoPdf === 'portada', cambiar: this.modoPdf === 'cambiar' }); pdf.value = ''; this.modoPdf = ''; });
     raiz.querySelectorAll('[data-insertar]').forEach((b) => b.addEventListener('click', () => alInsertar(b.dataset.insertar)));
+    /* «Interlineado ▾» (taller/Interlineado.js): antes de preparar los menus, para que la cinta lo conozca */
+    this.interlineado = new Interlineado(this.q('[data-b-interlineado]'), { tx, editor: () => this.ed(), alError });
     this.pintarSimbolos();
     this.prepararTeclado();
     this.prepararPlegables();
@@ -261,5 +264,6 @@ export class Cinta {
     const tipo = e.isActive('heading') ? 'heading' : 'paragraph', al = e.getAttributes(tipo).alinear;
     this.raiz.querySelectorAll('[data-b-alinear]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bAlinear === al)));
     this.q('[data-b-capital]').setAttribute('aria-pressed', String(!!e.getAttributes('paragraph').capital));
+    this.interlineado.actualizar();
   }
 }

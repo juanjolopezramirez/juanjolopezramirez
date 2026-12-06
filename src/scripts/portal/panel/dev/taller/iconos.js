@@ -29,6 +29,8 @@ export const TRAZOS = {
   listaNum: 'M6 4h8M6 8h8M6 12h8M2.5 2.5v3M2 10h1.6L2 12.8h1.7',
   cita: 'M3 5h3.5v3.5H5L3.5 11M9.5 5H13v3.5h-1.5L10 11',
   ok: 'M3.5 8.5 6.5 11.5 12.5 4.5',
+  /* El interlineado: una flecha de arriba abajo y tres renglones */
+  interlineado: 'M3.5 2.5v11M1.5 4.5l2-2 2 2M1.5 11.5l2 2 2-2M8 4.5h6.5M8 8h6.5M8 11.5h6.5',
   /* Una definicion: un libro abierto. Una nota sobre una pagina de PDF: las esquinas de un area con un mas (AreaNota.js). */
   definicion: 'M8 4.5C6.6 3.4 4.6 3.1 2.5 3.5v9c2.1-.4 4.1-.1 5.5 1 1.4-1.1 3.4-1.4 5.5-1v-9c-2.1-.4-4.1-.1-5.5 1ZM8 4.5v9',
   nota: 'M2.5 5V2.5H5M11 2.5h2.5V5M13.5 11v2.5H11M5 13.5H2.5V11M8 5.5v5M5.5 8h5'

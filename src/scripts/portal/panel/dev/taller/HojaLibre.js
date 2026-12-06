@@ -182,7 +182,7 @@ export class HojaLibre {
       e.append(img);
     } else if (o.tipo === 'texto') {
       e.textContent = o.texto;
-      Object.assign(e.style, { fontSize: o.tam, color: o.color, fontFamily: o.fuente ? `"${o.fuente}", Georgia, serif` : '', textAlign: CSS_ALINEAR[o.alinear] || '' });
+      Object.assign(e.style, { fontSize: o.tam, color: o.color, fontFamily: o.fuente ? `"${o.fuente}", Georgia, serif` : '', textAlign: CSS_ALINEAR[o.alinear] || '', lineHeight: o.interlinea ? String(o.interlinea) : '' });
     } else if (o.tipo === 'boton') {
       e.className += ` boton${claseDeBoton(o)}`;
       e.classList.toggle('boton--falta', botonIncompleto(o));

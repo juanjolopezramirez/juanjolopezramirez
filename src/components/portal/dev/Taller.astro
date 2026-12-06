@@ -6,6 +6,7 @@
 import { TRAZOS } from '../../../scripts/portal/panel/dev/taller/iconos.js';
 import { IMAGEN_INDICE_ALTOS } from '../../../scripts/contenido/taller/ConfigPagina.js';
 import { AUTOR_MAX, COMBINACIONES, LUGARES_CABEZA, PAGINAS_CABEZA, QUE_CABEZA, TEXTO_PROPIO_MAX } from '../../../scripts/contenido/taller/CabezaLibro.js';
+import { TIPOS_RENGLON } from '../../../scripts/contenido/taller/Renglones.js';
 const COMBINACIONES_CABEZA = [...COMBINACIONES, 'personalizado'];
 const { tx } = Astro.props;
 ---
@@ -212,6 +213,8 @@ const { tx } = Astro.props;
         {['izquierda', 'centro', 'derecha', 'justificado'].map((a) => (
           <button class="tal-ic" type="button" data-b-alinear={a} aria-pressed="false" aria-label={tx.alinear[a]} title={tx.alinear[a]}><svg class="tal-svg" viewBox="0 0 16 16" aria-hidden="true"><path d={TRAZOS[a]} /></svg></button>
         ))}
+        <!-- «Interlineado ▾»: el espacio entre renglones y entre parrafos de lo elegido (taller/Interlineado.js) -->
+        <span data-b-interlineado></span>
         <span class="tal-sep"></span>
         <button class="tal-ic" type="button" data-b-marca="bulletList" aria-pressed="false" aria-label={tx.lista} title={tx.lista}><svg class="tal-svg" viewBox="0 0 16 16" aria-hidden="true"><path d={TRAZOS.lista} /></svg></button>
         <button class="tal-ic" type="button" data-b-marca="orderedList" aria-pressed="false" aria-label={tx.listaNum} title={tx.listaNum}><svg class="tal-svg" viewBox="0 0 16 16" aria-hidden="true"><path d={TRAZOS.listaNum} /></svg></button>
@@ -321,7 +324,20 @@ const { tx } = Astro.props;
           </details>
           <label class="tal-corto"><span>{tx.letra}</span><select class="tal-ctl" name="fuente" aria-label={tx.fuenteCuerpo}></select></label>
           <label class="tal-corto"><span>{tx.cuerpo}</span><input class="tal-ctl tal-ctl--num" name="tamanoPt" type="number" min="4" max="72" step="0.5" aria-label={tx.tamanoLetra} title={tx.tamanoLetra} /></label>
-          <label class="tal-corto"><span>{tx.renglones}</span><input class="tal-ctl tal-ctl--num" name="interlinea" type="number" min="1" max="3" step="0.05" aria-label={tx.interlinea} title={tx.interlinea} /></label>
+          <details class="tal-b-mas" name="tal-cinta"><summary class="tal-btn">{tx.renglones}<svg class="tal-svg" viewBox="0 0 16 16" aria-hidden="true"><path d={TRAZOS.flecha} /></svg></summary>
+            <!-- El espacio entre renglones de cada tipo de texto y entre parrafos (taller/PanelRenglones.js). El del texto del libro es un campo de este formulario; los demas no llevan nombre: los lee PanelRenglones -->
+            <div class="tal-b-panel tal-tipografia tal-renglones" data-tal-renglones>
+              <p class="tal-rotulo">{tx.renglonesTitulo}</p>
+              <label><span>{tx.renglonesCuerpo}</span><input class="tal-ctl tal-ctl--num" name="interlinea" type="number" min="1" max="3" step="0.05" aria-label={tx.interlinea} title={tx.interlinea} /></label>
+              {TIPOS_RENGLON.map((k) => <label><span>{tx.renglonesTipos[k]}</span><input class="tal-ctl tal-ctl--num" data-rg={k} type="number" min="0.8" max="4" step="0.05" /></label>)}
+              <p class="tal-rotulo">{tx.renglonesParrafos}</p>
+              <label><span>{tx.renglonesAntes}</span><input class="tal-ctl tal-ctl--num" data-rg="antes" type="number" min="0" max="72" step="0.5" /></label>
+              <label><span>{tx.renglonesDespues}</span><input class="tal-ctl tal-ctl--num" data-rg="despues" type="number" min="0" max="72" step="0.5" /></label>
+              <p class="tal-ayuda">{tx.espacioJuntan}</p>
+              <p class="tal-ayuda">{tx.renglonesAyuda}</p>
+              <button class="tal-btn" type="button" data-rg-volver>{tx.renglonesVolver}</button>
+            </div>
+          </details>
           <details class="tal-b-mas" name="tal-cinta"><summary class="tal-btn">{tx.numerosEIndice}<svg class="tal-svg" viewBox="0 0 16 16" aria-hidden="true"><path d={TRAZOS.flecha} /></svg></summary>
             <div class="tal-b-panel">
               <label class="tal-marca"><input name="numerosVer" type="checkbox" /><span>{tx.numeros}</span></label>

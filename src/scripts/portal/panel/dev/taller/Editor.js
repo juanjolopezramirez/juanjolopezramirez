@@ -24,6 +24,7 @@ import { CitaBiblica, Definicion } from './nodos/notas.js';
 import { META_PAGINA } from './Varias.js';
 import { POR_NODO } from '../../../../contenido/taller/tipos/indice.js';
 import { anclaNueva, esAncla, RE_ANCLA_PAGINA, RE_ANCLA_TITULO } from '../../../../contenido/taller/IndiceLibro.js';
+import { atributosDeEspacio } from '../../../../contenido/taller/Renglones.js';
 
 const MARGEN_BARRA_PX = 80;
 const CSS_ALINEAR = { izquierda: 'left', centro: 'center', derecha: 'right', justificado: 'justify' };
@@ -38,6 +39,9 @@ const Formato = Extension.create({
         parseHTML: (e) => DE_CSS[e.style.textAlign] || '',
         renderHTML: (a) => (a.alinear ? { style: `text-align:${CSS_ALINEAR[a.alinear]}` } : {})
       } } },
+      /* El espacio propio del parrafo o del titulo (Renglones.js): renglones y pt. Solo se escribe lo que el autor pidio; lo demas lo
+         manda el libro. Al pegar dentro del libro se lee del mismo estilo. */
+      { types: ['paragraph', 'heading'], attributes: atributosDeEspacio() },
       /* El ancla fija del titulo (t-xxxxxxxx): el contenido del libro lleva hasta aqui. Al partirlo, la mitad nueva
          recibe otra (la pone `Anclas`). En el HTML va como data-: el editor nunca repite un id de la pagina. */
       { types: ['heading'], attributes: { id: {
