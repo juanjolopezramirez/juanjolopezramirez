@@ -28,6 +28,7 @@ import { esEnlaceNota, pareceEnlaceNota } from '../../lector/notaEnPdf.js';
 import { esEnlaceBoton, pareceEnlaceBoton } from '../../lector/botonEnPdf.js';
 import { FOLIO_MAX } from '../../lector/pliegos.js';
 import { limpiarLomoEdicion } from '../../lector/lomo.js';
+import { limpiarApertura } from '../../lector/apertura.js';
 
 export const ENLACES_MAX = 200;
 export const AREA_MAX = 0.25;
@@ -230,6 +231,9 @@ export function hojasSeguras(hojas, n) {
     /* El lomo: solo en la primera fila, y de el solo lo que vale (lector/lomo.js) */
     const lomo = h && i === 0 ? limpiarLomoEdicion(h.lomo) : null;
     if (lomo) hoja.lomo = lomo;
+    /* Cuanto se ve la portada al abrir un enlace a una pagina: solo en la primera fila, y solo { tapaMs } (lector/apertura.js) */
+    const apertura = h && i === 0 ? limpiarApertura(h.apertura) : null;
+    if (apertura) hoja.apertura = apertura;
     salida.push(hoja);
   }
   return salida;
@@ -258,6 +262,23 @@ export function ponerTapas(hojas, elegidas, medidas) {
   if (delante) salida[0].tapa = delante;
   if (detras) salida[salida.length - 1].tapa = detras;
   return salida;
+}
+
+/* La apertura de una edicion (las filas de hojasSeguras) → { tapaMs } o null si no trae (una edicion subida antes: vale el del sitio) */
+export function aperturaDeHojas(hojas) {
+  return Array.isArray(hojas) && hojas.length ? limpiarApertura(hojas[0] && hojas[0].apertura) : null;
+}
+
+/* Escribe la apertura en la primera fila de una edicion nueva (una copia; las demas no cambian). Lo que no vale no entra.
+   0 SE ESCRIBE: es lo que eligio el autor (directo), no una falta; pesa unos 25 bytes. */
+export function ponerApertura(hojas, apertura) {
+  if (!Array.isArray(hojas) || !hojas.length) return hojas;
+  const a = limpiarApertura(apertura);
+  return hojas.map((h, i) => {
+    if (i !== 0) return h;
+    const { apertura: vieja, ...resto } = h && typeof h === 'object' ? h : {};
+    return a ? { ...resto, apertura: a } : resto;
+  });
 }
 
 /* El lomo de una edicion (las filas de hojasSeguras) → { c?, t?, x?, g?, img? } o null si no trae */

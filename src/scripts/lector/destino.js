@@ -10,6 +10,10 @@
      enlace privado               /es/vista/#k=<secreto>&p=12   (vista.js lo quita de la barra junto con el secreto)
    Todo lo que llega se revisa: un dato raro no abre otra cosa, solo se ignora (el libro abre en la portada). */
 import { etiquetaDeHoja, hojaDeNombre, leerPagina } from './pliegos.js';
+import { TAPA_MS } from './apertura.js';
+
+/* El valor del sitio para la espera en la portada (Recursos y los enlaces sin uno propio): vive en apertura.js */
+export { TAPA_MS };
 
 export const TAPAS_DESTINO = ['portada', 'respaldo-portada', 'respaldo-contraportada', 'contraportada'];
 const NUMERO = /^[1-9][0-9]{0,4}$/;
@@ -118,12 +122,13 @@ export function destinoDeHoja(i, num, n) {
 /* QUE HACER AL ABRIR UN LIBRO QUE TRAE DESTINO. `r`: lo que dio indiceDeDestino (null si no se encontro); `ya`: el libro ya
    estaba abierto (sin la espera de la tapa). Devuelve { accion, aviso }:
      accion  'normal'  el libro se abre como siempre (la tapa y, a su rato, se abre solo)
-             'esperar' la tapa un momento y despues el viaje   ·   'viajar' el viaje ya
+             'esperar' la tapa `ms` milisegundos y despues el viaje   ·   'viajar' el viaje ya (ya abierto, o ms = 0)
      aviso   'noEncontrada' (no hay esa pagina: se dice y se abre como siempre) | 'alto' | 'bajo' (se ajusto) | 'abierto' | null */
-export function planDeApertura(r, { ya = false } = {}) {
+export function planDeApertura(r, { ya = false, ms = TAPA_MS } = {}) {
   if (!r || !Number.isInteger(r.indice) || r.indice < 0) return { accion: 'normal', aviso: 'noEncontrada' };
   if (r.indice === 0) return { accion: 'normal', aviso: null };
-  return { accion: ya ? 'viajar' : 'esperar', aviso: r.ajustado === 'alto' || r.ajustado === 'bajo' ? r.ajustado : 'abierto' };
+  /* `ms`: lo que se ve la portada (lector/apertura.js); 0 (o algo que no es un tiempo) = sin espera: el viaje ya */
+  return { accion: ya || !(ms > 0) ? 'viajar' : 'esperar', aviso: r.ajustado === 'alto' || r.ajustado === 'bajo' ? r.ajustado : 'abierto' };
 }
 
 /* EL PASO A PASO, sin pagina: site.js pone el reloj, el viaje y los avisos (aqui se prueba con un reloj de mentira).
@@ -131,9 +136,8 @@ export function planDeApertura(r, { ya = false } = {}) {
      avisar(aviso, r) · normal() (abrir como siempre)
    Devuelve { cancelar() }: un toque o una tecla en el libro antes de que empiece el viaje lo deja donde esta. El aviso de
    llegada se dice AL LLEGAR, no al salir. */
-export const TAPA_MS = 1000;
 export function abrirEnDestino(r, { ya = false, esperar, quitar, viajar, avisar, normal, ms = TAPA_MS }) {
-  const plan = planDeApertura(r, { ya });
+  const plan = planDeApertura(r, { ya, ms });
   if (plan.accion === 'normal') { normal(); if (plan.aviso) avisar(plan.aviso, r); return { cancelar() {}, plan }; }
   let pendiente = true, id = null;
   const ir = () => { if (!pendiente) return; pendiente = false; viajar(r.indice, () => avisar(plan.aviso, r)); };

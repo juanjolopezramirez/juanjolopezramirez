@@ -1,0 +1,18 @@
+/* LA PAGINA EN BLANCO EN LA MESA (CapituloVivo.rotularBlanca). Una hoja libre sin fondo y sin objetos lleva en el centro un «En blanco»
+   tenue, para que no parezca que algo no cargo. Es solo de la mesa: el PDF se arma con los datos de la hoja y nunca la ve, y las
+   miniaturas y «Ver como libro» (copias con `.clon__dentro`) la dejan fuera. No recibe el puntero ni se selecciona: la hoja se elige
+   y se arrastra como siempre. El color sale de la tinta de la propia hoja mezclada con su papel (62 %), asi se lee, bajito, sobre
+   cualquier papel, claro u oscuro. El lector de pantalla la oye en el nombre de la hoja (aria-label), no dos veces. */
+.hoja--en-blanco:not(.clon__dentro)::before {
+  content: attr(data-en-blanco) / "";
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+  font: 400 max(11px, calc(var(--W) * .022))/1.2 var(--mono);
+  letter-spacing: .06em; white-space: nowrap;
+  color: color-mix(in srgb, currentColor 62%, var(--hoja-papel, #fff));
+  pointer-events: none; user-select: none;
+}
+/* Una copia dentro de otra copia (o una hoja de la mesa metida en una miniatura) tampoco la lleva, aunque la clase viaje */
+.clon__dentro .hoja--en-blanco::before { content: none; }
+
+/* La ayuda de «Hoja nº» (Numeros e indice) baja de renglon en vez de salirse del menu */
+[data-tal-hoja-uno] > .tal-ayuda { display: block; white-space: normal; max-width: 26ch; }

@@ -47,6 +47,13 @@ export function datos(_, a) {
   };
 }
 
+/* «En blanco» se deduce de lo que la pagina tiene (PaginaBlanca.js): se sigue pidiendo desde aqui. */
+export { enBlanco } from '../PaginaBlanca.js';
+
+/* Los datos de una pagina en blanco NUEVA: nace sin encabezado y sin numero (las dos casillas de su panel la dejan llevarlos),
+   pero cuenta en la numeracion como cualquier hoja: el numero se mide por su lugar en el libro, no por lo que lleva. */
+export const paginaEnBlanco = (nombre) => ({ nombre: texto(nombre, 120), objetos: [], sinCabeza: true, sinNumero: true });
+
 export function pdf(n, _, o = {}) {
   const a = n.attrs, hijos = [];
   const src = (o.imagenes || {})[a.fondo];

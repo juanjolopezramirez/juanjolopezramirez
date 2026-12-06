@@ -1855,6 +1855,127 @@ console.log('las tapas de un enlace privado');
   });
 }
 
+
+console.log('cuanto se ve la portada al abrir un enlace a una pagina (etapa 3)');
+{
+  const A = await import('../src/scripts/lector/apertura.js');
+  const D = await import('../src/scripts/lector/destino.js');
+  const PE4 = await import('../src/scripts/contenido/taller/PaginasEdicion.js');
+  const { ConfigPagina } = await import('../src/scripts/contenido/taller/ConfigPagina.js');
+  await ok('limpiarTapaMs: un entero de 0 a 3000; lo que se pasa se queda en el tope; lo que no es un numero no vale', () => {
+    assert.equal(A.TAPA_MS_MAX, 3000);
+    for (const [v, e] of [[0, 0], [1000, 1000], [3000, 3000], [3001, 3000], [1e9, 3000], [-5, 0], [1234.6, 1235], [0.4, 0]]) assert.equal(A.limpiarTapaMs(v), e, String(v));
+    for (const v of ['1000', '', null, undefined, NaN, Infinity, -Infinity, true, {}, [], [1000], 10n]) assert.equal(A.limpiarTapaMs(v), null, String(v));
+  });
+  await ok('limpiarApertura: solo { tapaMs } limpio, y nada mas; lo que no vale es null', () => {
+    assert.deepEqual(A.limpiarApertura({ tapaMs: 1500 }), { tapaMs: 1500 });
+    assert.deepEqual(A.limpiarApertura({ tapaMs: 9999, otra: 'x', __proto__: { y: 1 } }), { tapaMs: 3000 });
+    for (const v of [null, undefined, 'x', 3, [], {}, { tapaMs: 'x' }, { otra: 1 }]) assert.equal(A.limpiarApertura(v), null, JSON.stringify(v));
+    assert.equal(A.tapaMsDe({ tapaMs: 700 }, 5), 700);
+    assert.equal(A.tapaMsDe(null, 5), 5);
+    assert.equal(A.tapaMsDe({ tapaMs: 'x' }, 5), 5);
+    assert.equal(A.tapaMsDe(undefined), A.TAPA_MS);
+  });
+  await ok('el valor del sitio (Recursos y enlaces viejos) es UNO solo, en el codigo, y es 0: directo a la pagina', () => {
+    assert.equal(A.TAPA_MS, 0);
+    assert.equal(D.TAPA_MS, A.TAPA_MS, 'destino.js lo re-exporta: no hay dos');
+    assert.equal(new ConfigPagina({}).apertura.tapaMs, 0, 'un libro sin elegir: directo');
+  });
+  await ok('hojasSeguras: la apertura solo en la primera fila, limpia; en otra fila se tira; ida y vuelta con ponerApertura', () => {
+    const hs = PE4.hojasSeguras([{ text: 'a', apertura: { tapaMs: 99999, x: 1 } }, { text: 'b', apertura: { tapaMs: 500 } }, { text: 'c' }], 3);
+    assert.deepEqual(hs[0].apertura, { tapaMs: 3000 });
+    assert.ok(!('apertura' in hs[1]) && !('apertura' in hs[2]));
+    assert.deepEqual(PE4.aperturaDeHojas(hs), { tapaMs: 3000 });
+    for (const m of ['no', 7, [], { tapaMs: 'x' }, { z: 1 }]) assert.ok(!('apertura' in PE4.hojasSeguras([{ text: 'a', apertura: m }], 1)[0]), JSON.stringify(m));
+    assert.equal(PE4.aperturaDeHojas([]), null); assert.equal(PE4.aperturaDeHojas(null), null);
+    assert.equal(PE4.aperturaDeHojas(PE4.hojasSeguras([{ text: 'a' }], 1)), null, 'una edicion vieja no trae: el valor del sitio');
+    /* ponerApertura: una copia; quita la vieja; lo que no vale no entra; las demas filas no cambian */
+    const base = [{ text: 'a', apertura: { tapaMs: 100 }, tapa: '#111111' }, { text: 'b' }];
+    const r = PE4.ponerApertura(base, { tapaMs: 2000 });
+    assert.deepEqual(r, [{ text: 'a', tapa: '#111111', apertura: { tapaMs: 2000 } }, { text: 'b' }]);
+    assert.deepEqual(base[0].apertura, { tapaMs: 100 }, 'no toca la original');
+    assert.deepEqual(PE4.ponerApertura(base, { tapaMs: 0 })[0].apertura, { tapaMs: 0 }, '0 se escribe: es una eleccion, no una falta');
+    assert.ok(!('apertura' in PE4.ponerApertura(base, { tapaMs: 'x' })[0]));
+    assert.ok(!('apertura' in PE4.ponerApertura(base, undefined)[0]));
+    assert.deepEqual(PE4.ponerApertura([], { tapaMs: 1 }), []);
+    assert.deepEqual(PE4.aperturaDeHojas(PE4.hojasSeguras(PE4.ponerApertura([{ text: 'a' }, { text: 'b' }], { tapaMs: 1000 }), 2)), { tapaMs: 1000 });
+    /* la apertura no estorba a lo demas de la fila 0 */
+    const dos = PE4.hojasSeguras(PE4.ponerLomo(PE4.ponerApertura([{ text: 'a' }], { tapaMs: 500 }), { c: '#123456' }), 1);
+    assert.deepEqual([dos[0].apertura, dos[0].lomo.c], [{ tapaMs: 500 }, '#123456']);
+  });
+  await ok('ConfigPagina guarda la apertura (entero 0–3000) y la devuelve en aDatos; basura vuelve a 0', () => {
+    assert.deepEqual(new ConfigPagina({ apertura: { tapaMs: 1500 } }).aDatos().apertura, { tapaMs: 1500 });
+    assert.equal(new ConfigPagina({ apertura: { tapaMs: 99999 } }).apertura.tapaMs, 3000);
+    for (const v of ['x', null, 7, [], { tapaMs: 'x' }, { tapaMs: NaN }]) assert.equal(new ConfigPagina({ apertura: v }).apertura.tapaMs, 0, JSON.stringify(v));
+    const c = new ConfigPagina({ apertura: { tapaMs: 2000 } });
+    assert.equal(new ConfigPagina({ ...c.aDatos() }).apertura.tapaMs, 2000, 'ida y vuelta (leerPagina reconstruye desde aDatos)');
+    assert.deepEqual(Object.keys(new ConfigPagina({ apertura: { tapaMs: 1, otra: 2 } }).aDatos().apertura), ['tapaMs']);
+  });
+  await ok('planDeApertura con ms: 0 = viajar ya; 1000 y 3000 = esperar; ya abierto = viajar; portada y no encontrada, como siempre', () => {
+    const r = { indice: 5, ajustado: null };
+    assert.deepEqual(D.planDeApertura(r), { accion: 'viajar', aviso: 'abierto' }, 'sin decir nada: el valor del sitio (0)');
+    assert.equal(D.planDeApertura(r, { ms: 0 }).accion, 'viajar');
+    assert.equal(D.planDeApertura(r, { ms: 1000 }).accion, 'esperar');
+    assert.equal(D.planDeApertura(r, { ms: 3000 }).accion, 'esperar');
+    assert.equal(D.planDeApertura(r, { ms: 3000, ya: true }).accion, 'viajar');
+    assert.equal(D.planDeApertura({ indice: 5, ajustado: 'alto' }, { ms: 0 }).aviso, 'alto');
+    assert.deepEqual(D.planDeApertura({ indice: 0, ajustado: null }, { ms: 0 }), { accion: 'normal', aviso: null });
+    assert.deepEqual(D.planDeApertura(null, { ms: 1000 }), { accion: 'normal', aviso: 'noEncontrada' });
+    assert.equal(D.planDeApertura(r, { ms: -1 }).accion, 'viajar', 'un valor raro no espera');
+    assert.equal(D.planDeApertura(r, { ms: NaN }).accion, 'viajar');
+  });
+  await ok('abrirEnDestino con ms: 0 viaja en el acto (sin reloj); 1000 y 3000 esperan exactamente eso; un toque cancela la espera', () => {
+    const reloj = () => { const t = new Map(); let id = 0, ahora = 0; return { esperar: (ms, fn) => { t.set(++id, { c: ahora + ms, fn }); return id; }, quitar: (i) => t.delete(i), avanzar(ms) { ahora += ms; for (const [i, x] of [...t]) if (x.c <= ahora) { t.delete(i); x.fn(); } }, cuantas: () => t.size }; };
+    const reg = () => { const l = []; return { l, viajar: (i, llego) => { l.push(`viaje ${i}`); l.push(llego); }, avisar: (a) => l.push(`aviso ${a}`), normal: () => l.push('normal') }; };
+    let rl = reloj(), g = reg();
+    D.abrirEnDestino({ indice: 5, ajustado: null }, { ...rl, ...g, ms: 0 });
+    assert.equal(g.l[0], 'viaje 5', 'al instante'); assert.equal(rl.cuantas(), 0, 'sin reloj'); g.l[1](); assert.equal(g.l[2], 'aviso abierto');
+    rl = reloj(); g = reg();
+    D.abrirEnDestino({ indice: 5, ajustado: null }, { ...rl, ...g });
+    assert.equal(g.l[0], 'viaje 5', 'sin ms: el valor del sitio, directo');
+    for (const ms of [1000, 3000]) {
+      rl = reloj(); g = reg();
+      D.abrirEnDestino({ indice: 5, ajustado: null }, { ...rl, ...g, ms });
+      rl.avanzar(ms - 1); assert.deepEqual(g.l, [], `${ms} - 1`);
+      rl.avanzar(1); assert.equal(g.l[0], 'viaje 5', String(ms));
+    }
+    rl = reloj(); g = reg();
+    const c = D.abrirEnDestino({ indice: 5, ajustado: null }, { ...rl, ...g, ms: 2000 });
+    c.cancelar(); rl.avanzar(9000); assert.deepEqual(g.l, []);
+    /* con 0 no hay nada que cancelar: ya viajo */
+    g = reg(); D.abrirEnDestino({ indice: 5, ajustado: null }, { ...reloj(), ...g, ms: 0 }).cancelar(); assert.equal(g.l[0], 'viaje 5');
+  });
+  await ok('movimiento reducido: el viaje de un enlace es de un solo salto (tope 1) y la hoja gira ligera; con ms 0 tampoco espera', async () => {
+    const site = leer('src/scripts/site.js');
+    assert.match(site, /tope: \(\) => \(quiet\.matches \? 1 : 10\)/);
+    assert.match(site, /flippingTime = quiet\.matches \? LIGHT/);
+    assert.equal(D.planDeApertura({ indice: 9, ajustado: null }, { ms: 0 }).accion, 'viajar');
+  });
+  await ok('site.js: el libro privado trae su apertura y el viaje usa SU tiempo; Recursos usa el valor del sitio; la apertura normal sigue en 1500', () => {
+    const site = leer('src/scripts/site.js');
+    assert.match(site, /apertura: limpiarApertura\(x\.apertura\)/);
+    assert.match(site, /const ms = tapaMsDe\(cur && cur\.f && cur\.f\.v\.pdf \? cur\.f\.v\.pdf\.apertura : null\);/);
+    assert.match(site, /abrirEnDestino\(r, \{[^}]*\bms\b[^}]*\}\)/);
+    assert.match(site, /step\(1\); \}, 1500\);/, 'la tapa que se abre sola (sin destino) no cambia');
+    const v = leer('src/scripts/lector/vista.js');
+    assert.match(v, /apertura: aperturaDeHojas\(hojas\)/);
+    assert.match(v, /apertura: libro\.apertura/);
+  });
+  await ok('Publicar escribe la apertura del libro en la primera hoja al subir, y el Taller la ofrece y la guarda', async () => {
+    const pub = leer('src/scripts/portal/panel/dev/taller/Publicar.js');
+    assert.match(pub, /ponerApertura\(/);
+    assert.match(pub, /c\.apertura/);
+    const ap = leer('src/scripts/portal/panel/dev/taller/Apertura.js');
+    assert.match(ap, /TAPA_MS_MAX/);
+    assert.match(ap, /\(await this\.alCambiar\(ms\)\) === true/, 'solo dice «Guardado» si la base ya lo tiene');
+    assert.match(ap, /if \(bien\) this\.alDecir\(this\.tx\.aperturaAviso\)/);
+    const { PORTAL_TEXTOS: PT } = await import('../src/data/portal/textos.js');
+    const tx = PT.es.panel.taller;
+    for (const k of ['aperturaRotulo', 'aperturaAyuda', 'aperturaDirecto', 'aperturaSegundos', 'aperturaAviso']) assert.ok(typeof tx[k] === 'string' && tx[k], k);
+    assert.match(tx.aperturaAyuda, /volver a subir|vuelvas a subir|subas de nuevo/i, 'dice que se aplica al volver a subir el PDF');
+  });
+}
+
 /* Las notas y el indice (etapa 5a): tools/test-notas.mjs, con el mismo contador */
 console.log('compartir y «Abrir en…» (S1–S3)');
 {
@@ -1988,14 +2109,14 @@ console.log('compartir y «Abrir en…» (S1–S3)');
     const registro = () => { const l = []; return { l, viajar: (i, llego) => { l.push(`viaje ${i}`); l.push(() => llego()); }, avisar: (a) => l.push(`aviso ${a}`), normal: () => l.push('normal') }; };
     /* La tapa 1 s y luego el viaje; el aviso solo cuando el libro se posa */
     let rl = reloj(), g = registro();
-    D.abrirEnDestino({ indice: 6, ajustado: null }, { ...rl, ...g });
+    D.abrirEnDestino({ indice: 6, ajustado: null }, { ...rl, ...g, ms: 1000 });
     assert.deepEqual(g.l, []);
     rl.avanzar(999); assert.deepEqual(g.l, []);
     rl.avanzar(1); assert.equal(g.l[0], 'viaje 6'); assert.equal(g.l.length, 2, 'aun sin aviso: el libro va girando');
     g.l[1](); assert.equal(g.l[2], 'aviso abierto');
     /* Un toque durante la tapa: nada mas pasa */
     rl = reloj(); g = registro();
-    const c = D.abrirEnDestino({ indice: 6, ajustado: null }, { ...rl, ...g });
+    const c = D.abrirEnDestino({ indice: 6, ajustado: null }, { ...rl, ...g, ms: 1000 });
     c.cancelar(); rl.avanzar(5000);
     assert.deepEqual(g.l, []); assert.equal(rl.cuantas(), 0);
     /* No se encontro (un capitulo que no esta, un libro sin numeros): lo de siempre, y se dice */
@@ -2008,7 +2129,7 @@ console.log('compartir y «Abrir en…» (S1–S3)');
     /* Ya abierto: el viaje sin esperar; fuera del libro: el aviso del ajuste */
     g = registro(); D.abrirEnDestino({ indice: 9, ajustado: 'alto' }, { ya: true, ...reloj(), ...g });
     assert.equal(g.l[0], 'viaje 9'); g.l[1](); assert.equal(g.l[2], 'aviso alto');
-    assert.deepEqual(D.planDeApertura({ indice: 3, ajustado: 'bajo' }), { accion: 'esperar', aviso: 'bajo' });
+    assert.deepEqual(D.planDeApertura({ indice: 3, ajustado: 'bajo' }, { ms: 1000 }), { accion: 'esperar', aviso: 'bajo' });
     for (const k of ['noEncontrada', 'abiertoEn']) assert.ok(UI.es['lector.' + k] && UI.en['lector.' + k], k);
     /* site.js usa este paso a paso, y el destino no se vuelve a usar al cerrar y abrir otra vez */
     const site = leer('src/scripts/site.js');

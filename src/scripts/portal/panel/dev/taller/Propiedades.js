@@ -9,6 +9,7 @@ import { icono } from './iconos.js';
 import { enlaceDeBoton, COPIA_MAX, TEXTO_MAX } from '../../../../contenido/taller/tipos/boton.js';
 import { REFERENCIA_MAX, TEXTO_MAX as PASAJE_MAX } from '../../../../contenido/taller/tipos/pasaje.js';
 import { SUBETAPA_MAX } from '../../../../contenido/taller/tipos/subetapa.js';
+import { enBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
 import { NOMBRES_ICONO, arbolIcono } from '../../../../contenido/taller/iconosBoton.js';
 import { armar } from '../../../../contenido/taller/armar.js';
 import { ALT_MAX, FIGURA_NUEVA, FORMAS, VARIANTES } from '../../../../contenido/taller/Figuras.js';
@@ -306,7 +307,7 @@ export class Propiedades {
 
   dePagina(v) {
     const tx = this.tx, a = v.attrs, l = this.lienzo;
-    l.append(crear('h2', '', a.fondo ? tx.paginaPdf : tx.paginaLibre));
+    l.append(crear('h2', '', a.fondo ? tx.paginaPdf : enBlanco(a) ? tx.paginaBlanca : tx.paginaLibre));
     /* Con nombre sale en el contenido del libro, como subtema de su capitulo. El ancla se pone una vez y se queda. */
     const nombre = this.par(tx.nombreEnContenido, a.titulo || '', (t) => {
       const titulo = textoIndice(t, TITULO_INDICE_MAX), ancla = v.attrs.ancla;

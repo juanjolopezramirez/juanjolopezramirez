@@ -264,7 +264,8 @@ console.log('el contenido del libro');
     assert.equal(I.debeFijarPortada(capitulosParaIndice(libro), 'no'), false);
     assert.equal(I.debeFijarPortada(capitulosParaIndice(caps().slice(1)), 'auto'), false);
     /* Una pagina arriba y texto debajo: se reconoce como portada, pero no se fija (puede estar escribiendo) */
-    const escribiendo = { ...pdf, contenido: { doc: { type: 'doc', content: [libre('', ''), parrafo('Aquí empiezo a escribir')] } } };
+    /* La pagina de arriba es una de diseño con su fondo (una vacia seria «en blanco» y no decide: PaginaBlanca.js) */
+    const escribiendo = { ...pdf, contenido: { doc: { type: 'doc', content: [{ type: 'paginaLibre', attrs: { fondo: 'taller/o/p/1.webp', objetos: [] } }, parrafo('Aquí empiezo a escribir')] } } };
     assert.equal(I.hayPortada(capitulosParaIndice([escribiendo, ...caps().slice(1)]), 'auto'), true);
     assert.equal(I.debeFijarPortada(capitulosParaIndice([escribiendo, ...caps().slice(1)]), 'auto'), false);
     assert.equal(I.debeFijarPortada(capitulosParaIndice([conVacio, ...caps().slice(1)]), 'auto'), true, 'renglones vacios no cuentan');

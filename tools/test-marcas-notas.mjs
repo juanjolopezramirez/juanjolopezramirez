@@ -438,6 +438,7 @@ await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (
     autor: largo(80), rotulo: { ver: true, palabra: largo(30), cifras: 'romano' }, portada: 'si', imprenta: true,
     lomo: { texto: largo(40), color: '#123456', tinta: '#123456', grosor: 12.5, tapas: { delante: '#123456', detras: '#123456' }, imagen: { ruta: `taller/${'a'.repeat(40)}/img/lomo-${'b'.repeat(139)}.png` } },
     aviso: { copiado: largo(60), enlace: largo(60), falla: largo(60), fondo: '#123456', tinta: '#123456', lugar: 'arriba', segundos: 2.5 },
+    apertura: { tapaMs: 3000 },
     papel: '#123456', letras: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [fuente(i), '#123456'])), titulos: { t1: '#123456', t2: '#123456', t3: '#123456' },
     colores: Array.from({ length: 20 }, (_, i) => '#1234' + String(i % 100).padStart(2, '0')),
     cuerpo: { fuente: fuente(1), tamanoPt: 11.5, interlinea: 1.55 }, capital: { estilo: 'sencilla', fuente: fuente(2), lineas: 3, separaMm: 1.5 }, cita: { fuente: fuente(3), tamanoPt: 100, sangriaMm: 4.7, cursiva: false },
@@ -450,6 +451,7 @@ await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (
   assert.equal(notas.letraVersos, 'bricolage-grotesque');
   assert.equal(notas.colores.definicion.oscuro[1], '#123456');
   assert.equal(notas.pesos, '9999', 'el grosor (A1) entra en el peor caso');
+  assert.deepEqual(peor.apertura, { tapaMs: 3000 }, 'la apertura (etapa 3) entra en el peor caso');
   const total = bytes(peor), sinNotas = bytes(sin);
   console.log(`      (peor caso: ${total} de ${PAGINA_BYTES_MAX} bytes; las notas, ${total - sinNotas})`);
   assert.ok(total <= PAGINA_BYTES_MAX, `peor caso: ${total} bytes`);

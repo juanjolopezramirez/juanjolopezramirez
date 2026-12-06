@@ -18,7 +18,7 @@ import { grupoDe, gruposDe, planCambio } from '../../../../contenido/taller/Orig
 import { contextosDeCabeza, lugaresDeCabeza } from '../../../../contenido/taller/CabezaLibro.js';
 import { variablesDe } from '../../../../contenido/taller/colores.js';
 import { cuentaDeHojas, HOJA_MAX, paraImpresion } from '../../../../contenido/taller/Numeracion.js';
-import { marcasDe, trMarcas } from './Varias.js';
+import { bordesDeBloque, marcasDe, trBlanca, trMarcas } from './Varias.js';
 import { fueraDeMargen } from '../../../../contenido/taller/tipos/paginaLibre.js';
 import { datosDeBoton } from '../../../../contenido/taller/tipos/boton.js';
 import { CapituloVivo, piePagina } from './CapituloVivo.js';
@@ -699,9 +699,10 @@ export class Mesa {
 
   accionesDePagina(i) {
     const tx = this.tx, p = this.paginas[i], n = i + 1, ir = { texto: tx.irAPagina, icono: 'ir', fn: () => this.irA(n) }, uno = this.accionUno(n);
-    if (!p || p.indice) return [ir, uno];
+    if (p && p.indice) return [ir, uno, ...this.accionesBlanca(i, !this.editable)];
+    if (!p) return [ir, uno];
     if (!p.vista) {
-      return [ir, uno, { texto: tx.libreAqui, icono: 'hoja', fn: () => this.ponerLibreAqui(p), apagado: !p.vivo.editor.isEditable }, ...this.accionesDeCapitulo(i), { raya: true },
+      return [ir, uno, { texto: tx.libreAqui, icono: 'hoja', fn: () => this.ponerLibreAqui(p), apagado: !p.vivo.editor.isEditable }, ...this.accionesBlanca(i, !p.vivo.editor.isEditable), ...this.accionesDeCapitulo(i), { raya: true },
         { texto: tx.moverA, icono: 'mover', apagado: true, ayuda: tx.paginaDeTexto }, { texto: tx.eliminarPagina, icono: 'eliminar', apagado: true, ayuda: tx.paginaDeTexto }];
     }
     const h = p.vista, quieta = h.bloqueada, k = this.cuantasElegidas();
@@ -709,6 +710,7 @@ export class Mesa {
       const cuenta = (t) => t.replace('{n}', String(k));
       return [ir, uno,
         { texto: cuenta(tx.duplicarVarias), icono: 'duplicar', apagado: quieta, fn: () => this.duplicarVarias() },
+        ...this.accionesBlanca(i, quieta, true),
         /* «Al inicio» y «Al final» son los de su capitulo: el bloque no sale de el */
         { texto: cuenta(tx.moverVarias), icono: 'mover', apagado: quieta, queda: true, fn: () => this.menu.mover({
           actual: this.primeraElegida() + 1, total: this.paginas.length, etiqueta: cuenta(tx.moverVariasA), alMover: (d) => this.moverVarias(d),
@@ -722,6 +724,7 @@ export class Mesa {
     }
     return [ir, uno,
       { texto: tx.duplicarPagina, icono: 'duplicar', apagado: quieta, fn: () => { this.activoDe(h); this.duplicarPagina(h); this.decir(tx.paginaDuplicada); } },
+      ...this.accionesBlanca(i, quieta),
       { texto: tx.moverA, icono: 'mover', apagado: quieta, queda: true, fn: () => this.menu.mover({ actual: n, total: this.paginas.length, primera: this.primeraDeTexto(), alMover: (d) => this.moverHasta(h, d) }) },
       ...this.accionesDePdf(p, quieta),
       ...this.accionesDeCapitulo(i),
@@ -815,6 +818,49 @@ export class Mesa {
     this.medir();
     this.irAHoja(h);
     h.hoja.focus({ preventScroll: true });
+  }
+
+  /* ---- Paginas en blanco ---- */
+  /* Una pagina en blanco en `d` ({ vivo, pos }): nace sin encabezado y sin numero (Varias.trBlanca), cuenta en la numeracion
+     como cualquier hoja y es un solo Ctrl+Z. La mesa va a ella. */
+  ponerBlancaEn(d) {
+    const tx = this.tx;
+    if (!d || !d.vivo) return null;
+    if (!d.vivo.editor.isEditable) { this.decir(tx.variasQuietas); return null; }
+    const e = d.vivo.editor, tr = trBlanca(e.state, d.pos, tx.paginaLibre);
+    if (!tr) return null;
+    e.view.dispatch(tr);
+    const h = this.vistaEn(e, d.pos);
+    this.medir();
+    if (!h) return null;
+    this.irAHoja(h);
+    h.hoja.focus({ preventScroll: true });
+    this.decir(tx.blancaPuesta.replace('{n}', String(this.paginas.findIndex((p) => p.vista === h) + 1)));
+    return h;
+  }
+
+  /* «Agregar página en blanco antes / después» en el menu de la hoja `i` (desde 0). Con varias elegidas, antes de la primera y
+     despues de la ultima del bloque. Se guarda LA HOJA (no su numero): al hacer clic se busca donde esta ahora, porque el libro
+     pudo moverse con el menu abierto (como «Insertar pagina libre aqui»); si ya no esta, no se hace nada. Los lugares se miden
+     al hacer clic: lo que se estaba escribiendo entra primero. */
+  accionesBlanca(i, apagado, bloque = false) {
+    const tx = this.tx, p = this.paginas[i];
+    const lugar = () => this.paginas.findIndex((q) => (p.vista ? q.vista === p.vista : p.indice ? q.indice && q.fila === p.fila : !q.vista && !q.indice && q.vivo === p.vivo && q.fila === p.fila));
+    const en = (donde) => {
+      if (!p) return;
+      this.confirmarEdicion();
+      if (!bloque) {
+        const k = lugar();
+        if (k >= 0) this.ponerBlancaEn(donde === 'antes' ? this.destinoDe(k + 1, {}) : this.despuesDePagina(k + 1));
+        return;
+      }
+      const el = this.eleccionParaCambiar(), b = el && bordesDeBloque(el.vivo.editor.state, el.nodos);
+      if (b) this.ponerBlancaEn({ vivo: el.vivo, pos: b[donde] });
+    };
+    return [
+      { texto: tx.blancaAntes, icono: 'hoja', apagado, fn: () => en('antes') },
+      { texto: tx.blancaDespues, icono: 'hoja', apagado, fn: () => en('despues') }
+    ];
   }
 
   /* Lo escrito en el panel y en un cuadro entra al capitulo antes de guardar o de bloquearlo */
@@ -1067,6 +1113,7 @@ export class Mesa {
 
   insertar(que) {
     if (que === 'libre') { const h = this.ponerLibre({ nombre: this.tx.paginaLibre, objetos: [] }); h.hoja.focus({ preventScroll: true }); return; }
+    if (que === 'blanca') { this.ponerBlancaEn(this.puntoDeInsercion()); return; }
     if (que === 'cuadro') { this.hojaParaObjeto().agregar({ tipo: 'texto', texto: this.tx.escribeAqui, x: 20, y: 40, w: 60, h: 10, rot: 0, tam: '14pt', color: '', fuente: '', alinear: '' }); return; }
     if (que === 'zona') { this.hojaParaObjeto().agregar({ tipo: 'zona', nombre: this.tx.zonaNueva, x: 16, y: 50, w: 68, h: 22, rot: 0, bloques: [] }); return; }
     if (que === 'boton') { this.ponerBoton(); return; }

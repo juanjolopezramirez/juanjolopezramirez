@@ -16,7 +16,7 @@
    Lo que llega de la funcion es dato ajeno: se revisa antes de dar nada al lector (medidas, direcciones, enlaces). */
 import { leerConfig } from '../portal/config.js';
 import { leerToken } from '../contenido/taller/Enlaces.js';
-import { hojasSeguras, foliosDeHojas, lomoDeHojas, tapasDeHojas, PAGINAS_MAX } from '../contenido/taller/PaginasEdicion.js';
+import { hojasSeguras, aperturaDeHojas, foliosDeHojas, lomoDeHojas, tapasDeHojas, PAGINAS_MAX } from '../contenido/taller/PaginasEdicion.js';
 import { preguntar } from './preguntar.js';
 import { claveDeEnlace } from './marcadores.js';
 import { limpiarFicha } from './ficha.js';
@@ -82,7 +82,7 @@ async function pedir(cfg, token, renovar) {
   return preguntar({ url: cfg.url, clave: cfg.clave }, token, renovar);
 }
 
-/* Lo que llega se comprueba entero. Devuelve { titulo, idioma, n, ratio, blando, hojas, folios, tapas, lomo, ficha, w900, w1600 } o null.
+/* Lo que llega se comprueba entero. Devuelve { titulo, idioma, n, ratio, blando, hojas, folios, tapas, lomo, apertura, ficha, w900, w1600 } o null.
    `lomo`: el de «Ver el lomo» (lector/lomo.js: color, letra, texto, grueso, imagen pequeña), o null; solo en tapa dura.
    `ficha`: la del «ⓘ» (016), otra vez limpia (lector/ficha.js); {} si la edicion no trae.
    `tapas`: [delante, detras], los colores del carton que trae la edicion (PaginasEdicion.tapasDeHojas), o null: el lector usa
@@ -107,7 +107,7 @@ function revisar(d, cfg) {
   const blando = d.blando === true;
   /* v3: el id de la edicion que llego (enlace fijo: al renovar se pide la misma, aunque se haya subido otra) */
   const edicion = typeof d.edicion === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(d.edicion) ? d.edicion : '';
-  return { titulo: String(d.titulo || '').slice(0, 200), edicion, idioma, n, ratio, blando, hojas, folios: foliosDeHojas(hojas), tapas: blando ? null : tapasDeHojas(hojas), lomo: blando ? null : lomoDeHojas(hojas), ficha: limpiarFicha(d.ficha), w900, w1600 };
+  return { titulo: String(d.titulo || '').slice(0, 200), edicion, idioma, n, ratio, blando, hojas, folios: foliosDeHojas(hojas), tapas: blando ? null : tapasDeHojas(hojas), lomo: blando ? null : lomoDeHojas(hojas), apertura: aperturaDeHojas(hojas), ficha: limpiarFicha(d.ficha), w900, w1600 };
 }
 
 function cuandoListo(fn) {
@@ -192,7 +192,7 @@ async function iniciar() {
     document.dispatchEvent(new CustomEvent('lector:abrir', {
       detail: {
         titulo: libro.titulo, idioma: libro.idioma, paginas: libro.n, ratio: libro.ratio, blando: libro.blando,
-        board: libro.blando ? null : libro.tapas, lomo: libro.lomo, textos: libro.hojas, folios: libro.folios, marcas, src, ficha: libro.ficha, destino,
+        board: libro.blando ? null : libro.tapas, lomo: libro.lomo, apertura: libro.apertura, textos: libro.hojas, folios: libro.folios, marcas, src, ficha: libro.ficha, destino,
         alCerrar: () => { boton.hidden = false; boton.focus(); }
       }
     }));

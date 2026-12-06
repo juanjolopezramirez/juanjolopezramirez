@@ -9,6 +9,7 @@ import { RECIENTES_MAX } from './colores.js';
 import { textoIndice, TITULO_INDICE_MAX, PALABRA_MAX, PLANTILLAS } from './IndiceLibro.js';
 import { limpiarLomo } from './LomoLibro.js';
 import { limpiarAviso } from './AvisoLibro.js';
+import { limpiarTapaMs, TAPA_MS } from '../../lector/apertura.js';
 import { AUTOR_MAX, limpiarLados, textoCabezaPropio } from './CabezaLibro.js';
 import { limpiarNumeracion } from './Numeracion.js';
 import { fuenteValida, colorNota, entradaValida, bucleValido } from '../../lector/notaEnPdf.js';
@@ -152,6 +153,9 @@ export class ConfigPagina {
     /* El lomo y las tapas de «Ver como libro», y el aviso de sus botones: datos limpios (LomoLibro.js, AvisoLibro.js) */
     this.lomo = limpiarLomo(o.lomo);
     this.aviso = limpiarAviso(o.aviso);
+    /* Cuanto se ve la portada al abrir un enlace privado a una pagina (ms enteros de 0 a 3000; 0 = directo). Se escribe en la
+       edicion al subir el PDF (Publicar.js); sin elegir, el valor del sitio (lector/apertura.js). */
+    this.apertura = { tapaMs: limpiarTapaMs(objeto(o.apertura).tapaMs) ?? TAPA_MS };
     this.papel = colorValido(o.papel);
     this.letras = letrasValidas(o.letras);
     this.titulos = Object.fromEntries(['t1', 't2', 't3'].map((k) => [k, colorValido(objeto(o.titulos)[k])]));
@@ -247,7 +251,7 @@ export class ConfigPagina {
   aDatos() {
     return {
       anchoMm: this.anchoMm, altoMm: this.altoMm, margenes: { ...this.margenes }, numeros: { ...this.numeros }, enLibres: this.enLibres, numeracion: { ...this.numeracion }, indice: { ...this.indice, imagen: { ...this.indice.imagen }, negrita: { ...this.indice.negrita } }, cuerpo: { ...this.cuerpo },
-      rotulo: { ...this.rotulo }, cabeza: { ...this.cabeza, partes: { ...this.cabeza.partes }, lados: { izquierda: copiaLados(this.cabeza.lados.izquierda), derecha: copiaLados(this.cabeza.lados.derecha) } }, autor: this.autor, portada: this.portada, imprenta: this.imprenta, lomo: { ...this.lomo, tapas: { ...this.lomo.tapas }, ...(this.lomo.imagen ? { imagen: { ...this.lomo.imagen } } : {}) }, aviso: { ...this.aviso }, papel: this.papel, letras: { ...this.letras }, titulos: { ...this.titulos }, colores: [...this.colores],
+      rotulo: { ...this.rotulo }, cabeza: { ...this.cabeza, partes: { ...this.cabeza.partes }, lados: { izquierda: copiaLados(this.cabeza.lados.izquierda), derecha: copiaLados(this.cabeza.lados.derecha) } }, autor: this.autor, portada: this.portada, imprenta: this.imprenta, lomo: { ...this.lomo, tapas: { ...this.lomo.tapas }, ...(this.lomo.imagen ? { imagen: { ...this.lomo.imagen } } : {}) }, aviso: { ...this.aviso }, apertura: { ...this.apertura }, papel: this.papel, letras: { ...this.letras }, titulos: { ...this.titulos }, colores: [...this.colores],
       capital: { ...this.capital }, cita: { ...this.cita }, notas: { ...this.notas, colores: copiaColores(this.notas.colores) }
     };
   }

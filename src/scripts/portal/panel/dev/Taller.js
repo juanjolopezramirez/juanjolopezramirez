@@ -35,6 +35,7 @@ import { Selector } from './taller/Selector.js';
 import { BorrarLibro } from './taller/BorrarLibro.js';
 import { Publicar } from './taller/Publicar.js';
 import { Ficha } from './taller/Ficha.js';
+import { Apertura } from './taller/Apertura.js';
 import { contextoDeLomo, LomoSubido } from './taller/LomoSubido.js';
 import { ratioDeHoja } from '../../../contenido/taller/RevisarPdf.js';
 import { icono } from './taller/iconos.js';
@@ -136,6 +137,9 @@ export class Taller extends Seccion {
     /* La ficha del libro (016): se escribe desde «Ajustes del libro» (taller/Ficha.js) y se guarda con el libro */
     this.ficha = new Ficha(m('[data-tal-ajustes]'), { tx: this.tx, leer: () => (this.obra ? this.obra.ficha : null), alDecir: (t) => this.decir(t),
       alGuardar: async (f) => { if (!this.obra) return false; this.obra.ficha = f; this.obraSucia = true; return (await this.guardarObra()) === true; } });
+    /* Cuanto se ve la portada al abrir un enlace privado a una pagina (taller/Apertura.js): se elige en «Ajustes del libro», vive en pagina.apertura y se escribe en la edicion al subir el PDF */
+    this.apertura = new Apertura(m('[data-tal-ajustes]'), { tx: this.tx, leer: () => (this.obra ? this.obra.pagina.apertura.tapaMs : null), alDecir: (t) => this.decir(t),
+      alCambiar: (ms) => { if (!this.obra) return false; this.obra.pagina = new ConfigPagina({ ...this.obra.pagina.aDatos(), apertura: { tapaMs: ms } }); return this.guardarObra(); } });
     m('[data-tal-version]').addEventListener('click', () => this.guardarVersion());
     m('[data-tal-quedarme]').addEventListener('click', () => this.resolver(true));
     m('[data-tal-traer]').addEventListener('click', () => this.resolver(false));
@@ -1213,6 +1217,8 @@ export class Taller extends Seccion {
       tapas: ((e) => [e.delante, e.detras])(estiloDeLomo(p.lomo, this.obra.titulo, {})),
       /* El lomo para el enlace privado (Publicar.js le pone una copia pequeña de su imagen: taller/LomoSubido.js) */
       lomo: contextoDeLomo(p, (r) => this.imagenes.dame(r), this.obra.id),
+      /* Cuanto se ve la portada al abrir un enlace a una pagina (Publicar.js lo escribe en la primera hoja) */
+      apertura: { ...p.apertura },
       /* Cada hoja de la mesa: su numero (o el nombre de su tapa), el capitulo o dia donde esta («Día 5») y, en la primera hoja de
          cada capitulo, su ancla: para el mensaje de compartir y «Abrir en…» (Publicar.js); y la hoja que se mira ahora */
       hojasMesa: this.hojasParaCompartir(),

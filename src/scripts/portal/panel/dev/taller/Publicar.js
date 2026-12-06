@@ -19,7 +19,7 @@ import { crearToken, direccion, estadoDe, huella, idiomaDelEnlace, leerToken, ve
 import { IDIOMAS_ACTIVOS } from '../../../../../i18n/activos.js';
 import { conDestino, destinoDeHoja, parametrosDe, leerDestino } from '../../../../lector/destino.js';
 import { datosParaCompartir, enlacesParaCompartir, textoParaCompartir } from '../../../../lector/compartir.js';
-import { hojasDeEdicion, foliosDeEdicion, foliosDeHojas, hojasSeguras, ponerLomo, ponerTapas } from '../../../../contenido/taller/PaginasEdicion.js';
+import { hojasDeEdicion, foliosDeEdicion, foliosDeHojas, hojasSeguras, ponerApertura, ponerLomo, ponerTapas } from '../../../../contenido/taller/PaginasEdicion.js';
 import { numeracion } from '../../../../lector/pliegos.js';
 import { edicionDeMesa } from '../../../../contenido/taller/Numeracion.js';
 import { lomoDeEdicion } from './LomoSubido.js';
@@ -44,7 +44,7 @@ export const rutasDeEdicion = (obraId, id, paginas) => {
 
 export class Publicar {
   /* `contexto()` → { obraId, titulo, idioma, ratioLibro, numeros, paginasMesa, notas?, tapas?, lomo?, ficha? } (guardado y medido al momento;
-     `tapas`: [delante, detras], los colores que eligio el autor para las tapas, o nada; `lomo`: taller/LomoSubido.js → contextoDeLomo);
+     `apertura`: { tapaMs } (los ms que se ve la portada), o nada; `tapas`: [delante, detras], los colores que eligio el autor para las tapas, o nada; `lomo`: taller/LomoSubido.js → contextoDeLomo);
      `obraId()` el id del libro abierto (barato: para repintar la lista sin guardar ni medir); `be()` el backend de ahora; `lang` el idioma de la pagina para la direccion */
   constructor(dialogo, { tx, be, contexto, obraId, textoDe, fecha, lang }) {
     Object.assign(this, { dialogo, tx, be, contexto, obraId, textoDe, fecha, lang });
@@ -669,7 +669,9 @@ export class Publicar {
          Viaja en la primera hoja (PaginasEdicion.ponerLomo); si la imagen no llega, va sin ella. */
       const lomo = duro && c.lomo ? await lomoDeEdicion(c.lomo).catch(() => null) : null;
       if (!vigente()) throw Object.assign(new Error('parado'), { clave: 'parado' });
-      const filas = duro ? ponerLomo(ponerTapas(hojas.hojas, c.tapas, medidas), lomo) : hojas.hojas;
+      /* Y cuanto se ve la portada al abrir un enlace a una pagina (el del libro en «Ajustes del libro»): tambien en la primera hoja,
+         en las dos clases de libro. Cambiarlo en el Taller se aplica al volver a subir el PDF. */
+      const filas = ponerApertura(duro ? ponerLomo(ponerTapas(hojas.hojas, c.tapas, medidas), lomo) : hojas.hojas, c.apertura);
       /* El autor puso una imagen en el lomo y no entro (no se pudo achicar, o no cabia): se le dice */
       const lomoFila = duro && filas[0] ? filas[0].lomo : null;
       if (duro && c.lomo && c.lomo.ruta && !(lomoFila && lomoFila.img)) this.falla('cpLomoSinImagen');

@@ -26,6 +26,7 @@ import { estanteria } from './estanteria-puente.js';
 import { armarGemelo, botonDeEnlace, caraDibujable, crearPulsador, fuenteDeBoton, GEMELOS_MAX, pareceBoton, rotuloCopiado } from './lector/gemeloBoton.js';
 import { almacenDisponible, claveRecursos, claveValida, crearMarcadores, decirHoja, nombreDeHoja, opcionesDeMarca, rotuloDeCinta } from './lector/marcadores.js';
 import { datosParaCompartir, enlacesParaCompartir, textoParaCompartir } from './lector/compartir.js';
+import { tapaMsDe, limpiarApertura } from './lector/apertura.js';
 import { abrirEnDestino, anclaDeLibro, conDestino, destinoDeHoja, indiceDeDestino, leerDestino, parametrosDe } from './lector/destino.js';
 /* Las notas (lector/notaEnPdf.js), el indice (lector/indiceLector.js) y la hoja de la nota (lector/hojaNota.js) NO van aqui:
    traen la tabla de la Biblia y solo hacen falta en un libro que las use. Se piden con import() la primera vez. */
@@ -4008,7 +4009,9 @@ function initBook() {
       const mirar = () => { if (fb !== book) return; if (rec.enViaje() && performance.now() - t0 < 15000) setTimeout(mirar, 120); else alLlegar(); };
       setTimeout(mirar, 120);
     };
-    destinoEnCurso = abrirEnDestino(r, { ya, esperar: (ms, fn) => setTimeout(fn, ms), quitar: (id) => clearTimeout(id), viajar, avisar, normal });
+    /* Cuanto se ve la portada: el del libro privado (la edicion lo trae, vista.js) o, en Recursos, el valor del sitio (lector/apertura.js) */
+    const ms = tapaMsDe(cur && cur.f && cur.f.v.pdf ? cur.f.v.pdf.apertura : null);
+    destinoEnCurso = abrirEnDestino(r, { ya, ms, esperar: (ms, fn) => setTimeout(fn, ms), quitar: (id) => clearTimeout(id), viajar, avisar, normal });
     if (destinoEnCurso.plan.accion === 'esperar') {
       clearTimeout(autoOpen);
       s.panel.addEventListener('pointerdown', cancelar, true);
@@ -4277,7 +4280,8 @@ function initBook() {
     const idioma = typeof x.idioma === 'string' && Object.prototype.hasOwnProperty.call(META, x.idioma) ? x.idioma : lang;
     /* `lomo`: el de «Ver el lomo» (lector/lomo.js), solo en tapa dura; se vuelve a limpiar aqui */
     const pdf = { pages: x.paginas, ratio: x.ratio > 0 ? x.ratio : 5 / 7, v: 'privado', board: x.board || null, textos: Array.isArray(x.textos) ? x.textos : [], src: x.src,
-                  folios, marcas: claveValida(x.marcas) && x.marcas.startsWith('v:') ? x.marcas : null, lomo: x.blando ? null : limpiarLomoEdicion(x.lomo) };
+                  folios, marcas: claveValida(x.marcas) && x.marcas.startsWith('v:') ? x.marcas : null, lomo: x.blando ? null : limpiarLomoEdicion(x.lomo),
+                  apertura: limpiarApertura(x.apertura) };
     /* `ficha`: la del «ⓘ» (016), ya limpia en vista.js; la hoja la vuelve a limpiar */
     privado.set('privado', { libro: null, v: { lang: idioma, pdf, cual: 'privado', texto: false, marca: null }, blando: !!x.blando, titulo: String(x.titulo || ''), glosa: '',
                              ficha: x.ficha && typeof x.ficha === 'object' ? x.ficha : null });

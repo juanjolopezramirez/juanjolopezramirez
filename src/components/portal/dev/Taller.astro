@@ -266,6 +266,7 @@ const { tx } = Astro.props;
         <details class="tal-b-mas" name="tal-cinta"><summary class="tal-btn">{tx.paginaMenu}<svg class="tal-svg" viewBox="0 0 16 16" aria-hidden="true"><path d={TRAZOS.flecha} /></svg></summary>
           <div class="tal-b-panel tal-b-panel--menu">
             <button class="tal-btn" type="button" data-insertar="libre">{tx.paginaLibre}</button>
+            <button class="tal-btn" type="button" data-insertar="blanca" title={tx.paginaBlancaAyuda}>{tx.paginaBlanca}</button>
             <button class="tal-btn" type="button" data-b-pdf>{tx.paginasDePdf}</button>
             <button class="tal-btn" type="button" data-b-portada title={tx.portadaPdfAyuda}>{tx.portadaPdf}</button>
             <button class="tal-btn" type="button" data-insertar="capitulo">{tx.capituloNuevo}</button>
@@ -333,7 +334,7 @@ const { tx } = Astro.props;
               <label><span>{tx.paginaUno || 'La página 1 es…'}</span><select class="tal-ctl" name="numeracionModo">
                 <option value="libro">{tx.paginaUnoLibro || 'La primera de la derecha tras la portada (como un libro)'}</option><option value="continua">{tx.paginaUnoContinua || 'La primera hoja (la portada cuenta)'}</option><option value="hoja">{tx.paginaUnoHoja || 'Otra hoja…'}</option>
               </select></label>
-              <label data-tal-hoja-uno hidden><span>{tx.paginaUnoNumero || 'Hoja nº'}</span><input class="tal-ctl tal-ctl--num" name="numeracionHoja" type="number" min="1" max="5000" step="1" /></label>
+              <label data-tal-hoja-uno hidden><span>{tx.paginaUnoNumero || 'Hoja nº'}</span><input class="tal-ctl tal-ctl--num" name="numeracionHoja" type="number" min="1" max="5000" step="1" /><span class="tal-ayuda">{tx.paginaUnoAyuda}</span></label>
               <label class="tal-marca"><input name="portada" type="checkbox" /><span>{tx.primeraEsPortada}</span></label>
               <label class="tal-marca"><input name="rotuloVer" type="checkbox" /><span>{tx.rotuloVer}</span></label>
               <!-- «Capítulo 1», «Episodio IV»: la palabra y las cifras de todo el libro -->

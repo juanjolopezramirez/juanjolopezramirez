@@ -14,6 +14,7 @@ import { ladoDelNumero } from '../../../../contenido/taller/ConfigPagina.js';
 import { paginaDeNumero, repartirCabeza } from '../../../../contenido/taller/CabezaLibro.js';
 import { arbolDeMarcas, marcasDeLibre } from '../../../../contenido/taller/MarcasLibre.js';
 import { armar } from '../../../../contenido/taller/armar.js';
+import { enBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 
@@ -146,11 +147,23 @@ export class CapituloVivo {
   /* El encabezado y el numero encima de una pagina libre, como saldran en el PDF (MarcasLibre). `sub`: la ultima subetapa
      que empezo en esta hoja o antes. La hoja los guarda y los vuelve a poner cada vez que se repinta. */
   marcarLibre(vista, numero, libres, sub, folio = numero) {
+    this.rotularBlanca(vista);
     if (typeof vista.ponerMarcas !== 'function') return;
     const m = libres && vista.node && vista.node.type.name === 'paginaLibre'
       ? marcasDeLibre({ ...libres, attrs: vista.node.attrs, numero, folio, sub: sub ? sub.texto : (libres.ctx ? libres.ctx.inicial : '') })
       : null;
     vista.ponerMarcas(m ? armar(arbolDeMarcas(m, libres.config)) : null);
+  }
+
+  /* «En blanco»: la etiqueta tenue de una pagina libre que no lleva nada (styles/taller-blanco.css). Es de la mesa y de nadie mas: el
+     PDF se arma con los datos, y las miniaturas y «Ver como libro» la dejan fuera. Se pone y se quita sola, cada vez que se mide. */
+  rotularBlanca(vista) {
+    const hoja = vista.hoja, nodo = vista.node;
+    if (!hoja || !nodo || nodo.type.name !== 'paginaLibre') return;
+    const tx = this.mesa.tx, blanca = enBlanco(nodo.attrs);
+    hoja.classList.toggle('hoja--en-blanco', blanca);
+    if (blanca) hoja.dataset.enBlanco = tx.enBlanco; else delete hoja.dataset.enBlanco;
+    hoja.setAttribute('aria-label', blanca ? `${tx.paginaLibre}, ${tx.enBlanco}` : tx.paginaLibre);
   }
 
   /* Las subetapas de arriba y la hoja en que cae cada una (siempre empieza la suya: el estilo corta la columna antes) */

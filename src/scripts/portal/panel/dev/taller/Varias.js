@@ -5,6 +5,7 @@
    porque cada capitulo tiene su propio Ctrl+Z: asi un solo Ctrl+Z las devuelve todas, en su orden. */
 import { Selection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
+import { paginaEnBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
 
 /* Solo quien dice que borra una pagina puede bajar la cuenta de paginas (la guarda de Editor.js) */
 export const META_PAGINA = 'tallerPagina';
@@ -138,6 +139,23 @@ export function trMarcas(state, nodos, cambio) {
 export function marcasDe(nodos) {
   const comun = (k) => (nodos.length && nodos.every((n) => (n.attrs[k] === true) === (nodos[0].attrs[k] === true)) ? nodos[0].attrs[k] === true : null);
   return { sinCabeza: comun('sinCabeza'), sinNumero: comun('sinNumero') };
+}
+
+/* UNA PAGINA EN BLANCO en el lugar `pos` (el borde de un bloque del capitulo), en una sola transaccion: un Ctrl+Z la quita.
+   Nace sin encabezado y sin numero (tipos/paginaLibre.paginaEnBlanco). null si `pos` no es un lugar del capitulo. */
+export function trBlanca(state, pos, nombre = '') {
+  const tipo = state.schema.nodes.paginaLibre;
+  if (!tipo || !Number.isInteger(pos) || pos < 0 || pos > state.doc.content.size) return null;
+  return closeHistory(state.tr.insert(pos, tipo.create(paginaEnBlanco(nombre))));
+}
+
+/* Los bordes de unas paginas elegidas: donde cae una pagina «antes» de la primera y «despues» de la ultima, en el orden del
+   capitulo (da igual en que orden se eligieron). null si ninguna sigue en el capitulo. */
+export function bordesDeBloque(state, nodos) {
+  const lista = posicionesDe(state.doc, nodos);
+  if (!lista.length) return null;
+  const ultima = lista[lista.length - 1];
+  return { antes: lista[0].pos, despues: ultima.pos + ultima.nodo.nodeSize };
 }
 
 /* Lo que tienen en comun, para el panel: '' si difieren */

@@ -10,6 +10,7 @@
 
    Pintar una miniatura copia su hoja, asi que solo se pintan las que estan a la vista. */
 import { grupoDe, paginaDe } from '../../../../contenido/taller/OrigenPdf.js';
+import { enBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 const ESCALA = .2;
@@ -303,7 +304,7 @@ export class Miniaturas {
     const tx = this.mesa.tx, a = p.vista ? p.vista.node.attrs : null;
     if (!a) return tx.hojaDeTexto;
     if (grupoDe(a)) { const k = paginaDe(a); return `${a.sobra ? tx.miniSobra : tx.miniPdf}${k ? ` ${k}` : ''}`; }
-    return a.titulo || tx.paginaLibre;
+    return a.titulo || (enBlanco(a) ? tx.enBlanco : tx.paginaLibre);
   }
 
   filaDeCapitulo(c, nombre, r, esPortada, abierto) {

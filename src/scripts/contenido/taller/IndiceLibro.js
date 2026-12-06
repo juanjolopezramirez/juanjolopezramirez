@@ -5,6 +5,7 @@
    `p-xxxxxxxx` para una pagina libre con nombre. Si se escribe mas arriba, el numero cambia; el ancla no.
    Todo aqui lee igual el JSON guardado y los nodos vivos del editor. */
 import { el, txt } from './tipos/ayuda.js';
+import { enBlanco } from './PaginaBlanca.js';
 
 export const RE_ANCLA = /^[tp]-[0-9a-f]{8}$/;
 export const RE_ANCLA_TITULO = /^t-[0-9a-f]{8}$/;
@@ -82,7 +83,10 @@ export function hayPortada(capitulos, portada) {
   if (portada === 'si') return true;
   if (capitulos.length < 2 || c.tituloPropio) return false;
   /* Un renglon vacio antes de la primera pagina no cuenta: un capitulo nuevo empieza con uno */
-  const hijos = hijosDe(c.doc || {}), primero = hijos.find((n) => !(tipoDe(n) === 'paragraph' && !textoDe(n)));
+  const hijos = hijosDe(c.doc || {}), con = hijos.filter((n) => !(tipoDe(n) === 'paragraph' && !textoDe(n)));
+  /* Una pagina en blanco al inicio no decide: lo que viene detras es lo que dice si el capitulo es una portada. Sola (o con otras en
+     blanco), una pagina vacia sin nombre sigue siendo una portada que el autor puede desmarcar. */
+  const sinBlancas = con.filter((n) => !(tipoDe(n) === 'paginaLibre' && enBlanco(n.attrs))), primero = sinBlancas.length ? sinBlancas[0] : con[0];
   /* `paginasPdf` es la forma vieja de un PDF traido (antes de pasar a paginas libres): tambien es portada */
   if (!primero || !['paginaLibre', 'paginasPdf'].includes(tipoDe(primero))) return false;
   if (hojasSinMedir(c.doc) > PORTADA_HOJAS_MAX) return false;
