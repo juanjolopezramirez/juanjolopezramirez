@@ -87,5 +87,26 @@ export const CASOS = {
   paginasPdf: {
     bueno: [{ type: 'paginasPdf', attrs: { pieza: 'p-1' } }],
     hostil: [{ type: 'paginasPdf', attrs: { pieza: '../../x' } }]
+  },
+  tabla: {
+    bueno: [{ type: 'table', attrs: { pad: 2, borde: '1.5s#112233', descripcion: 'Horarios' }, content: [
+      { type: 'tableRow', attrs: { alto: 12 }, content: [
+        { type: 'tableHeader', attrs: { colwidth: [30], alinear: 'centro', fondo: '#eeeeee' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Día' }] }] },
+        { type: 'tableHeader', attrs: { colspan: 2, colwidth: [40, 50], bb: '3s#c9a227' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Lectura' }] }] }] },
+      { type: 'tableRow', content: [
+        { type: 'tableCell', attrs: { rowspan: 2, valign: 'centro', bt: 'n', br: '2d', bl: '0.75p#ff0000' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: '1' }] }] },
+        { type: 'tableCell', content: [{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }] }] }] },
+        { type: 'tableCell', content: [{ type: 'imagen', attrs: { ruta: 'taller/o/img/a.webp', alt: 'Icono', anchoPct: 40 } }, { type: 'boton', attrs: { texto: 'Abrir', accion: 'enlace', enlace: 'https://fraterni.co/x' } }] }] },
+      { type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph' }] }] }
+    ] }],
+    hostil: [{ type: 'table', attrs: { pad: 'url(x)', borde: '9999s;x:url(y)', descripcion: '<script>alert(1)</script>'.repeat(30), onclick: 'x' }, content: [
+      { type: 'tableRow', attrs: { alto: 1e9 }, content: [
+        { type: 'tableCell', attrs: { colspan: 1e9, rowspan: -5, colwidth: ['1e999', NaN, 'url(x)'], alinear: 'url(x)', valign: '"><x', fondo: 'url(javascript:x)', pad: 1e9, bt: 'expression(1)', br: '5q#zzzzzz', bb: { x: 1 }, bl: ['1s'] }, content: [{ type: 'table', content: [{ type: 'tableRow' }] }, { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Titulo en celda' }] }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'suelto en la fila' }] },
+        { type: 'tableCell', content: [{ type: 'boton', attrs: { texto: 'x', suelto: { dx: 5, dy: 5, rot: 0 } } }, { type: 'paginaLibre', attrs: { objetos: [] } }] }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'suelto en la tabla' }] },
+      { type: 'tableRow', content: Array.from({ length: 60 }, () => ({ type: 'tableCell', attrs: { colspan: 9 } })) },
+      ...Array.from({ length: 60 }, () => ({ type: 'tableRow' }))
+    ] }, { type: 'tableRow', content: [{ type: 'tableCell' }] }, { type: 'tableCell', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'celda suelta' }] }] }]
   }
 };

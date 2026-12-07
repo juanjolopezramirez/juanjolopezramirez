@@ -27,6 +27,7 @@ import { limpiarContenido, cabeEnElCapitulo, tituloLimpio } from '../../../../co
 import { tituloDe } from '../../../../contenido/taller/Migrar.js';
 import { Miniaturas } from './Miniaturas.js';
 import { Propiedades } from './Propiedades.js';
+import { enTabla, posEnCelda } from './OperacionesTabla.js';
 import { MenuPagina } from './MenuPagina.js';
 
 /* Donde empieza el bloque de arriba numero `i` */
@@ -931,7 +932,15 @@ export class Mesa {
   alMoverCursor(v) {
     if (this.activo !== v) return;
     if (this.cinta) this.cinta.actualizar();
-    this.panelDeCapital(v);
+    if (!this.panelDeTabla(v)) this.panelDeCapital(v);
+  }
+
+  /* Con el cursor en una tabla, el panel habla de la tabla (PanelTabla.js). Como el de la capital: solo si no hay otra cosa elegida. */
+  panelDeTabla(v) {
+    const e = v && v.editor;
+    if (e && e.isEditable && !this.hojaActiva && !this.imagenElegida && this.cuantasElegidas() < 2 && enTabla(e.state)) { this.prop.deTabla(v); return true; }
+    if (this.prop.dueno === 'tabla') this.prop.ocultar();
+    return false;
   }
 
   /* En un parrafo con capital, el panel muestra como se ven las capitales del libro (lo mismo que su flechita
@@ -949,7 +958,7 @@ export class Mesa {
   entrarACinta() { if (this.cinta) this.cinta.entrar(); }
   /* Al volver al texto se suelta lo elegido, y si el cursor sigue en una capital su panel vuelve en el mismo
      momento: sin parpadeo, y aunque el cursor no se haya movido */
-  alEnfocarEditor(v) { this.activo = v; this.soltarEleccion(); this.soltarElegidos(); this.panelDeCapital(v); if (this.cinta) this.cinta.actualizar(); this.alActivo(v); }
+  alEnfocarEditor(v) { this.activo = v; this.soltarEleccion(); this.soltarElegidos(); if (!this.panelDeTabla(v)) this.panelDeCapital(v); if (this.cinta) this.cinta.actualizar(); this.alActivo(v); }
   alEnfocarHoja(h) { this.soltarEleccion(); this.hojaActiva = h; this.vistas.forEach((o) => { if (o !== h && o.elegido) o.elegir(''); }); this.activoDe(h); this.alElegir(h); this.alActivo(this.activo); }
   activoDe(h) { const v = this.vivos.find((x) => x.editor === h.editor); if (v) this.activo = v; }
   alElegir(h) { this.hojaActiva = h; this.vistas.forEach((o) => o.hoja.classList.toggle('hoja--activa', o === h)); this.prop.deHoja(h); }
@@ -1123,6 +1132,15 @@ export class Mesa {
     if (que === 'capitulo') this.nuevoCapitulo();
   }
 
+  /* Con el cursor en una celda de una tabla, lo que se inserta va ahi, despues del bloque donde esta (OperacionesTabla.posEnCelda) */
+  puntoEnCelda() {
+    const v = this.activo;
+    /* El cursor puede haber quedado lejos de lo que se mira: entonces la tabla no manda (como puntoDeInsercion) */
+    if (!v || this.hojaActiva || !v.editor.isEditable || !this.cursorALaVista(v)) return null;
+    const pos = posEnCelda(v.editor.state);
+    return pos === null ? null : { vivo: v, pos };
+  }
+
   /* Una figura nueva va al centro de la pagina libre elegida (o de una nueva), con una medida en milimetros que se ve bien en cualquier hoja */
   ponerFigura(forma) {
     const base = Object.hasOwn(FIGURA_NUEVA, forma) ? FIGURA_NUEVA[forma] : null;
@@ -1135,7 +1153,7 @@ export class Mesa {
   ponerBoton() {
     const base = { texto: this.tx.botonNuevo, accion: 'enlace', enlace: '', copia: '', fondo: '', color: '' };
     if (this.hojaActiva) { this.hojaActiva.agregar({ tipo: 'boton', ...base, x: 30, y: 45, w: 40, h: 7, rot: 0, tam: '12pt' }); return; }
-    const { vivo, pos } = this.puntoDeInsercion(), e = vivo.editor;
+    const { vivo, pos } = this.puntoEnCelda() || this.puntoDeInsercion(), e = vivo.editor;
     e.view.dispatch(e.state.tr.insert(pos, e.schema.nodes.boton.create(base)));
     e.view.nodeDOM(pos).click();
     this.programar();

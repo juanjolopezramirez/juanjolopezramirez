@@ -18,11 +18,12 @@ import { BORDE_MAX, ESTILOS, LINEAS, OPACIDAD_MIN, PILDORA, RADIO_MAX, SOMBRAS, 
 import { leerSvg } from './SvgSubido.js';
 import { anclaNueva, esAncla, RE_ANCLA_PAGINA, textoIndice, TITULO_INDICE_MAX } from '../../../../contenido/taller/IndiceLibro.js';
 import { avisoDePasaje, camposDeAreaNota, idiomaDe, pedirNotaArea } from './AreaNota.js';
+import { PanelTabla, estadoDeTabla } from './PanelTabla.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 const mm = (pct, base) => Math.round(pct * base) / 100;
 const CIERRE_MS = 130;
-const DESARMAR_MS = 3000;
+const DESARMAR_MS = 9000;
 const CONTROLES = 'input, select, textarea, button';
 const ATRIBUTOS = ['style', 'class', 'title', 'aria-pressed', 'aria-label', 'aria-invalid', 'placeholder'];
 
@@ -99,12 +100,16 @@ export class Propiedades {
   /* Dos pasos: el primero se pone en rojo, y solo el segundo borra */
   armado(nombre, texto, confirmar, fn) {
     let reloj = 0;
-    const desarmar = () => {
+    /* `aviso`: dice «Cancelado» (si se arrepiente o se acaba el tiempo): quien no ve el boton tambien se entera */
+    const desarmar = (aviso = false) => {
       clearTimeout(reloj);
+      const estaba = b.dataset.armado === '1';
       b.dataset.armado = '';
       b.classList.remove('tal-accion--armada');
       b.title = texto;
       b.setAttribute('aria-label', texto);
+      b.querySelectorAll('.tal-accion__texto').forEach((x) => x.remove());
+      if (aviso && estaba) this.mesa.decir(this.tx.cancelado);
     };
     const b = this.conIcono(nombre, texto, () => {
       if (b.dataset.armado === '1') { desarmar(); fn(); return; }
@@ -112,10 +117,12 @@ export class Propiedades {
       b.classList.add('tal-accion--armada');
       b.title = confirmar;
       b.setAttribute('aria-label', confirmar);
+      /* Armado se ve en palabras, no solo en el color */
+      b.append(crear('span', 'tal-accion__texto', confirmar));
       this.mesa.decir(confirmar);
-      reloj = setTimeout(desarmar, DESARMAR_MS);
+      reloj = setTimeout(() => desarmar(true), DESARMAR_MS);
     }, 'tal-accion--aviso');
-    b.addEventListener('blur', desarmar);
+    b.addEventListener('blur', () => desarmar(true));
     return b;
   }
 
@@ -143,8 +150,10 @@ export class Propiedades {
   }
 
   /* Opciones que se excluyen: `op` es [valor, texto, icono?] */
-  segmento(opciones, actual, fn) {
+  segmento(opciones, actual, fn, nombre = '') {
     const g = crear('div', 'tal-seg');
+    /* Con nombre, el grupo se anuncia («Alinear, grupo»): varios grupos de botones iguales no se confunden */
+    if (nombre) { g.setAttribute('role', 'group'); g.setAttribute('aria-label', nombre); }
     for (const [k, t, ic] of opciones) {
       const b = crear('button', 'tal-seg__op', ic ? undefined : t);
       b.type = 'button';
@@ -341,6 +350,14 @@ export class Propiedades {
       this.conIcono('duplicar', tx.duplicarPagina, () => this.mesa.duplicarPagina(v)), this.armado('eliminar', tx.eliminarPagina, tx.eliminarPaginaSeguro, () => this.mesa.borrarPagina(v))
     );
     l.append(crear('p', 'tal-rotulo', tx.agregar), agregar, crear('p', 'tal-rotulo', tx.estaPagina), pagina);
+  }
+
+  /* El cursor esta en una tabla: el panel de PanelTabla.js. Cambia de forma con lo que se puede hacer (unir, dividir, una celda o varias). */
+  deTabla(v) {
+    this.tabla = this.tabla || new PanelTabla(this);
+    const s = estadoDeTabla(v.editor.state);
+    if (!s) { this.ocultar(); return; }
+    this.rehacer(() => this.poner(() => this.tabla.pintar(v), 'tabla', this.tabla.clave(s)));
   }
 
   /* La capital del libro, vista desde un parrafo que la tiene. `c`: ConfigPagina.capital mas las letras del libro.

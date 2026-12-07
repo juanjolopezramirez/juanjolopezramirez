@@ -17,6 +17,7 @@ import { enlaceDeMarca, esMarcaNota, estiloDeNotas, letraDeVersos } from './nota
 import { nombreDeTono, tonoSobrePapel } from '../../lector/resalteNota.js';
 import { esOscuro, leerColor } from '../../lector/colorNota.js';
 import { conContextoBoton } from './tipos/boton.js';
+import { CELDAS, DENTRO_DE_TABLA } from './tipos/tabla.js';
 
 export const TOPE_BYTES = 3 * 1000 * 1000;
 export const TOPE_NODOS = 50000;
@@ -38,35 +39,50 @@ function soloTexto(n) {
   return (Array.isArray(o.content) ? o.content : []).map(soloTexto).join(' ').trim();
 }
 
-function limpiarNodo(n, cuenta, prof, enColumnas) {
+/* `ctx`: { enColumnas, enTabla, padre } (el tipo del nodo de arriba). Una fila solo cuelga de una tabla y una celda solo de una fila; dentro de
+   una tabla solo viven los bloques de tipos/tabla.js (DENTRO_DE_TABLA) y ninguna tabla dentro de otra: lo demas queda como texto. */
+function fueraDeLugar(tipo, o, ctx, enColumnas) {
+  /* Ni dentro de otra tabla ni dentro de columnas (que no pasan de una hoja): queda su texto */
+  if (o.type === 'table') return ctx.enTabla || enColumnas;
+  if (o.type === 'tableRow') return ctx.padre !== 'table';
+  if (CELDAS.has(o.type)) return ctx.padre !== 'tableRow';
+  return ctx.enTabla && !DENTRO_DE_TABLA.has(o.type);
+}
+
+function limpiarNodo(n, cuenta, prof, enColumnas, ctx = { enTabla: false, padre: '' }) {
   const o = objeto(n);
   cuenta.nodos++;
   const tipo = POR_NODO.get(o.type);
-  if (!tipo || prof > PROFUNDIDAD_MAX || (o.type === 'columnas' && enColumnas) || (tipo.soloArriba && enColumnas)) {
+  if (!tipo || prof > PROFUNDIDAD_MAX || (o.type === 'columnas' && enColumnas) || (tipo.soloArriba && enColumnas) || fueraDeLugar(tipo, o, ctx, enColumnas)) {
     cuenta.descartados++;
     /* Una franja de subetapa guarda su nombre en un atributo: dentro de columnas queda como texto */
     const t = soloTexto(o) || (tipo && tipo.soloArriba ? textoLibro(objeto(o.attrs).texto) : '');
     return t ? [{ type: 'paragraph', attrs: { capital: false, alinear: '' }, content: [{ type: 'text', text: t }] }] : [];
   }
   const attrs = tipo.datos(o.type, objeto(o.attrs));
+  /* Un boton dentro de una celda va en su linea: uno suelto no ocupa renglon y no tiene hoja a la que acotarse */
+  if (ctx.enTabla && o.type === 'boton') attrs.suelto = null;
   const salida = { type: o.type, attrs };
   if (tipo.contiene === 'enlinea') salida.content = enLinea(o.content, cuenta);
   else if (tipo.contiene === 'bloques') {
     const dentro = enColumnas || o.type === 'columnas';
-    const hijos = bloques(o.content, cuenta, prof + 1, dentro);
+    const hijos = bloques(o.content, cuenta, prof + 1, dentro, { enTabla: ctx.enTabla || o.type === 'table', padre: o.type });
     if (o.type === 'columnas') {
       const cols = hijos.filter((h) => h.type === 'columna').slice(0, attrs.anchos.length);
       while (cols.length < attrs.anchos.length) cols.push({ type: 'columna', attrs: {}, content: [vacio()] });
       salida.content = cols;
-    } else salida.content = hijos.length || !(tipo.minimo && tipo.minimo(o.type)) ? hijos : [vacio()];
+    } else if (tipo.arreglar) salida.content = tipo.arreglar(o.type, attrs, hijos, cuenta);
+    else salida.content = hijos.length || !(tipo.minimo && tipo.minimo(o.type)) ? hijos : [vacio()];
+    /* La celda vacia lleva un parrafo, como el editor */
+    if (CELDAS.has(o.type) && !salida.content.length) salida.content = [vacio()];
   }
   if (salida.content && !salida.content.length) delete salida.content;
   return [salida];
 }
 const vacio = () => ({ type: 'paragraph', attrs: { capital: false, alinear: '' } });
 
-function bloques(lista, cuenta, prof, enColumnas) {
-  return (Array.isArray(lista) ? lista : []).flatMap((n) => limpiarNodo(n, cuenta, prof, enColumnas));
+function bloques(lista, cuenta, prof, enColumnas, ctx) {
+  return (Array.isArray(lista) ? lista : []).flatMap((n) => limpiarNodo(n, cuenta, prof, enColumnas, ctx));
 }
 
 function enLinea(lista, cuenta) {

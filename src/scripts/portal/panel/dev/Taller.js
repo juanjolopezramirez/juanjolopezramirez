@@ -293,6 +293,7 @@ export class Taller extends Seccion {
     this.cinta = this.cinta || new Cinta(this.m('[data-tal-cinta]'), {
       tx: this.tx, fuentes: this.obra.fuentes, editor: () => (this.mesa && this.mesa.activo ? this.mesa.activo.editor : null),
       alError: (c) => this.error(c),
+      alDecir: (t) => this.decir(t),
       alImagen: (a) => this.subirImagen(a),
       alPdf: (a, o) => this.traerPdf(a, o),
       alNuevaFuente: (n) => this.agregarFuente(n),

@@ -90,6 +90,7 @@ jobs:
           node tools/test-marcas-notas.mjs
           node tools/test-estilo-notas.mjs
           node tools/test-resalte.mjs
+          node tools/test-tablas.mjs
           node tools/test-ficha.mjs
           node tools/test-vista.mjs
           node tools/test-enlace-fijo.mjs

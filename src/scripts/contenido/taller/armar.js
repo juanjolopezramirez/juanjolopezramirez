@@ -50,6 +50,8 @@ export function valorSeguro(tag, k, v) {
   if (k === 'href') return tag === 'a' && (v.startsWith('#') ? /^#[a-z0-9-]+$/.test(v) : hrefDeHoja(v));
   if (k === 'id') return /^[a-z0-9-]+$/.test(v);
   if (k === 'start') return /^\d{1,5}$/.test(v);
+  if (k === 'colspan' || k === 'rowspan') return (tag === 'td' || tag === 'th') && /^(?:[1-9]|10)$/.test(v);
+  if (k === 'scope') return tag === 'th' && (v === 'col' || v === 'row');
   if (k === 'data-tex') return v.length <= TEX_MAX;
   if (k === 'dir') return v === 'rtl' || v === 'ltr' || v === 'auto';
   if (k === 'lang') return /^[a-z]{2}$/.test(v);
@@ -83,7 +85,16 @@ export function estiloSeguro(k, v) {
     case 'font-weight': return v === '400' || v === '700';
     case 'color': return HEX.test(v) || v === 'currentcolor';
     case 'background-color': return HEX.test(v) || v === 'transparent';
-    case 'left': case 'top': case 'width': case 'height': return MEDIDA.test(v) && Math.abs(parseFloat(v)) <= 100000;
+    case 'left': case 'top': case 'height': return MEDIDA.test(v) && Math.abs(parseFloat(v)) <= 100000;
+    /* El ancho de una tabla es lo que suman sus columnas, sin pasar de la caja del texto: min(Nmm, 100%) */
+    case 'width': return (MEDIDA.test(v) && Math.abs(parseFloat(v)) <= 100000) || /^min\(\d{1,3}(?:\.\d)?mm, 100%\)$/.test(v);
+    /* Las celdas y las lineas de una tabla (tipos/tabla.js): el relleno de las celdas en mm hasta 10 y cada linea de 0,75 a 12 pt, un estilo y un color de 6 cifras */
+    case 'vertical-align': return v === 'top' || v === 'middle' || v === 'bottom';
+    case '--tb-p': return /^\d{1,2}(?:\.\d)?mm$/.test(v) && parseFloat(v) <= 10;
+    case '--tb-t': case '--tb-r': case '--tb-b': case '--tb-l': case '--tb-d': {
+      const m = /^(\d{1,2}(?:\.\d{1,2})?)pt (?:solid|dashed|dotted) (?:#[0-9a-f]{6}|currentcolor)$/.exec(v);
+      return v === 'none' || (!!m && Number(m[1]) > 0 && Number(m[1]) <= 12);
+    }
     case 'transform': return TRANSFORMAR.test(v) && transformarEnTope(v);
     /* El espacio propio de un parrafo o un cuadro (Renglones.js): renglones sin unidad de 0,8 a 4, y pt de 0 a 72, con un decimal */
     case 'line-height': return /^\d(?:\.\d{1,2})?$/.test(v) && Number(v) >= 0.8 && Number(v) <= 4;

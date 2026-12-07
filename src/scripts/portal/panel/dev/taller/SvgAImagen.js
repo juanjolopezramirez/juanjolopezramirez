@@ -5,8 +5,12 @@
    Se necesita el tamaño: el del ancho/alto del archivo o, si no los tiene, el de su viewBox. */
 export const LADO_MAX = 2400;           // el lado mas largo del PNG, en px
 export const LADO_MIN = 1200;           // un icono chico se dibuja mas grande, para que no salga borroso
-const TOPE_BYTES = 4 * 1024 * 1024;     // un SVG de mas de 4 MB no es un dibujo: no se abre
+const TOPE_BYTES = 1024 * 1024;         // un SVG de mas de 1 MB no es un icono ni una ilustracion: no se abre
 const ESPERA_MS = 15000;                // un dibujo que no se abre en 15 s se deja
+
+/* Lo que un SVG puede traer para hacer dibujar mucho, pedir cosas de fuera o gastar la memoria: filtros, patrones, otra pagina adentro (foreignObject) y
+   `use` (apunta a otro lugar). Un icono o una ilustracion normal no los necesita; si los trae, no se abre (se pide exportarlo de otra forma). */
+export const svgPeligroso = (texto) => /<\s*(?:[a-z0-9_-]+:)?(?:filter|pattern|foreignobject|use)(?![a-z0-9_-])/i.test(String(texto));
 
 export const esSvg = (archivo) => !!archivo && (archivo.type === 'image/svg+xml' || /\.svg$/i.test(String(archivo.name || '')));
 
@@ -40,7 +44,7 @@ export async function svgAPng(archivo) {
   try {
     const texto = await archivo.text();
     /* Un SVG con DOCTYPE o ENTITY puede inflarse al leerlo: un dibujo normal no los trae (SvgSubido.js los rechaza igual) */
-    if (/<!DOCTYPE|<!ENTITY/i.test(texto)) return null;
+    if (/<!DOCTYPE|<!ENTITY/i.test(texto) || svgPeligroso(texto)) return null;
     const medida = medidaDeSvg(texto);
     if (!medida) return null;
     const { w, h } = medidaPng(medida);

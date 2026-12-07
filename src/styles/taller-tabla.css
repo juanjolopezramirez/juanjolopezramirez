@@ -1,0 +1,64 @@
+/* LAS TABLAS EN LA MESA (nodos/tabla.js). Lo que se ve igual en el PDF vive en tipos/tabla.js (CSS_TABLA); aqui solo lo de la mesa.
+
+   La fila de encabezado: el editor no puede poner una fila en un <thead>, asi que su caja `tbody` desaparece (display: contents) y su
+   primera fila, si es toda de encabezado, se vuelve el grupo de encabezado de la tabla con CSS. El navegador la repite arriba de cada
+   hoja igual que un <thead> del PDF, y ocupa el mismo sitio. */
+.flujo .tal-tabla > .tal-tabla__cuerpo { display: contents; }
+.flujo .tal-tabla > .tal-tabla__cuerpo > tr:first-child:not(:has(> td)) { display: table-header-group; }
+
+/* El azul de lo elegido (las celdas y el texto de una tabla): un solo color, de la mesa */
+.tal-mesa { --tal-seleccion: #1a4f8a; }
+
+/* Las celdas elegidas (prosemirror-tables pone `selectedCell`): un velo encima, que no cambia el fondo que la celda trae */
+.flujo .tal-tabla .selectedCell::before { content: ""; position: absolute; inset: 0; z-index: 1; background: color-mix(in srgb, var(--tal-seleccion) 22%, transparent); box-shadow: inset 0 0 0 2px var(--tal-seleccion); pointer-events: none; }
+@media (forced-colors: active) { .flujo .tal-tabla .selectedCell::before { background: transparent; box-shadow: none; outline: 3px solid Highlight; outline-offset: -3px; } }
+.flujo .tal-tabla .selectedCell { caret-color: transparent; }
+.flujo .tal-tabla ::selection { background: color-mix(in srgb, var(--tal-seleccion) 28%, transparent); }
+.flujo .tal-tabla .selectedCell ::selection { background: transparent; }
+
+/* Arrastrar el borde de una columna o de una fila (ArrastreTabla.js): el cursor lo dice, y mientras se arrastra no se selecciona texto */
+.flujo[data-tabla-borde] { touch-action: none; }
+.flujo[data-tabla-borde="col"], .flujo[data-tabla-borde="col"] * { cursor: col-resize; }
+.flujo[data-tabla-borde="fila"], .flujo[data-tabla-borde="fila"] * { cursor: row-resize; }
+body.tal-arrastrando-tabla { user-select: none; -webkit-user-select: none; touch-action: none; }
+body.tal-arrastrando-tabla[data-tabla-borde="col"], body.tal-arrastrando-tabla[data-tabla-borde="col"] * { cursor: col-resize; }
+body.tal-arrastrando-tabla[data-tabla-borde="fila"], body.tal-arrastrando-tabla[data-tabla-borde="fila"] * { cursor: row-resize; }
+
+/* «Tabla ▾» en Insertar (MenuTabla.js): la rejilla de 8 × 8 y los dos numeros */
+.tal-b-panel.tal-tabla-menu { width: 17rem; max-height: min(32rem, calc(100vh - 11rem)); }
+.tal-tabla-menu__rotulo { margin: 0; min-height: 1.3em; font-size: 13px; font-weight: 600; color: var(--tiza); }
+.tal-rejilla { display: grid; grid-template-columns: repeat(8, 1.5rem); gap: 3px; justify-content: start; }
+.tal-b-panel .tal-rejilla__celda { width: 1.5rem; height: 1.5rem; min-height: 0; padding: 0; box-sizing: border-box; background: var(--consola); border: 1px solid var(--tiza-2); border-radius: 3px; cursor: pointer; transition: background .08s var(--ease), border-color .08s var(--ease); }
+.tal-b-panel .tal-rejilla__celda--en { background: rgb(var(--prompt-rgb) / .38); border-color: var(--prompt); }
+.tal-rejilla__celda:focus-visible { outline: 2px solid var(--prompt); outline-offset: 1px; }
+.tal-tabla-menu__forma { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .6rem; }
+.tal-tabla-menu__forma .tal-marca, .tal-tabla-menu__forma .tal-btn { grid-column: 1 / -1; }
+.tal-tabla-menu__forma .tal-marca input { width: auto; height: auto; }
+/* El numero escrito se lee como numero, no como pista (en el tema claro el texto de un campo heredaba el gris de su etiqueta) */
+.tal-tabla-menu__forma .tal-par input, .tal-tabla-campo input { width: 100%; box-sizing: border-box; color: var(--tiza); }
+.tal-tabla-menu__forma .tal-par input::placeholder, .tal-tabla-campo input::placeholder { color: var(--tiza-2); opacity: 1; }
+
+/* El panel de la derecha (PanelTabla.js) */
+.tal-tabla-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; }
+/* `.tal-mesa button { font: inherit }` le gana a una clase sola: por eso lleva `.tal-mesa` delante. Una linea, con aire arriba y abajo. */
+.tal-mesa .tal-tabla-boton { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: .35rem; min-height: 30px; padding: 4px .5rem; font-size: 12px; line-height: 1.2; white-space: nowrap; text-align: center; }
+.tal-tabla-boton .tal-svg { margin: 0; }
+/* `.tal-panel p.tal-rotulo` le quita aire de abajo (-.25rem) y los titulos se montaban sobre lo que sigue */
+.tal-panel p.tal-tabla-rotulo { margin: .55rem 0 .25rem; }
+.tal-panel .tal-pliegue > summary + p.tal-tabla-rotulo { margin-top: .25rem; }
+/* «Toda la tabla» y «Celdas elegidas» caben en un renglon, de noche y de dia */
+.tal-mesa .tal-tabla-region .tal-seg__op { font-size: 12px; white-space: nowrap; padding: 0 .25rem; }
+.tal-tabla-acciones + .tal-rotulo, .tal-tabla-acciones + .tal-tabla-acciones { margin-top: .3rem; }
+.tal-pliegue .tal-par--marca { margin-top: .4rem; }
+.tal-pliegue .tal-par--marca + .tal-ayuda { margin-top: 4px; }
+.tal-tabla-cuantas { margin: 0 0 .3rem; }
+/* Los ocho iconos de linea (PanelTabla.iconoLinea): la cuadricula tenue y la linea que se elige, fuerte */
+.tal-seg--lineas .tal-seg__op svg { width: 16px; height: 16px; }
+.tal-linea__tenue { stroke-width: 1; stroke-opacity: .45; stroke-dasharray: 1 1.8; }
+.tal-linea__viva { stroke-width: 2.2; stroke-linecap: square; }
+.tal-tabla-boton[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .tal-b-panel .tal-rejilla__celda { transition: none; } }
+/* El boton de borrar armado se ve en palabras, no solo en el color (Propiedades.armado) */
+.tal-accion--armada { width: auto; padding: 0 .6rem; gap: .4rem; }
+.tal-accion__texto { font-size: 11px; font-weight: 700; white-space: nowrap; }
+.tal-ayuda--aviso { color: var(--tiza); font-weight: 600; }

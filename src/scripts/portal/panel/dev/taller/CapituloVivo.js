@@ -49,7 +49,9 @@ export class CapituloVivo {
     this.caja.append(c);
     /* Un capitulo de antes de las anclas recibe las suyas al abrirse, siempre las mismas (salen del id del
        capitulo): asi la mesa y el PDF las nombran igual, y se guardan con el primer cambio */
-    const leido = limpiarContenido(cap.contenido).contenido;
+    const abierto = limpiarContenido(cap.contenido), leido = abierto.contenido;
+    /* Una tabla de mas de 40 filas o columnas (de antes, o de otro lado) se muestra recortada: se avisa ya, antes de que se pueda guardar asi */
+    if (abierto.recortes) mesa.alFalla('tablaRecortada');
     leido.doc = conAnclas(leido.doc, cap.id);
     cap.contenido = leido;
     this.papel = leido.papel || '';

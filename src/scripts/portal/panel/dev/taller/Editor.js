@@ -21,6 +21,7 @@ import { Boton } from './nodos/boton.js';
 import { Pasaje } from './nodos/pasaje.js';
 import { Subetapa } from './nodos/subetapa.js';
 import { CitaBiblica, Definicion } from './nodos/notas.js';
+import { tablas } from './nodos/tabla.js';
 import { META_PAGINA } from './Varias.js';
 import { POR_NODO } from '../../../../contenido/taller/tipos/indice.js';
 import { anclaNueva, esAncla, RE_ANCLA_PAGINA, RE_ANCLA_TITULO } from '../../../../contenido/taller/IndiceLibro.js';
@@ -63,21 +64,38 @@ const Formato = Extension.create({
 /* Lo pegado trae los datos que quiera, y un dibujo que falla deja el editor roto hasta recargar. Por eso
    las piezas sin texto adentro pasan por su lista de permitidos antes de dibujarse. */
 /* Lo pegado nunca trae el ancla de otro lado: un titulo o una pagina copiada de otro capitulo repetiria la suya */
-function nodoLimpio(n) {
+/* `ctx`: { enTabla, info } — `info.recortes` cuenta las filas y celdas que se quedaron fuera de una tabla pegada que pasaba de 40 filas o columnas */
+function nodoLimpio(n, ctx = {}) {
   const fila = POR_NODO.get(n.type.name);
   if (n.type.name === 'paginaLibre') {
     const a = fila.datos('paginaLibre', n.attrs);
     /* Como al duplicar: la copia no sale en el contenido hasta que se le ponga nombre (sin filas gemelas) */
     return n.type.create({ ...a, titulo: '', ancla: '' }, null, n.marks);
   }
-  if (n.type.name === 'heading') return n.type.create({ ...n.attrs, id: '' }, fragmentoLimpio(n.content), n.marks);
-  if (fila && fila.contiene === 'nada' && fila.datos) return n.type.create(fila.datos(n.type.name, n.attrs), null, n.marks);
-  if (n.type.name === 'columnas') return n.type.create(fila.datos('columnas', n.attrs), fragmentoLimpio(n.content), n.marks);
-  return n.isText || !n.content.size ? n : n.copy(fragmentoLimpio(n.content));
+  if (n.type.name === 'heading') return n.type.create({ ...n.attrs, id: '' }, fragmentoLimpio(n.content, ctx), n.marks);
+  if (fila && fila.contiene === 'nada' && fila.datos) {
+    const a = fila.datos(n.type.name, n.attrs);
+    /* Un boton de una celda va en su linea: uno suelto no ocupa renglon (como al guardar, TextoLibro) */
+    if (ctx.enTabla && n.type.name === 'boton') a.suelto = null;
+    return n.type.create(a, null, n.marks);
+  }
+  if (n.type.name === 'columnas') return n.type.create(fila.datos('columnas', n.attrs), fragmentoLimpio(n.content, ctx), n.marks);
+  /* Una tabla pegada: sus atributos por la misma regla de siempre (tipos/tabla.js), celda por celda */
+  if (fila && fila.tipo === 'tabla') {
+    let contenido = n.content;
+    if (n.type.name === 'table') {
+      /* Mas de 40 filas o columnas, una union que se sale, un hueco, un encabezado unido hacia abajo: se corta y se cuenta, como al guardar (tipos/tabla.js → arreglar) */
+      const cuenta = { descartados: 0 }, arreglada = fila.arreglar('table', {}, n.toJSON().content || [], cuenta);
+      contenido = n.type.schema.nodeFromJSON({ type: 'table', attrs: n.attrs, content: arreglada }).content;
+      if (ctx.info) ctx.info.recortes += cuenta.recortes || 0;
+    }
+    return n.type.create(fila.datos(n.type.name, n.attrs), fragmentoLimpio(contenido, { ...ctx, enTabla: true }), n.marks);
+  }
+  return n.isText || !n.content.size ? n : n.copy(fragmentoLimpio(n.content, ctx));
 }
-function fragmentoLimpio(f) {
+function fragmentoLimpio(f, ctx = {}) {
   const hijos = [];
-  f.forEach((n) => hijos.push(nodoLimpio(n)));
+  f.forEach((n) => hijos.push(nodoLimpio(n, ctx)));
   return Fragment.fromArray(hijos);
 }
 
@@ -180,6 +198,7 @@ export function crearEditor(elemento, o) {
       Boton.configure({ mesa: o.mesa }),
       Pasaje.configure({ mesa: o.mesa }),
       Subetapa.configure({ mesa: o.mesa }),
+      ...tablas(o.mesa),
       /* Definicion y cita biblica sobre cualquier trozo de texto (nodos/notas.js, la ventana en NotaEditor.js) */
       Definicion, CitaBiblica,
       GuardaPaginas(o), Anclas
@@ -187,7 +206,12 @@ export function crearEditor(elemento, o) {
     editorProps: {
       transformPastedHTML: limpiarPegado,
       handleDrop: (vista, e, trozo, movido) => soltarImagen(vista, e, movido),
-      transformPasted: (s) => new Slice(fragmentoLimpio(s.content), s.openStart, s.openEnd),
+      transformPasted: (s) => {
+        const info = { recortes: 0 }, limpio = new Slice(fragmentoLimpio(s.content, { info }), s.openStart, s.openEnd);
+        /* Una tabla pegada que pasaba del tope entra recortada, y se dice cuanto quedo fuera */
+        if (info.recortes && o.mesa && o.mesa.decir) o.mesa.decir(o.mesa.tx.tablaPegadoRecortado.replace('{n}', String(info.recortes)));
+        return limpio;
+      },
       attributes: { class: 'libro flujo', 'aria-label': o.etiqueta, 'aria-multiline': 'true', spellcheck: 'true', lang: o.idioma },
       /* Que el cursor nunca quede pegado al borde de la mesa */
       scrollMargin: { top: MARGEN_BARRA_PX, bottom: 60, left: 0, right: 0 },

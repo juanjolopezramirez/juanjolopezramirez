@@ -11,6 +11,7 @@ import { tamanoValido, colorValido } from '../../../../contenido/taller/marcas.j
 import { enlaceSeguro } from '../../../../contenido/comun.js';
 import { cargarFuente } from './Fuentes.js';
 import { Interlineado } from './Interlineado.js';
+import { MenuTabla } from './MenuTabla.js';
 
 const MARCAS = { bold: 'toggleBold', italic: 'toggleItalic', underline: 'toggleUnderline', strike: 'toggleStrike', superscript: 'toggleSuperscript', subscript: 'toggleSubscript', bulletList: 'toggleBulletList', orderedList: 'toggleOrderedList', blockquote: 'toggleBlockquote' };
 /* Los campos de numero no son paradas de la fila: en ellos las flechas son del campo, y se llega con Tab */
@@ -23,8 +24,8 @@ const TAMANOS_LETRA = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72]
 const FUERA_DE_LA_FILA = '.tal-b-panel, .tal-color__panel, .tal-colores, .tal-sel__lista, .tal-sel__abrir, .tal-ajustes';
 
 export class Cinta {
-  constructor(raiz, { tx, editor, alError, alImagen, alPdf, alNuevaFuente, alInsertar, alFormula, alVolver, alColor, recientes, fuentes }) {
-    Object.assign(this, { raiz, tx, editor, alError, alImagen, alPdf, alNuevaFuente, alInsertar, alFormula, alVolver, alColor });
+  constructor(raiz, { tx, editor, alError, alDecir, alImagen, alPdf, alNuevaFuente, alInsertar, alFormula, alVolver, alColor, recientes, fuentes }) {
+    Object.assign(this, { raiz, tx, editor, alError, alDecir, alImagen, alPdf, alNuevaFuente, alInsertar, alFormula, alVolver, alColor });
     this.q = (s) => raiz.querySelector(s);
     this.fuente = this.q('[data-b-fuente]');
     this.tamano = this.q('[data-b-tamano]');
@@ -77,6 +78,8 @@ export class Cinta {
     raiz.querySelectorAll('[data-insertar]').forEach((b) => b.addEventListener('click', () => alInsertar(b.dataset.insertar)));
     /* «Interlineado ▾» (taller/Interlineado.js): antes de preparar los menus, para que la cinta lo conozca */
     this.interlineado = new Interlineado(this.q('[data-b-interlineado]'), { tx, editor: () => this.ed(), alError });
+    /* «Tabla ▾» (taller/MenuTabla.js): se arma aqui, despues de «Columnas», antes de preparar los menus */
+    this.menuTabla = new MenuTabla(this.q('[data-b-columnas]').closest('details'), { tx, editor: () => this.ed(), alError, alDecir });
     this.pintarSimbolos();
     this.prepararTeclado();
     this.prepararPlegables();
@@ -162,7 +165,7 @@ export class Cinta {
       }
       this.encajar(d);
       /* La opcion que ya esta elegida, o el primer control: la letra antes que el tamaño */
-      const c = d.querySelector('input:checked') || d.querySelector('.tal-sel, input:not([type="radio"]), [data-b-simbolos] button');
+      const c = d.querySelector('[data-foco-inicial]') || d.querySelector('input:checked') || d.querySelector('.tal-sel, input:not([type="radio"]), [data-b-simbolos] button');
       if (c) c.focus({ preventScroll: true });
     }));
     addEventListener('resize', () => this.raiz.querySelectorAll('details[open]').forEach((d) => this.encajar(d)));

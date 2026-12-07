@@ -21,23 +21,28 @@ import { arbolDeMarcas, CSS_MARCAS, marcasDeLibre } from './MarcasLibre.js';
 import { cuentaDeImpresion, folioDeImpresion } from './Numeracion.js';
 import { cssRenglones } from './Renglones.js';
 import { cssResalteDeLibro } from './notasLibro.js';
+import { CSS_TABLA } from './tipos/tabla.js';
 
 const tieneClase = (n, c) => !!n && ((n.clase || '').split(' ').includes(c) || (n.hijos || []).some((h) => tieneClase(h, c)));
 
 /* Lo unico que el arbol puede pedir. La pagina de la vista vuelve a mirar estas listas. */
 export const ETIQUETAS_HOJA = new Set(['section', 'nav', 'div', 'figure', 'figcaption', 'img', 'p', 'h1', 'h2', 'h3',
-  'ul', 'ol', 'li', 'blockquote', 'hr', 'br', 'a', 'span', 'strong', 'em', 'u', 's', 'sup', 'sub']);
+  'ul', 'ol', 'li', 'blockquote', 'hr', 'br', 'a', 'span', 'strong', 'em', 'u', 's', 'sup', 'sub',
+  /* Las tablas (tipos/tabla.js) */
+  'table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tr', 'th', 'td']);
 /* Los iconos de los botones: un SVG de formas simples, nada mas. armar.js revisa cada valor. */
 export const ETIQUETAS_SVG = new Set(['svg', ...FORMAS]);
 export const ATRIBUTOS_SVG = new Set(['viewBox', 'aria-hidden', 'focusable', 'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2',
   'points', 'fill', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'transform']);
 ETIQUETAS_SVG.forEach((t) => ETIQUETAS_HOJA.add(t));
-export const ATRIBUTOS_HOJA = new Set(['src', 'alt', 'role', 'aria-label', 'href', 'id', 'start', 'data-tex', 'dir', 'lang', ...ATRIBUTOS_SVG]);
+export const ATRIBUTOS_HOJA = new Set(['src', 'alt', 'role', 'aria-label', 'href', 'id', 'start', 'data-tex', 'dir', 'lang', 'colspan', 'rowspan', 'scope', ...ATRIBUTOS_SVG]);
 export const ESTILOS_HOJA = new Set(['color', 'background-color', 'font-size', 'font-family', 'text-align', 'width', 'height', 'left', 'top', 'transform', 'grid-template-columns',
   /* El aspecto de un boton (aspectoBoton.js): armar.js revisa cada valor, uno por uno */
   'border-width', 'border-style', 'border-color', 'border-radius', 'box-shadow', 'opacity', 'font-weight',
   /* El espacio propio de un parrafo, un titulo o un cuadro de texto (Renglones.js): armar.js revisa cada valor */
-  'line-height', 'margin-top', 'margin-bottom']);
+  'line-height', 'margin-top', 'margin-bottom',
+  /* Las celdas y las lineas de una tabla (tipos/tabla.js): armar.js revisa cada valor */
+  'vertical-align', '--tb-t', '--tb-r', '--tb-b', '--tb-l', '--tb-d', '--tb-p']);
 
 /* Las formas en que el navegador escribe una letra. Con su nombre entero: «Noto Serif» no es «Noto Serif Hebrew». */
 const conLetra = (f) => [`font-family: ${f};`, `font-family: ${f},`, `"${f}"`].map((v) => `.libro [style*='${v}']`).concat(`.libro [style$='font-family: ${f}']`).join(', ');
@@ -83,6 +88,7 @@ ${cssPlantillas(c)}
 ${CSS_SUBETAPA}
 ${CSS_MARCAS}
 ${cssImagenAlta(c.enPixeles())}
+${CSS_TABLA}
 ${porLetra}
 ${porTitulo}${cssRenglones(c.renglones)}${cssResalteDeLibro(c.notas)}`;
 }

@@ -16,6 +16,8 @@ Lo que se baja con la web y no es nuestro. Las versiones exactas están en `pack
 ## Taller de libros (solo en el panel, nunca para quien lee la web)
 
 - `@tiptap/*` 3.32.2 y ProseMirror (MIT): el editor, con exponentes y subíndices. https://github.com/ueberdosis/tiptap
+- `@tiptap/extension-table` 3.32.2 (MIT): las tablas (filas, columnas, unir y dividir celdas, con `prosemirror-tables` por dentro). Una sola
+  dependencia: fila, celda y encabezado vienen en el mismo paquete. https://tiptap.dev/docs/editor/extensions/nodes/table
 - `pdfjs-dist` 6.4.299 (Apache-2.0): leer los PDF de diseño. Sus archivos de apoyo se copian a
   `public/vendor/` con `tools/copiar-pdfjs.mjs`. https://github.com/mozilla/pdf.js
 
