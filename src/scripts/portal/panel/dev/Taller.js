@@ -38,6 +38,7 @@ import { Ficha } from './taller/Ficha.js';
 import { Apertura } from './taller/Apertura.js';
 import { contextoDeLomo, LomoSubido } from './taller/LomoSubido.js';
 import { PanelRenglones } from './taller/PanelRenglones.js';
+import { GuardadoDeObra } from './taller/GuardarObra.js';
 import { ratioDeHoja } from '../../../contenido/taller/RevisarPdf.js';
 import { icono } from './taller/iconos.js';
 import { familiaCss } from '../../../contenido/taller/fuentes.js';
@@ -56,6 +57,8 @@ const enTelefono = () => window.matchMedia(TELEFONO).matches;
 const DICHO_MS = 6000;
 const GUARDAR_COLORES_MS = 800;
 const REINTENTO_OBRA_MS = 5000;
+/* Cuando la base pide reintentar (un guardado nuestro llego antes), el siguiente intento va casi enseguida */
+const TARDE_OBRA_MS = 400;
 const IMAGENES_MS = 15 * 60 * 1000;
 const CAMPOS_CAPITAL = new Set(['capitalEstilo', 'capitalFuente', 'capitalLineas', 'capitalSepara']);
 /* Los margenes listos, en mm. «Normal» es el de un libro nuevo: sale de ConfigPagina, no se repite aqui. */
@@ -393,6 +396,9 @@ export class Taller extends Seccion {
     this.relojImagenes = setTimeout(() => this.imagenes.olvidar(), IMAGENES_MS);
     for (const r of [this.relojAnuncio, this.relojTexto, this.relojDicho, this.relojError, this.relojColores, this.relojObra]) clearTimeout(r);
     this.obraSucia = false;
+    /* La cola de guardado y lo que esperaba en los campos de Renglones se van con el libro */
+    this.guardado = null;
+    if (this.renglones) this.renglones.descartar();
     this.colorCapitulo = null;
     if (this.responder) this.responder('no');
     this.m('[data-tal-colores]').replaceChildren();
@@ -417,13 +423,15 @@ export class Taller extends Seccion {
   /* ---- Guardar ---- */
   async vaciarTodo() {
     if (!this.mesa) return true;
+    /* Lo que esperaba en los campos de Renglones (400 ms) se pide ya; y un guardado de la pagina en vuelo (o en espera) se espera hasta el final */
+    if (this.renglones) this.renglones.vaciar();
     this.mesa.confirmarEdicion();
     const r = await Promise.all(this.mesa.vivos.map((v) => v.guardado.vaciar()));
-    const libro = this.obraSucia ? await this.guardarObra() : true;
+    const libro = this.obraSucia ? await this.guardarObra() : this.guardado && this.guardado.ocupado ? (await this.guardado.fin(), !this.obraSucia) : true;
     return libro && r.every(Boolean);
   }
 
-  haySinGuardar() { return !!this.mesa && (this.obraSucia || this.mesa.hayEdicion() || this.mesa.vivos.some((v) => v.guardado.sucio || v.guardado.corriendo)); }
+  haySinGuardar() { return !!this.mesa && (this.obraSucia || (this.renglones && this.renglones.pendiente) || (this.guardado && this.guardado.ocupado) || this.mesa.hayEdicion() || this.mesa.vivos.some((v) => v.guardado.sucio || v.guardado.corriendo)); }
 
   alEstado(v, e) {
     this.estados.set(v, e);
@@ -1021,37 +1029,46 @@ export class Taller extends Seccion {
     this.guardarObra();
   }
 
-  /* `obra` se toma al comenzar: la respuesta puede llegar con el libro ya cerrado u otro abierto. Si falla la
-     red se reintenta solo: un color no puede desaparecer al reabrir. */
-  async guardarObra() {
-    const obra = this.obra;
-    if (!obra) return false;
-    clearTimeout(this.relojObra);
-    let r = await this.be.taller.guardarObra(obra.aDatos(), this.pestana);
-    if (r.reintentar) { obra.rev = r.rev; r = await this.be.taller.guardarObra(obra.aDatos(), this.pestana); }
-    if (r.ok) {
-      obra.rev = r.rev;
-      if (obra === this.obra) this.obraSucia = false;
-      return true;
+  /* Un guardado a la vez y UNO en espera con lo ultimo (taller/GuardarObra.js): los cambios seguidos de la pagina del libro ya no se pisan. Cada libro tiene
+     su cola: un guardado pedido para un libro nunca escribe otro. Un fallo que se puede reintentar deja el libro sin guardar y se reintenta solo, cada vez
+     mas despacio y no con la ventana oculta; uno permanente se dice y se deja. */
+  guardarObra() {
+    const para = this.obra;
+    if (!para) return Promise.resolve(false);
+    if (!this.vigilaVista) {
+      this.vigilaVista = true;
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && this.guardado) this.guardado.visible(); });
     }
-    if (obra !== this.obra) return false;
-    if (r.error === 'red') {
-      this.obraSucia = true;
-      this.relojObra = setTimeout(() => this.guardarObra(), REINTENTO_OBRA_MS);
+    if (!this.guardado || this.guardado.para !== para) {
+      this.guardado = new GuardadoDeObra({
+        para,
+        obra: () => (this.obra === para ? para : null),
+        escribir: (datos) => this.be.taller.guardarObra(datos, this.pestana),
+        sucia: (v) => { this.obraSucia = v; },
+        error: (clave) => this.error(clave),
+        conflicto: (obra) => this.recargarObra(obra),
+        programar: (ms, accion) => { clearTimeout(this.relojObra); this.relojObra = setTimeout(accion, ms); },
+        cancelar: () => clearTimeout(this.relojObra),
+        oculto: () => document.hidden,
+        reintentoMs: REINTENTO_OBRA_MS,
+        tardeMs: TARDE_OBRA_MS
+      });
     }
-    if (r.error !== 'conflicto') { this.error(r.error); return false; }
-    this.obraSucia = false;
-    this.error('conflicto');
+    return this.guardado.pedir();
+  }
+
+  /* Otra pestaña cambio el libro: se trae como esta en la base (y lo que esperaba en los campos de Renglones ya no vale) */
+  async recargarObra(obra) {
     const id = obra.id;
     const a = await this.be.taller.abrir(id);
     if (a.error || !this.obra || this.obra.id !== id) return;
     this.obra = new Obra(a.obra);
+    if (this.renglones) this.renglones.descartar();
     this.m('[data-tal-titulo]').value = this.obra.titulo;
     this.ponerPagina();
     this.cinta.ponerFuentes(this.obra.fuentes);
     this.pintarColores();
     this.mesa.repintarHojas();
-    return false;
   }
 
   /* ---- Lo que entra de fuera ---- */

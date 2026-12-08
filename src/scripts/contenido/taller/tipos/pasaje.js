@@ -1,8 +1,11 @@
 /* Un pasaje biblico: el texto grande en Estonia, y debajo su referencia, pequeña, en Young Serif. Dos hilos
    finos del color de la tinta lo enmarcan; nada de dorado. Nunca se parte entre dos paginas.
    Si el texto esta en hebreo, va de derecha a izquierda y en una letra hecha para el hebreo: Estonia no lo trae.
-   Los saltos de linea se quedan: separan los versiculos. */
+   Los saltos de linea se quedan: separan los versiculos.
+   Puede llevar su propio espacio (`interlinea`, `antes`, `despues`), con las mismas reglas y topes que un parrafo (Renglones.js): va en el estilo de
+   su figura y gana al del libro. Un pasaje que no lo pide no cambia ni una clave. */
 import { el, txt } from './ayuda.js';
+import { LINEA_MAX, datosDeEspacio, estiloDeEspacio } from '../Renglones.js';
 import { enlaceDeMarcaEnLibro, marcaDePasaje } from '../notasLibro.js';
 
 export const tipo = 'pasaje';
@@ -29,8 +32,18 @@ const limpio = (v, max) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').re
 
 export const datos = (_, a) => ({
   texto: limpio(a.texto, TEXTO_MAX),
-  referencia: limpio(a.referencia, REFERENCIA_MAX).replace(/\s+/g, ' ')
+  referencia: limpio(a.referencia, REFERENCIA_MAX).replace(/\s+/g, ' '),
+  ...datosDeEspacio(a)
 });
+
+/* Su espacio entre renglones: el pedido, en el texto y en la referencia. El hebreo lleva siempre un cuarto de renglon de mas (sus vocales; 1,3 -> 1,55,
+   como Renglones.cssRenglones), sin pasar del tope de 4. Sin pedirlo, nada: manda el del libro. */
+export const HEBREO_EXTRA = .25;
+export function interlineaDePasaje(v, hebreo) {
+  if (typeof v !== 'number') return {};
+  const x = hebreo ? Math.min(LINEA_MAX, Math.round((v + HEBREO_EXTRA) * 100) / 100) : v;
+  return { 'line-height': String(x) };
+}
 
 /* El mismo arbol en la mesa, la web y el PDF, y siempre del texto ya limpio: un renglon vacio de mas en la
    mesa haria que las paginas se cortaran distinto que en el papel.
@@ -42,11 +55,12 @@ export const datos = (_, a) => ({
 export function piezaDePasaje(crudo, o = null) {
   const a = datos(null, crudo || {});
   const hebreo = esHebreo(a.texto);
-  const cita = el('blockquote', '', [txt(a.texto)], hebreo ? { dir: 'rtl', lang: 'he' } : {});
+  const cita = el('blockquote', '', [txt(a.texto)], hebreo ? { dir: 'rtl', lang: 'he' } : {}, interlineaDePasaje(a.interlinea, hebreo));
   const m = o && typeof o === 'object' && a.referencia ? marcaDePasaje(a, o.idioma) : null;
   const href = m ? enlaceDeMarcaEnLibro(m, o) : null;
   const ref = href ? el('a', 'pasaje__nota', [txt(a.referencia)], { href }) : txt(a.referencia);
-  return el('figure', `pasaje${hebreo ? ' pasaje--hebreo' : ''}`, a.referencia ? [cita, el('figcaption', '', [ref])] : [cita]);
+  const margenes = estiloDeEspacio({ antes: a.antes, despues: a.despues });
+  return el('figure', `pasaje${hebreo ? ' pasaje--hebreo' : ''}`, a.referencia ? [cita, el('figcaption', '', [ref], {}, interlineaDePasaje(a.interlinea, false))] : [cita], {}, margenes);
 }
 
 export const web = (n, _, o = {}) => piezaDePasaje(n.attrs, o);

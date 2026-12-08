@@ -9,7 +9,7 @@ import { icono } from './iconos.js';
 import { enlaceDeBoton, COPIA_MAX, TEXTO_MAX } from '../../../../contenido/taller/tipos/boton.js';
 import { REFERENCIA_MAX, TEXTO_MAX as PASAJE_MAX } from '../../../../contenido/taller/tipos/pasaje.js';
 import { SUBETAPA_MAX } from '../../../../contenido/taller/tipos/subetapa.js';
-import { RENGLON_BASE, leerRenglones } from '../../../../contenido/taller/Renglones.js';
+import { RENGLON_BASE, formatoLineas, leerRenglones, lineaValida } from '../../../../contenido/taller/Renglones.js';
 import { enBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
 import { NOMBRES_ICONO, arbolIcono } from '../../../../contenido/taller/iconosBoton.js';
 import { armar } from '../../../../contenido/taller/armar.js';
@@ -565,7 +565,16 @@ export class Propiedades {
     c.append(crear('span', '', tx.pasajeTexto), t);
     const r = this.par(tx.pasajeReferencia, a.referencia, (s) => cambiar({ referencia: s }), 'text', REFERENCIA_MAX);
     r.querySelector('input').placeholder = tx.pasajeReferenciaAyuda;
-    l.append(c, r, avisoDePasaje(a.referencia, idiomaDe(this.mesa), tx), crear('p', '', tx.pasajeHebreo));
+    /* El espacio entre renglones de ESTE pasaje, como el «Int.» de un cuadro de texto: vacio (0) es el del libro (Diseño → Renglones → Pasaje bíblico).
+       Un Ctrl+Z por cambio (aparte) y un aviso de como quedo */
+    const g = crear('div', 'tal-medidas');
+    g.append(this.medida(tx.interlineadoCuadroCorto, tx.pasajeInterlineado, a.interlinea || leerRenglones(this.mesa.config().renglones).pasaje || RENGLON_BASE.pasaje, (n) => {
+      const x = n ? lineaValida(n) : null;
+      v.updateAttributes({ interlinea: x }, true);
+      this.mesa.decir(x === null ? tx.pasajeInterlineadoLibro : tx.pasajeInterlineadoHecho.replace('{n}', formatoLineas(x)));
+      this.dePasaje(v);
+    }, .05));
+    l.append(c, r, avisoDePasaje(a.referencia, idiomaDe(this.mesa), tx), g, crear('p', '', tx.pasajeHebreo));
     const ac = crear('div', 'tal-junto');
     ac.append(this.conIcono('eliminar', tx.eliminar, () => this.mesa.borrarImagen(v), 'tal-accion--aviso'));
     l.append(ac);

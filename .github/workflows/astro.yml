@@ -85,6 +85,8 @@ jobs:
           node tools/test-blanco.mjs
           node tools/test-interlineado.mjs
           node tools/test-interlineado-hoja.mjs
+          node tools/test-pasaje-interlineado.mjs
+          node tools/test-guardar-obra.mjs
           node tools/test-biblia.mjs
           node tools/test-lector.mjs
           node tools/test-marcas-notas.mjs

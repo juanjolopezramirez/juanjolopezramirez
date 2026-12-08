@@ -4,6 +4,10 @@
 .tal-interlineado__boton { gap: .15rem; min-width: 0; padding: 0 .3rem; }
 .tal-interlineado__boton .tal-svg { width: 16px; height: 16px; }
 .tal-interlineado__boton .tal-svg:last-child { width: 12px; height: 12px; color: var(--tiza-2); }
+/* Su nombre a la vista, como el de «Nota ▾», solo donde la cinta tiene sitio: a 1280 px un rotulo de 70 px manda «Nota ▾» a una segunda fila.
+   Con menos ancho queda el icono con el valor y su nombre completo en el aviso (title) y para quien no ve la cinta (aria-label). */
+.tal-interlineado__rotulo { display: none; font-size: 12px; white-space: nowrap; }
+@media (min-width: 1400px) { .tal-interlineado__rotulo { display: inline; } }
 .tal-interlineado__valor { min-width: 2.4ch; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--tiza-2); }
 .tal-interlineado { width: 14.5rem; gap: .35rem; }
 .tal-interlineado__rejilla { display: grid; grid-template-columns: repeat(3, 1fr); gap: .3rem; }

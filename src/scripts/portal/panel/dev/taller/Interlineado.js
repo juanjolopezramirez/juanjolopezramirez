@@ -1,6 +1,6 @@
 /* «INTERLINEADO ▾» DE LA CINTA (etapa 6 del plan del Taller de 2026-12-05), como el de Word.
 
-   Cambia el espacio de los PARRAFOS Y TITULOS elegidos (uno, varios o todo el capitulo): el espacio entre renglones, y el que va antes
+   Cambia el espacio de los PARRAFOS, TITULOS Y PASAJES BIBLICOS elegidos (uno, varios o todo el capitulo): el espacio entre renglones, y el que va antes
    y despues. Cada uno va en el nodo (`interlinea`, `antes`, `despues`, como `alinear`: Editor.js) y se escribe en el estilo del
    bloque, asi que la mesa, «Ver como libro» y el PDF lo miden igual. Una sola transaccion: un Ctrl+Z lo deshace de una vez.
    Lo que el parrafo no pide lo manda el libro (Diseño → Renglones), y la cinta muestra ese valor; en blanco si lo elegido se mezcla.
@@ -8,15 +8,16 @@
    La parte pura (`trEspacio`, `espacioDeSeleccion`, `hayEspacio`) no toca la pagina: se prueba en Node (tools/test-interlineado.mjs). */
 import { closeHistory } from '@tiptap/pm/history';
 import { objeto, tiene } from '../../../../contenido/comun.js';
+import { HEBREO_EXTRA } from '../../../../contenido/taller/tipos/pasaje.js';
 import { ESPACIO_PT, INTERLINEAS, LINEA_MAX, LINEA_MIN, PUNTOS_MAX, formatoLineas, lineaValida, puntosValidos } from '../../../../contenido/taller/Renglones.js';
 import { icono } from './iconos.js';
 
 const CLAVES = ['interlinea', 'antes', 'despues'];
-const BLOQUES = new Set(['paragraph', 'heading']);
+const BLOQUES = new Set(['paragraph', 'heading', 'pasaje']);
 const nulo = (v) => (v === undefined ? null : v);
 
-/* Los bloques de texto (parrafo o titulo) que toca la seleccion, cada uno UNA vez y en orden. Una imagen o una pagina libre
-   en medio no cuentan: no tienen renglones de libro. */
+/* Los bloques de texto (parrafo, titulo o pasaje biblico) que toca la seleccion, cada uno UNA vez y en orden. Un pasaje elegido (su clic lo selecciona) cuenta.
+   Una imagen o una pagina libre en medio no cuentan: no tienen renglones de libro. */
 function bloquesDe(state) {
   const lista = [], vistos = new Set();
   for (const r of state.selection.ranges) {
@@ -79,8 +80,14 @@ function efectivoDeDom(vista, memoria) {
     const dom = vista.nodeDOM(pos);
     let v = null;
     if (dom && dom.nodeType === 1) {
-      const c = getComputedStyle(dom), letra = parseFloat(c.fontSize);
-      if (k === 'interlinea') { const r = parseFloat(c.lineHeight) / letra; v = Number.isFinite(r) ? Math.round(r * 100) / 100 : null; }
+      const c = getComputedStyle(dom);
+      if (k === 'interlinea') {
+        /* El renglon de un pasaje es el de su texto (no el de la figura); en hebreo se le quita el cuarto de mas que ya lleva de siempre */
+        const texto = n.type.name === 'pasaje' ? dom.querySelector('blockquote') : dom, ct = texto ? getComputedStyle(texto) : c;
+        let r = parseFloat(ct.lineHeight) / parseFloat(ct.fontSize);
+        if (n.type.name === 'pasaje' && dom.classList.contains('pasaje--hebreo')) r -= HEBREO_EXTRA;
+        v = Number.isFinite(r) ? Math.round(r * 100) / 100 : null;
+      }
       else { const px = parseFloat(k === 'antes' ? c.marginTop : c.marginBottom); v = Number.isFinite(px) ? Math.round(px * 7.5) / 10 : null; }
     }
     memoria.set(clase, v);
@@ -102,10 +109,11 @@ export class Interlineado {
     const d = this.d = crear('details', 'tal-b-mas');
     d.setAttribute('name', 'tal-cinta');
     const resumen = crear('summary', 'tal-ic tal-interlineado__boton');
-    resumen.setAttribute('aria-label', tx.interlineadoMenu);
-    resumen.title = tx.interlineadoMenu;
+    /* Con su nombre a la vista (como «Nota ▾»): el icono solo no decia que era. El nombre largo va en el aviso y para quien no ve la cinta. */
+    resumen.setAttribute('aria-label', tx.interlineadoDeParrafo);
+    resumen.title = tx.interlineadoDeParrafo;
     this.valor = crear('span', 'tal-interlineado__valor');
-    resumen.append(icono('interlineado'), this.valor, icono('flecha'));
+    resumen.append(icono('interlineado'), crear('span', 'tal-interlineado__rotulo', tx.interlineadoMenu), this.valor, icono('flecha'));
     const panel = crear('div', 'tal-b-panel tal-interlineado');
     panel.append(crear('p', 'tal-rotulo', tx.interlineadoMenu));
     const rejilla = crear('div', 'tal-interlineado__rejilla');
@@ -207,7 +215,9 @@ export class Interlineado {
     this.actual = espacioDeSeleccion(e.state, efectivoDeDom(e.view, this.memoria));
     const v = this.actual.interlinea;
     this.valor.textContent = formatoLineas(v);
-    const resumen = this.d.querySelector('summary'), nombre = v === null ? this.tx.interlineadoMenu : `${this.tx.interlineadoMenu}: ${formatoLineas(v)}`;
+    /* «de este pasaje» si solo hay pasajes elegidos; «de este párrafo» en lo demas (uno, varios o mezcla) */
+    const lista = bloquesDe(e.state), deQue = lista.length && lista.every((b) => b.n.type.name === 'pasaje') ? this.tx.interlineadoDePasaje : this.tx.interlineadoDeParrafo;
+    const resumen = this.d.querySelector('summary'), nombre = v === null ? deQue : `${deQue}: ${formatoLineas(v)}`;
     resumen.title = nombre;
     resumen.setAttribute('aria-label', nombre);
     for (const b of this.botones) b.setAttribute('aria-pressed', String(v !== null && Math.abs(v - Number(b.dataset.v)) < .005));

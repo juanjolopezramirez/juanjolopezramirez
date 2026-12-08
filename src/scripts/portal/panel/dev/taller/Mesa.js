@@ -4,7 +4,7 @@
 
    EL ZOOM ES UNA ESCALA, no `zoom` de CSS: la prueba de la Etapa 1 mostro que el otro mueve los cortes
    de pagina. Con la escala, lo que se ve en cualquier zoom es lo que sale en el PDF. */
-import { Selection } from '@tiptap/pm/state';
+import { NodeSelection, Selection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { META_PAGINA, alternar, antesDelNumero, destinoDelBloque, libresDe, lugaresDe, nodosEnLugares, posicionesDe, rango, resumenDe, todasDelCapitulo, trBorrar, trDuplicar, trMover, trPapel } from './Varias.js';
 import { Capitulo } from '../../../../contenido/taller/Obra.js';
@@ -29,6 +29,7 @@ import { Miniaturas } from './Miniaturas.js';
 import { Propiedades } from './Propiedades.js';
 import { enTabla, posEnCelda } from './OperacionesTabla.js';
 import { MenuPagina } from './MenuPagina.js';
+import { vistaDePasaje } from './nodos/pasaje.js';
 
 /* Donde empieza el bloque de arriba numero `i` */
 const posicionDeBloque = (doc, i) => { let pos = 0; for (let k = 0; k < i; k++) pos += doc.child(k).nodeSize; return pos; };
@@ -931,6 +932,7 @@ export class Mesa {
   alEscribir(v) { this.programar(); this.alMoverCursor(v); }
   alMoverCursor(v) {
     if (this.activo !== v) return;
+    this.soltarPasajeSiSeFue(v);
     if (this.cinta) this.cinta.actualizar();
     if (!this.panelDeTabla(v)) this.panelDeCapital(v);
   }
@@ -958,7 +960,7 @@ export class Mesa {
   entrarACinta() { if (this.cinta) this.cinta.entrar(); }
   /* Al volver al texto se suelta lo elegido, y si el cursor sigue en una capital su panel vuelve en el mismo
      momento: sin parpadeo, y aunque el cursor no se haya movido */
-  alEnfocarEditor(v) { this.activo = v; this.soltarEleccion(); this.soltarElegidos(); if (!this.panelDeTabla(v)) this.panelDeCapital(v); if (this.cinta) this.cinta.actualizar(); this.alActivo(v); }
+  alEnfocarEditor(v) { this.activo = v; this.soltarEleccion(); this.soltarElegidos(); if (!this.panelDeTabla(v)) this.panelDeCapital(v); this.panelDePasajeElegido(v); if (this.cinta) this.cinta.actualizar(); this.alActivo(v); }
   alEnfocarHoja(h) { this.soltarEleccion(); this.hojaActiva = h; this.vistas.forEach((o) => { if (o !== h && o.elegido) o.elegir(''); }); this.activoDe(h); this.alElegir(h); this.alActivo(this.activo); }
   activoDe(h) { const v = this.vivos.find((x) => x.editor === h.editor); if (v) this.activo = v; }
   alElegir(h) { this.hojaActiva = h; this.vistas.forEach((o) => o.hoja.classList.toggle('hoja--activa', o === h)); this.prop.deHoja(h); }
@@ -990,11 +992,44 @@ export class Mesa {
     this.prop.deBoton(v);
   }
 
+  /* Un clic en un pasaje lo SELECCIONA en su editor: «Interlineado ▾» de la cinta habla de el y no del parrafo de arriba. El editor toma el foco antes
+     (eso suelta lo elegido), y despues se elige el pasaje y se abre su panel. */
   elegirPasaje(v) {
     if (this.imagenElegida === v || this.soloMirar(v.dom)) return;
+    const vivo = this.vivos.find((x) => x.editor.view.dom.contains(v.dom));
+    if (vivo && !vivo.editor.view.hasFocus()) vivo.editor.view.focus();
     this.soltarElegidos();
     this.imagenElegida = v;
+    if (vivo) this.seleccionarPasaje(vivo, v);
     this.prop.dePasaje(v);
+  }
+
+  seleccionarPasaje(vivo, v) {
+    const e = vivo.editor, pos = v.getPos();
+    if (typeof pos !== 'number' || !e.isEditable) return;
+    this.activo = vivo;
+    const s = e.state.selection;
+    if (!(s instanceof NodeSelection && s.from === pos)) e.view.dispatch(e.state.tr.setSelection(NodeSelection.create(e.state.doc, pos)));
+    if (this.cinta) this.cinta.actualizar();
+  }
+
+  /* Al volver el foco al editor (tras un clic en la cinta) el pasaje sigue elegido: su panel vuelve, con lo de ahora */
+  panelDePasajeElegido(v) {
+    const e = v && v.editor, s = e && e.state.selection;
+    if (!e || !e.isEditable || !(s instanceof NodeSelection) || s.node.type.name !== 'pasaje' || this.cuantasElegidas() > 1) return;
+    const vista = vistaDePasaje.get(e.view.nodeDOM(s.from));
+    if (vista && this.imagenElegida !== vista) { this.imagenElegida = vista; this.prop.dePasaje(vista); }
+  }
+
+  /* Un cambio del pasaje hecho fuera de su panel (la cinta, Ctrl+Z): el panel dice lo de ahora */
+  alCambiarPasaje(v) { if (this.imagenElegida === v) this.prop.dePasaje(v); }
+
+  /* El cursor paso a otra cosa (un parrafo, otra pagina): el panel del pasaje ya no habla de lo elegido */
+  soltarPasajeSiSeFue(v) {
+    const e = this.imagenElegida, d = e && e.dom;
+    if (!d || !d.classList.contains('pasaje-ed') || !v.editor.view.dom.contains(d)) return;
+    const s = v.editor.state.selection;
+    if (!(s instanceof NodeSelection) || v.editor.view.nodeDOM(s.from) !== d) this.soltarElegidos();
   }
 
   elegirImagen(v) {

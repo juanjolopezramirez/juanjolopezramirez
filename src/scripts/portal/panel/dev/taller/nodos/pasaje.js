@@ -1,22 +1,19 @@
 /* La parte de EDITOR de un pasaje biblico. Se dibuja con el mismo arbol del PDF (tipos/pasaje.js), asi
    ocupa lo mismo en la mesa y en el papel. Se elige con un clic y se escribe en el panel. Si va en hebreo,
-   su letra se trae la primera vez que aparece. */
+   su letra se trae la primera vez que aparece. Su espacio propio (`interlinea`, `antes`, `despues`) va en el estilo de la figura, por la misma puerta
+   de armar.js que el PDF: la mesa, «Ver como libro» y el papel miden igual. */
 import { Node } from '@tiptap/core';
+import { NodeSelection, Plugin } from '@tiptap/pm/state';
 import { cambiador } from './cambiar.js';
 import { datos, esHebreo, FUENTE_HEBREO, piezaDePasaje } from '../../../../../contenido/taller/tipos/pasaje.js';
+import { armar } from '../../../../../contenido/taller/armar.js';
 import { cargarFuente } from '../Fuentes.js';
 
-const ATRIBUTOS = { texto: '', referencia: '' };
+/* Sin espacio propio (null) manda el del libro */
+const ATRIBUTOS = { texto: '', referencia: '', interlinea: null, antes: null, despues: null };
 
-/* El arbol neutro { tag, clase, attrs, hijos } o { texto } a elementos. Solo lo que este bloque produce. */
-function armar(n) {
-  if (typeof n.texto === 'string') return document.createTextNode(n.texto);
-  const e = document.createElement(n.tag);
-  if (n.clase) e.className = n.clase;
-  for (const [k, v] of Object.entries(n.attrs || {})) if (k === 'dir' || k === 'lang') e.setAttribute(k, v);
-  for (const h of n.hijos || []) e.append(armar(h));
-  return e;
-}
+/* De la figura de la mesa a su vista (la mesa la pide al seleccionar un pasaje con el teclado o desde la cinta) */
+export const vistaDePasaje = new WeakMap();
 
 export const Pasaje = Node.create({
   name: 'pasaje',
@@ -27,10 +24,18 @@ export const Pasaje = Node.create({
   addAttributes() { return Object.fromEntries(Object.entries(ATRIBUTOS).map(([k, v]) => [k, { default: v }])); },
   parseHTML() {
     return [{ tag: 'div[data-pasaje]', getAttrs: (e) => {
-      try { return JSON.parse(e.getAttribute('data-pasaje')); } catch (x) { return false; }
+      /* Lo pegado entra por la misma puerta que lo guardado (datos): solo las cinco claves, con su limpieza y sus topes; lo que no es un objeto, no es un pasaje */
+      try {
+        const o = JSON.parse(e.getAttribute('data-pasaje'));
+        return o && typeof o === 'object' && !Array.isArray(o) ? { ...ATRIBUTOS, ...datos(null, o) } : false;
+      } catch (x) { return false; }
     } }];
   },
   renderHTML({ node }) { return ['div', { 'data-pasaje': JSON.stringify(node.attrs) }]; },
+  /* Un clic lo elige (para que la cinta hable de el): escribir con el elegido no lo reemplaza por la letra. Borrarlo con Suprimir sigue siendo un Ctrl+Z. */
+  addProseMirrorPlugins() {
+    return [new Plugin({ props: { handleTextInput: (vista) => { const s = vista.state.selection; return s instanceof NodeSelection && s.node.type.name === 'pasaje'; } } })];
+  },
   addNodeView() {
     const { mesa } = this.options;
     return ({ node, getPos, editor }) => {
@@ -40,13 +45,19 @@ export const Pasaje = Node.create({
       dom.contentEditable = 'false';
       const poner = (n) => {
         const a = datos(null, n.attrs), pieza = armar(piezaDePasaje(a));
-        dom.className = `${pieza.className} pasaje-ed${a.texto ? '' : ' pasaje--falta'}`;
+        /* Rehacer la clase no puede quitar la que ProseMirror pone al elegirlo */
+        const elegido = dom.classList.contains('ProseMirror-selectednode');
+        dom.className = `${pieza.className} pasaje-ed${a.texto ? '' : ' pasaje--falta'}${elegido ? ' ProseMirror-selectednode' : ''}`;
         dom.replaceChildren(...pieza.childNodes);
+        /* El espacio de la figura: ya pasó por la puerta de armar.js */
+        const estilo = pieza.getAttribute('style');
+        if (estilo) dom.setAttribute('style', estilo); else dom.removeAttribute('style');
         if (esHebreo(a.texto)) cargarFuente(FUENTE_HEBREO);
       };
       let actual = node;
       poner(node);
       const vista = { getPos, updateAttributes, get node() { return actual; }, dom };
+      vistaDePasaje.set(dom, vista);
       dom.addEventListener('click', () => mesa.elegirPasaje(vista));
       return {
         dom,
@@ -54,6 +65,8 @@ export const Pasaje = Node.create({
           if (n.type.name !== 'pasaje') return false;
           actual = n;
           poner(n);
+          /* Un cambio hecho desde la cinta o con Ctrl+Z: el panel del pasaje dice lo de ahora */
+          if (mesa && mesa.alCambiarPasaje) mesa.alCambiarPasaje(vista);
           return true;
         },
         stopEvent: (e) => e.type === 'click' || e.type === 'mousedown',

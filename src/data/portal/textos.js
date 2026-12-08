@@ -433,6 +433,9 @@ export const PORTAL_TEXTOS = {
         interlineadoMenu: 'Interlineado', interlineadoOtro: 'Personalizado…', interlineadoLineas: 'Renglones', espacioAntesPt: 'Antes (pt)', espacioDespuesPt: 'Después (pt)', interlineadoAplicar: 'Aplicar', interlineadoVolver: 'Como el libro', interlineadoAyuda: 'Quita lo que se puso a estos párrafos: vuelven a lo que dice el libro.',
         espacioAgregarAntes: 'Agregar espacio antes', espacioQuitarAntes: 'Quitar espacio antes', espacioAgregarDespues: 'Agregar espacio después', espacioQuitarDespues: 'Quitar espacio después',
         interlineadoCuadro: 'Espacio entre renglones del cuadro (0 = el del libro)', espacioJuntan: 'Entre dos párrafos vale el mayor de los dos espacios.', interlineadoCuadroCorto: 'Int.',
+        /* El interlineado de UN pasaje biblico (su campo del panel y el nombre del menu de la cinta) */
+        pasajeInterlineado: 'Espacio entre renglones del pasaje (vacío = el del libro)', pasajeInterlineadoHecho: 'Interlineado del pasaje: {n}.', pasajeInterlineadoLibro: 'Interlineado del pasaje: como el libro.',
+        interlineadoDeParrafo: 'Interlineado de este párrafo', interlineadoDePasaje: 'Interlineado de este pasaje',
         /* Las tablas (etapas 8 y 9): el menu de Insertar, el panel de la derecha y los avisos */
         cancelado: 'Cancelado',
         tabla: 'Tabla', tablaMenu: 'Tabla', tablaFilas: 'Filas', tablaColumnas: 'Columnas', tablaInsertar: 'Insertar tabla', tablaTamano: '{c} columnas × {f} filas', tablaRejilla: 'Elige cuántas filas y columnas', tablaEncabezadoNueva: 'Con fila de encabezado',
@@ -1010,6 +1013,7 @@ export const PORTAL_TEXTOS = {
       fuenteNoEsta: 'No encontré esa fuente en Google Fonts.',
       tamanoMalo: 'Escribe un tamaño entre 1 y 999.',
       interlineadoMalo: 'El interlineado va de 0,8 a 4 renglones.', espacioMalo: 'El espacio va de 0 a 72 pt.',
+      guardarLibro: 'No pude guardar el diseño del libro. Intenta otra vez.',
       enlaceMalo: 'Ese enlace no sirve. Debe empezar con https://',
       columnasMalas: 'Escribe de 2 a 6 números, entre 1 y 12.',
       formulaNoCarga: 'No pude abrir las fórmulas. Intenta otra vez.',
