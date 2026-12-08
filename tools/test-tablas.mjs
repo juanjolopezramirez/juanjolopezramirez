@@ -611,6 +611,394 @@ await ok('el aviso al abrir un capitulo con una tabla recortada esta cableado, y
   assert.match(PORTAL_TEXTOS.es.errores.tablaRecortada, /se pierde/);
 });
 
+console.log('arrastrar y ajustar (plan 2026-12-07), etapa 1: la matematica, y lo guardado es lo dibujado');
+const suma = (a) => Math.round(a.reduce((s, x) => s + x, 0) * 10) / 10;
+const CAJA = 111.9;
+await ok('cajaEnMm: los pixeles de la caja del texto a mm, hacia abajo y con un decimal (nunca pasa de la caja)', () => {
+  assert.equal(T.cajaEnMm(423), 111.9); assert.equal(T.cajaEnMm(96), 25.4);
+  assert.ok(T.cajaEnMm(423.4) * 96 / 25.4 <= 423.4 + 1e-9);
+  for (const raro of [0, -5, NaN, Infinity, null, undefined, '423']) assert.equal(T.cajaEnMm(raro), 0, String(raro));
+});
+await ok('anchosQueCaben: si la suma cabe en la caja no cambia nada, y devuelve su propia copia', () => {
+  const a = [30, 30, 30], b = T.anchosQueCaben(a, CAJA);
+  assert.deepEqual(b, [30, 30, 30]); assert.notEqual(a, b);
+  assert.deepEqual(T.anchosQueCaben([37.3, 37.3, 37.3], CAJA), [37.3, 37.3, 37.3], 'justo en la caja (111,9)');
+  assert.deepEqual(T.anchosQueCaben([], CAJA), []);
+  assert.deepEqual(T.anchosQueCaben([30, 30], 0), [30, 30], 'sin caja no se toca');
+});
+await ok('anchosQueCaben: si la suma pasa de la caja se escalan TODAS las columnas, conservando la proporcion', () => {
+  const b = T.anchosQueCaben([60, 30, 30, 60], CAJA);
+  assert.ok(suma(b) <= CAJA && suma(b) >= CAJA - 0.1 * b.length, `suma ${suma(b)}`);
+  assert.ok(Math.abs(b[0] / b[1] - 2) < 0.08 && Math.abs(b[0] - b[3]) < 0.11, JSON.stringify(b));
+  for (const w of b) assert.equal(Math.round(w * 10) / 10, w, 'un decimal');
+  assert.deepEqual(T.anchosQueCaben(b, CAJA), b, 'ya cabe: otra vez no cambia (idempotente)');
+});
+await ok('anchosQueCaben: nunca baja una columna del minimo (4 mm); si ni asi cabe, deja las de 4 mm', () => {
+  const b = T.anchosQueCaben([4, 4, 200], 50);
+  assert.deepEqual(b.slice(0, 2), [4, 4]); assert.ok(b[2] >= 4 && suma(b) <= 50 + 1e-9, JSON.stringify(b));
+  const c = T.anchosQueCaben(new Array(40).fill(4), 100);
+  assert.deepEqual(c, new Array(40).fill(4), 'cuarenta columnas de 4 mm miden 160: mas que la caja y no se pueden achicar mas');
+});
+await ok('moverBorde, de adentro: lo que gana una columna lo pierde su vecina y la suma no cambia', () => {
+  assert.deepEqual(T.moverBorde([30, 30, 30], 0, 12.34, CAJA), [42.3, 17.7, 30]);
+  assert.deepEqual(T.moverBorde([30, 30, 30], 1, -10, CAJA), [30, 20, 40]);
+  for (const d of [-26, -5.55, 0, 3.3, 7.77, 25.9]) assert.equal(suma(T.moverBorde([30, 30, 30], 0, d, CAJA)), 90, `delta ${d}`);
+  assert.deepEqual(T.moverBorde([30, 30, 30], 0, 0, CAJA), [30, 30, 30]);
+});
+await ok('moverBorde, de adentro: la vecina no baja de 4 mm ni la columna pasa de 400 mm; la suma sigue igual', () => {
+  assert.deepEqual(T.moverBorde([30, 30, 30], 0, 999, CAJA), [56, 4, 30]);
+  assert.deepEqual(T.moverBorde([30, 30, 30], 0, -999, CAJA), [4, 56, 30]);
+  assert.deepEqual(T.moverBorde([300, 300, 30], 0, 999, 9999), [400, 200, 30]);
+  assert.deepEqual(T.moverBorde([30, 390, 30], 1, -999, 9999), [30, 20, 400], 'la vecina de la derecha tampoco pasa de 400: el borde no llega mas a la izquierda');
+});
+await ok('moverBorde, el borde derecho: solo cambia la ultima columna (la tabla crece o se achica), con tope en la caja', () => {
+  assert.deepEqual(T.moverBorde([30, 30, 30], 2, 10, CAJA), [30, 30, 40]);
+  assert.deepEqual(T.moverBorde([30, 30, 30], 2, -10, CAJA), [30, 30, 20]);
+  assert.deepEqual(T.moverBorde([30, 30, 30], 2, 999, CAJA), [30, 30, 51.9], 'llega a la caja (111,9) y ahi se queda');
+  assert.deepEqual(T.moverBorde([30, 30, 30], 2, -999, CAJA), [30, 30, 4]);
+  assert.deepEqual(T.moverBorde([30], 0, 20, CAJA), [50], 'una sola columna');
+  assert.deepEqual(T.moverBorde([30, 30], 1, 999, 9999), [30, 400], 'sin caja de verdad, el tope es el maximo');
+});
+await ok('moverBorde: un indice que no existe, o un numero que no lo es, no cambia nada', () => {
+  for (const [i, d] of [[-1, 5], [3, 5], [0.5, 5], [NaN, 5], [0, NaN], [0, Infinity], [0, '5'], [0, null]]) assert.deepEqual(T.moverBorde([30, 30, 30], i, d, CAJA), [30, 30, 30], `${i} ${d}`);
+});
+await ok('fijarAnchos: todas las medidas en UNA transaccion y un solo Ctrl+Z; si nada cambia, no hay transaccion', () => {
+  let e = estadoDe([cuadro(3, 3)]);
+  const antes = JSON.stringify(e.doc.toJSON()), t = Op.tablaEn(enCelda(e, 0, 0));
+  e = aplicar(e, Op.fijarAnchos(e, t, [40.1, 25.2, 24.7]));
+  assert.deepEqual(anchosDeNodo(Op.tablaEn(enCelda(e, 0, 0)).nodo), [40.1, 25.2, 24.7]);
+  assert.equal(Op.fijarAnchos(e, Op.tablaEn(enCelda(e, 0, 0)), [40.1, 25.2, 24.7]), null, 'lo mismo: nada');
+  assert.equal(Op.fijarAnchos(e, Op.tablaEn(enCelda(e, 0, 0)), [40, 25]), null, 'de otra cantidad de columnas: nada');
+  assert.equal(Op.fijarAnchos(e, Op.tablaEn(enCelda(e, 0, 0)), [40, NaN, 25]), null);
+  assert.equal(JSON.stringify(orden(e, undo).estado.doc.toJSON()), antes, 'un solo Ctrl+Z');
+  const fuera = aplicar(e, Op.fijarAnchos(e, Op.tablaEn(enCelda(e, 0, 0)), [1, 9999, 30]));
+  assert.deepEqual(anchosDeNodo(Op.tablaEn(enCelda(fuera, 0, 0)).nodo), [4, 400, 30], 'acotado');
+});
+await ok('fijarAnchos con celdas unidas: cada celda dice el de las columnas que abarca', () => {
+  let e = orden(elegir(estadoDe([cuadro(3, 3)]), 1, 0, 1, 1), mergeCells).estado;
+  e = aplicar(e, Op.fijarAnchos(e, Op.tablaEn(enCelda(e, 0, 0)), [20, 35, 40]));
+  const u = Op.tablaEn(enCelda(e, 0, 0)), unida = u.nodo.nodeAt(u.mapa.map[3]);
+  assert.deepEqual(unida.attrs.colwidth, [20, 35]); assert.deepEqual(anchosDeNodo(u.nodo), [20, 35, 40]);
+});
+await ok('una tabla vieja mas ancha que la caja se normaliza en su primera edicion de anchos (lo guardado es lo dibujado), en un solo paso', () => {
+  let e = estadoDe([cuadro(3, 6)]);
+  const antes = JSON.stringify(e.doc.toJSON()), t = Op.tablaEn(enCelda(e, 0, 0));
+  assert.equal(suma(anchosDeNodo(t.nodo)), 180);
+  e = aplicar(e, Op.fijarAnchoColumnas(e, t, [0], 20, CAJA));
+  const a = anchosDeNodo(Op.tablaEn(enCelda(e, 0, 0)).nodo);
+  assert.equal(a[0], 20, 'lo escrito se queda tal cual');
+  assert.ok(suma(a) <= CAJA && suma(a) >= CAJA - 0.6, `la suma ${suma(a)} cabe en la caja`);
+  assert.ok(a.slice(1).every((w) => w === a[1] || Math.abs(w - a[1]) <= 0.11), 'las demas se achicaron igual');
+  assert.equal(JSON.stringify(orden(e, undo).estado.doc.toJSON()), antes, 'un solo Ctrl+Z devuelve la tabla de antes');
+});
+await ok('escribir una medida que no cabe: las otras columnas ceden; la escrita se acota solo si ni asi cabe', () => {
+  const e = estadoDe([cuadro(3, 3)]), t = Op.tablaEn(enCelda(e, 0, 0));
+  const a = anchosDeNodo(Op.tablaEn(enCelda(aplicar(e, Op.fijarAnchoColumnas(e, t, [0], 80, CAJA)), 0, 0)).nodo);
+  assert.equal(a[0], 80); assert.ok(suma(a) <= CAJA && a[1] === a[2] && a[1] >= 4, JSON.stringify(a));
+  const b = anchosDeNodo(Op.tablaEn(enCelda(aplicar(e, Op.fijarAnchoColumnas(e, t, [0], 9999, CAJA)), 0, 0)).nodo);
+  assert.deepEqual(b, [103.9, 4, 4], 'las otras en el minimo y la escrita en lo que queda de la caja');
+  const c = anchosDeNodo(Op.tablaEn(enCelda(aplicar(e, Op.fijarAnchoColumnas(e, t, [0], 9999)), 0, 0)).nodo);
+  assert.deepEqual(c, [400, 30, 30], 'sin caja (las pruebas de antes) el tope es el maximo de siempre');
+});
+await ok('arrastre de punta a punta sobre una tabla de ancho completo: lo guardado suma lo mismo que lo dibujado', () => {
+  let e = estadoDe([cuadro(3, 3)]);
+  const t0 = Op.tablaEn(enCelda(e, 0, 0)), llena = T.anchosQueCaben(anchosDeNodo(t0.nodo).map((w) => w * 1.24), CAJA);
+  e = aplicar(e, Op.fijarAnchos(e, t0, llena));
+  const base = anchosDeNodo(Op.tablaEn(enCelda(e, 0, 0)).nodo);
+  assert.ok(suma(base) <= CAJA && suma(base) > CAJA - 0.5);
+  const pasos = [[0, 20], [1, -7.3], [0, 4.4], [2, 15], [2, -3]];
+  let ahora = base;
+  for (const [i, d] of pasos) { ahora = T.moverBorde(ahora, i, d, CAJA); assert.ok(suma(ahora) <= CAJA + 1e-9, `${i} ${d}: ${suma(ahora)}`); }
+  assert.ok(ahora.every((w) => w >= 4));
+});
+
+await ok('la zona para agarrar un borde mide 6 px de PANTALLA a cualquier zoom (antes se achicaba con el: 4 px a 0,7 eran 2,8)', async () => {
+  const A = await imp('src/scripts/portal/panel/dev/taller/ArrastreTabla.js');
+  assert.equal(A.TOLERANCIA_PX, 6);
+  for (const zoom of [0.7, 1, 1.5, 1.7]) {
+    const celda = { dom: { getBoundingClientRect: () => ({ left: 100, right: 100 + 140 * zoom, top: 50, bottom: 50 + 33 * zoom, width: 140 * zoom }), offsetWidth: 140 }, rect: { left: 0, top: 0, right: 1, bottom: 1 } };
+    const r = 100 + 140 * zoom, y = 50 + 10;
+    assert.equal(A.bordeCerca(celda, r + 5.9, y).tipo, 'col'); assert.equal(A.bordeCerca(celda, r - 5.9, y).tipo, 'col');
+    assert.equal(A.bordeCerca(celda, r + 6.5, y), null, `zoom ${zoom}: a 6,5 px ya no`);
+    assert.equal(A.bordeCerca(celda, 100 + 70 * zoom, 50 + 16 * zoom), null, 'en medio de la celda, nada');
+  }
+});
+
+console.log('etapa 2: los tiradores (la geometria y el cableado)');
+const TD = await imp('src/scripts/portal/panel/dev/taller/TiradoresTabla.js');
+const frag1 = [{ x: 100, y: 50, w: 400, h: 120 }], filas3 = [0, 1, 2].map((i) => ({ indice: i, x: 100, y: 50 + i * 40, w: 400, h: 40 })), cols3 = [0.25, 0.75, 1];
+await ok('calcularTiras: una tira por borde de columna (centrada en el borde, de 10 px) y una por borde de fila, y la esquina', () => {
+  const t = TD.calcularTiras({ fragmentos: frag1, filas: filas3, columnas: cols3 });
+  const col = t.filter((x) => x.tipo === 'col'), fi = t.filter((x) => x.tipo === 'fila'), es = t.filter((x) => x.tipo === 'esquina');
+  assert.deepEqual(col.map((x) => [x.indice, x.x, x.y, x.w, x.h]), [[0, 195, 50, 10, 120], [1, 395, 50, 10, 120], [2, 495, 50, 10, 120]]);
+  assert.deepEqual(fi.map((x) => [x.indice, x.x, x.y, x.w, x.h]), [[0, 100, 85, 400, 10], [1, 100, 125, 400, 10], [2, 100, 165, 400, 10]]);
+  assert.equal(es.length, 1); assert.deepEqual([es[0].x, es[0].y, es[0].w, es[0].h], [488, 158, 24, 24], 'centrada en la esquina de abajo a la derecha (se agarra 24 px aunque lo dibujado es de 12)');
+  assert.equal(t[t.length - 1].tipo, 'esquina', 'la esquina se apila arriba de todo');
+  assert.ok(t.every((x) => x.bajoPanel === false));
+});
+await ok('calcularTiras: con el dedo las tiras miden 24 px y la esquina 32', () => {
+  const t = TD.calcularTiras({ fragmentos: frag1, filas: filas3, columnas: cols3, ancho: TD.TIRA_TACTO, esquina: TD.ESQUINA_TACTO });
+  assert.ok(t.filter((x) => x.tipo === 'col').every((x) => x.w === 24)); assert.ok(t.filter((x) => x.tipo === 'fila').every((x) => x.h === 20), 'una fila de 40 px: la mitad con el dedo');
+  assert.equal(t.find((x) => x.tipo === 'esquina').w, 32);
+  assert.deepEqual([TD.TIRA_MOUSE, TD.TIRA_TACTO, TD.ESQUINA_MOUSE, TD.ESQUINA_TACTO], [10, 24, 24, 32], 'lo que se agarra es mas grande que lo que se dibuja');
+});
+await ok('calcularTiras: una tabla en dos paginas tiene sus tiras en cada una (y el encabezado repetido, la suya), y la esquina solo en la ultima', () => {
+  const frag = [{ x: 100, y: 50, w: 400, h: 100 }, { x: 100, y: 450, w: 400, h: 60 }];
+  const filas = [{ indice: 0, x: 100, y: 50, w: 400, h: 30 }, { indice: 1, x: 100, y: 80, w: 400, h: 70 }, { indice: 0, x: 100, y: 450, w: 400, h: 30 }, { indice: 2, x: 100, y: 480, w: 400, h: 30 }];
+  const t = TD.calcularTiras({ fragmentos: frag, filas, columnas: [0.5, 1] });
+  const col = t.filter((x) => x.tipo === 'col');
+  assert.equal(col.length, 4, 'dos columnas por dos paginas'); assert.deepEqual(col.map((x) => [x.indice, x.y, x.h]), [[0, 50, 100], [1, 50, 100], [0, 450, 60], [1, 450, 60]]);
+  assert.deepEqual(t.filter((x) => x.tipo === 'fila').map((x) => [x.indice, x.y]), [[0, 75], [1, 145], [0, 475], [2, 505]], 'el encabezado repetido tiene una tira en cada pagina');
+  const es = t.filter((x) => x.tipo === 'esquina'); assert.equal(es.length, 1); assert.equal(es[0].y + es[0].h / 2, 510, 'abajo de la ultima pagina');
+});
+await ok('partirPorPanel: lo que cae bajo el panel se marca y se separa de lo que no; nada se pierde ni se repite', () => {
+  const r = { x: 0, y: 0, w: 100, h: 10 }, area = (l) => l.reduce((s, x) => s + x.w * x.h, 0);
+  assert.deepEqual(TD.partirPorPanel(r, null), [{ ...r, bajoPanel: false }]);
+  assert.deepEqual(TD.partirPorPanel(r, { x: 200, y: 0, w: 50, h: 50 }), [{ ...r, bajoPanel: false }], 'lejos del panel: igual');
+  const p = TD.partirPorPanel(r, { x: 60, y: -5, w: 100, h: 50 });
+  assert.equal(area(p), 1000); assert.equal(p.filter((x) => x.bajoPanel).length, 1);
+  assert.deepEqual(p.find((x) => x.bajoPanel), { x: 60, y: 0, w: 40, h: 10, bajoPanel: true });
+  assert.deepEqual(p.find((x) => !x.bajoPanel), { x: 0, y: 0, w: 60, h: 10, bajoPanel: false });
+  const v = TD.partirPorPanel({ x: 0, y: 0, w: 10, h: 100 }, { x: -5, y: 20, w: 50, h: 30 });
+  assert.equal(area(v), 1000); assert.equal(v.length, 3, 'arriba, adentro y abajo');
+});
+await ok('calcularTiras con el panel: la tira de afuera lleva la pastilla y la de adentro no; la esquina bajo el panel no se dibuja', () => {
+  const panel = { x: 380, y: 0, w: 300, h: 500 };
+  const t = TD.calcularTiras({ fragmentos: frag1, filas: filas3, columnas: cols3, panel });
+  const der = t.filter((x) => x.tipo === 'col' && x.indice === 2);
+  assert.ok(der.length === 1 && der[0].bajoPanel === true && der[0].pastilla === false, 'el borde derecho (x 495) cae entero bajo el panel');
+  const medio = t.filter((x) => x.tipo === 'col' && x.indice === 1);
+  assert.ok(medio.length === 1 && medio[0].bajoPanel && !medio[0].pastilla, 'x 395 tambien');
+  const izq = t.filter((x) => x.tipo === 'col' && x.indice === 0);
+  assert.ok(izq.length === 1 && !izq[0].bajoPanel && izq[0].pastilla, 'la de la izquierda (x 200) no esta bajo el panel y lleva su pastilla');
+  const es = t.find((x) => x.tipo === 'esquina'); assert.ok(es.bajoPanel && !es.pastilla);
+  const fila = t.filter((x) => x.tipo === 'fila' && x.indice === 0);
+  assert.ok(fila.some((x) => x.bajoPanel) && fila.some((x) => !x.bajoPanel && x.pastilla), 'una fila que cruza bajo el panel se parte: lo de afuera se agarra y lleva su pastilla');
+});
+await ok('calcularTiras: en una tabla de muchas columnas las tiras se achican (nunca mas del 40 % de la celda, nunca menos de 4 px) y no tapan las celdas', () => {
+  const n = 40, w = 424, cols = Array.from({ length: n }, (_, i) => (i + 1) / n), t = TD.calcularTiras({ fragmentos: [{ x: 100, y: 50, w, h: 200 }], filas: [{ indice: 0, x: 100, y: 50, w, h: 20 }], columnas: cols });
+  const c = t.filter((x) => x.tipo === 'col'), celda = w / n;
+  assert.equal(c.length, n);
+  assert.ok(c.every((x) => x.w >= 4 && x.w <= celda * 0.4 + 1e-9 || x.w === 4), `ancho ${c[0].w} de una celda de ${celda}`);
+  assert.ok(c[5].w < 5 && c[5].w >= 4, 'a 10,6 px por celda: tiras de 4,2 px');
+  assert.ok(t.find((x) => x.tipo === 'fila').h <= 8 + 1e-9, 'una fila de 20 px: tira de 8 px');
+  const ancha = TD.calcularTiras({ fragmentos: [{ x: 0, y: 0, w: 400, h: 100 }], filas: [{ indice: 0, x: 0, y: 0, w: 400, h: 40 }], columnas: [0.5, 1] });
+  assert.ok(ancha.filter((x) => x.tipo === 'col').every((x) => x.w === 10) && ancha.find((x) => x.tipo === 'fila').h === 10, 'en una tabla normal siguen midiendo 10 px');
+});
+await ok('calcularTiras: sin fragmentos o con datos raros no revienta ni inventa tiras', () => {
+  assert.deepEqual(TD.calcularTiras({}), []); assert.deepEqual(TD.calcularTiras(), []);
+  assert.deepEqual(TD.calcularTiras({ fragmentos: [], filas: filas3, columnas: cols3 }), []);
+  assert.equal(TD.calcularTiras({ fragmentos: frag1, filas: [], columnas: [] }).length, 1, 'solo la esquina');
+});
+await ok('los tiradores estan cableados: en el plugin de la tabla, fuera del editor y de la hoja de impresion; el tacto y el desvanecer del panel estan en el CSS', () => {
+  const nodo = leer('src/scripts/portal/panel/dev/taller/nodos/tabla.js'), css = leer('src/styles/taller-tabla.css'), cod = leer('src/scripts/portal/panel/dev/taller/TiradoresTabla.js');
+  assert.match(nodo, /tiradoresDeTabla\(o\)/);
+  assert.match(cod, /closest\('\.tal-mesa'\)/); assert.match(cod, /setAttribute\('aria-hidden', 'true'\)/);
+  assert.match(css, /\.tal-agarre \{[^}]*touch-action: none/, 'touch-action puesto de antes, en el CSS (no al tocar), solo en el agarre');
+  assert.match(css, /\.tal-tiradores\[data-tacto="1"\] \.tal-tira \{ touch-action: none; \}/, 'con el dedo la tira no deja que el navegador tome el dedo: la hoja la desplaza la tira a mano');
+  assert.ok(!/^\.tal-tira \{[^}]*touch-action/m.test(css), 'con el mouse las tiras no llevan touch-action (cada una cuesta en una tabla de 40 × 40)');
+  assert.match(cod, /empezarPaneo/); assert.match(cod, /scrollBy\(-/);
+  assert.match(cod, /destruido/, 'nada corre despues de destruir los tiradores');
+  assert.match(cod, /'wheel'[^\n]*passive: false/, 'la rueda se pasa a la hoja');
+  assert.match(cod, /scrollBy/); assert.match(cod, /this\.despejar/, 'al tocar la tabla la hoja se desplaza una vez fuera de debajo del panel'); assert.match(cod, /pointerType === 'touch' && !e\.target\.closest\('\.tal-agarre'\)/);
+  assert.match(cod, /enControlDelPanel\(e\.target\)/, 'un control del panel manda sobre una tira que quede debajo');
+  assert.match(cod, /'keydown'/); assert.match(cod, /'blur'/); assert.match(cod, /let enFoco/);
+  assert.match(css, /\.tal-panel:not\(:focus-within\)/, 'el panel no se desvanece con el foco dentro'); assert.match(css, /transition-delay: \.08s/);
+  assert.match(css, /\.tal-panel \.tal-medida:focus-within \{ outline: 2px solid var\(--prompt\)/, 'el campo enfocado se ve');
+  assert.match(css, /\.tal-tira--esquina\.tal-tira--pastilla::after \{[^}]*background: #fff/, 'la esquina es blanca con filo azul, como los agarres');
+  assert.match(css, /\.tal-mesa\[data-tabla-tira\] \.tal-panel:not\(:focus-within\) \{[^}]*opacity/); assert.match(css, /\.tal-fondo\[data-tabla-panel\]/);
+  assert.match(css, /prefers-reduced-motion/); assert.match(css, /forced-colors/);
+  for (const f of ['src/scripts/contenido/taller/hoja.js', 'src/scripts/contenido/taller/armar.js', 'src/scripts/contenido/taller/tipos/tabla.js']) assert.ok(!/tal-tira|tiradores/i.test(leer(f)), `${f} no sabe de los tiradores: no se imprimen`);
+  assert.ok(!/!important|url\s*\(/.test(css));
+});
+await ok('el mensaje «Más bajo no» y lo que se dice al soltar estan en los textos', () => {
+  const tx = PORTAL_TEXTOS.es.panel.taller;
+  for (const k of ['tablaMideCol', 'tablaMideFila', 'tablaMideFilaAuto', 'tablaMasBajoNo', 'tablaOtrasCeden', 'tablaYaAsi']) assert.equal(typeof tx[k], 'string', k);
+  assert.match(tx.tablaMasBajoNo, /Más bajo no: lo pide el texto/);
+});
+
+console.log('etapa 3: toda la tabla (esquina, ancho, al ancho de la hoja, columnas iguales)');
+await ok('escalarAnchos: todas las columnas en proporcion hasta que la tabla mida lo pedido (con tope en la caja)', () => {
+  assert.deepEqual(T.escalarAnchos([30, 30, 30], 60, CAJA), [20, 20, 20]);
+  assert.deepEqual(T.escalarAnchos([60, 30], 45, CAJA), [30, 15]);
+  const b = T.escalarAnchos([30, 40, 20], 100, CAJA);
+  assert.equal(suma(b), 100, JSON.stringify(b)); assert.ok(b[1] > b[0] && b[0] > b[2]);
+  const llena = T.escalarAnchos([30, 30, 30], 9999, CAJA);
+  assert.ok(suma(llena) <= CAJA && suma(llena) >= CAJA - 0.3, 'pedir de mas llega a la caja y ahi se queda');
+  assert.equal(suma(T.escalarAnchos([30, 30, 30], 9999)), 1200, 'sin caja el tope es 400 mm por columna');
+});
+await ok('escalarAnchos: ninguna columna baja de 4 mm ni pasa de 400; lo imposible se acota; lo que no es numero no cambia nada', () => {
+  assert.deepEqual(T.escalarAnchos([4, 4, 40], 20, CAJA), [4, 4, 12]);
+  assert.deepEqual(T.escalarAnchos([30, 30, 30], 1, CAJA), [4, 4, 4], 'la tabla mas chica posible: 4 mm por columna');
+  assert.deepEqual(T.escalarAnchos([200, 200], 9999), [400, 400]);
+  for (const raro of [NaN, Infinity, '60', null, undefined, 0, -5]) assert.deepEqual(T.escalarAnchos([30, 30, 30], raro, CAJA), [30, 30, 30], String(raro));
+  assert.deepEqual(T.escalarAnchos([], 60, CAJA), []);
+});
+await ok('escalar la tabla es una sola transaccion y un solo Ctrl+Z (anchoDeTabla, alAnchoDeLaHoja, columnasIguales)', () => {
+  let e = estadoDe([cuadro(3, 3)]);
+  const antes = JSON.stringify(e.doc.toJSON());
+  e = aplicar(e, Op.anchoDeTabla(e, Op.tablaEn(enCelda(e, 0, 0)), 60, CAJA));
+  assert.deepEqual(anchosDeNodo(Op.tablaEn(enCelda(e, 0, 0)).nodo), [20, 20, 20]);
+  assert.equal(JSON.stringify(orden(e, undo).estado.doc.toJSON()), antes, 'un solo Ctrl+Z');
+  const ancha = aplicar(e, Op.anchoDeTabla(e, Op.tablaEn(enCelda(e, 0, 0)), CAJA, CAJA));
+  assert.ok(suma(anchosDeNodo(Op.tablaEn(enCelda(ancha, 0, 0)).nodo)) >= CAJA - 0.3);
+  assert.equal(Op.anchoDeTabla(e, Op.tablaEn(enCelda(e, 0, 0)), 60, CAJA), null, 'ya mide eso: nada');
+  assert.equal(Op.anchoDeTabla(e, Op.tablaEn(enCelda(e, 0, 0)), NaN, CAJA), null);
+  let f = estadoDe([tabla([fila([cel('a', { colwidth: [60] }), cel('b', { colwidth: [30] })])])]);
+  f = aplicar(f, Op.alAnchoDeLaHoja(f, Op.tablaEn(enCelda(f, 0, 0)), CAJA));
+  const w = anchosDeNodo(Op.tablaEn(enCelda(f, 0, 0)).nodo);
+  assert.ok(suma(w) >= CAJA - 0.3 && suma(w) <= CAJA && Math.abs(w[0] / w[1] - 2) < 0.1, `al ancho de la hoja conserva la proporcion: ${w}`);
+  assert.equal(Op.alAnchoDeLaHoja(f, Op.tablaEn(enCelda(f, 0, 0)), CAJA), null, 'ya llena la hoja: nada');
+  let g = estadoDe([tabla([fila([cel('a', { colwidth: [60] }), cel('b', { colwidth: [30] }), cel('c', { colwidth: [10] })])])]);
+  g = aplicar(g, Op.columnasIguales(g, Op.tablaEn(enCelda(g, 0, 0)), CAJA));
+  const q = anchosDeNodo(Op.tablaEn(enCelda(g, 0, 0)).nodo);
+  assert.ok(q.every((x) => x === q[0]) && suma(q) <= 100 && suma(q) >= 99.7, `iguales y con el mismo total: ${q}`);
+  assert.equal(Op.columnasIguales(g, Op.tablaEn(enCelda(g, 0, 0)), CAJA), null, 'ya son iguales: nada');
+});
+await ok('«Ancho de la tabla» y los botones nuevos estan en el panel, con su nombre y su aviso', () => {
+  const tx = PORTAL_TEXTOS.es.panel.taller, p = leer('src/scripts/portal/panel/dev/taller/PanelTabla.js');
+  for (const k of ['tablaAnchoTabla', 'tablaAlAncho', 'tablaIguales', 'tablaAlAnchoDicho', 'tablaIgualesDicho']) assert.equal(typeof tx[k], 'string', k);
+  for (const k of ['anchoDeTabla', 'alAnchoDeLaHoja', 'columnasIguales']) assert.ok(p.includes(k), k);
+});
+
+console.log('etapa 4: ajustar al contenido (repartoAuto y ajustarUna)');
+await ok('repartoAuto: si todo cabe en una linea, cada columna mide lo que pide lo escrito (y la tabla queda mas angosta que la hoja)', () => {
+  assert.deepEqual(T.repartoAuto([10, 20], [40, 60], CAJA), [40, 60]);
+  assert.deepEqual(T.repartoAuto([10], [25.3], CAJA), [25.3]);
+});
+await ok('repartoAuto: si no cabe, sobre el minimo de cada una el espacio se reparte en proporcion a lo que le falta para su maximo (la regla de las tablas de HTML y de Word)', () => {
+  const iguales = T.repartoAuto([20, 20, 20], [100, 100, 100], CAJA);
+  assert.ok(iguales.every((x) => x === iguales[0]) && suma(iguales) <= CAJA && suma(iguales) >= CAJA - 0.3, JSON.stringify(iguales));
+  const w = T.repartoAuto([10, 10], [110, 30], 100);
+  assert.ok(Math.abs(w[0] - 76.6) <= 0.11 && Math.abs(w[1] - 23.3) <= 0.11 && suma(w) <= 100, JSON.stringify(w));
+  assert.ok(w[0] >= 10 && w[1] >= 10);
+});
+await ok('repartoAuto: ninguna baja de su minimo mientras quepan los minimos; si ni los minimos caben, se achican todas para caber (una palabra se parte, no se sale de la hoja)', () => {
+  const a = T.repartoAuto([60, 60], [80, 80], 100);
+  assert.deepEqual(a, [50, 50]);
+  const b = T.repartoAuto([30, 30, 30], [90, 90, 90], 100);
+  assert.ok(b.every((x) => x >= 30 - 1e-9) && suma(b) <= 100 + 1e-9, JSON.stringify(b));
+});
+await ok('repartoAuto: una columna vacia mide 10 mm (para poder agarrarla), una palabra mas larga que 400 mm se acota, y los numeros raros no revientan', () => {
+  assert.deepEqual(T.repartoAuto([0.5, 20], [0.5, 40], CAJA, [true, false]), [10, 40]);
+  assert.deepEqual(T.repartoAuto([1, 1], [2, 2], CAJA), [4, 4], 'nunca menos de 4 mm');
+  assert.deepEqual(T.repartoAuto([10], [9999], 0), [400], 'sin caja, 400 mm');
+  assert.deepEqual(T.repartoAuto([10, 20], [40], CAJA), [], 'de distinto largo: nada');
+  assert.deepEqual(T.repartoAuto([], [], CAJA), []);
+  assert.deepEqual(T.repartoAuto([NaN, 20], [40, 60], CAJA), [], 'un numero que no lo es: nada');
+});
+await ok('repartoAuto: siempre cabe en la caja, entre 4 y 400 mm, con un decimal (500 casos al azar)', () => {
+  let semilla = 7; const azar = () => { semilla = (semilla * 16807) % 2147483647; return semilla / 2147483647; };
+  for (let i = 0; i < 500; i++) {
+    const n = 1 + Math.floor(azar() * 12), min = Array.from({ length: n }, () => 2 + azar() * 60), max = min.map((m) => m + azar() * 200), vac = min.map(() => azar() < 0.1);
+    const caja = Math.floor((40 + azar() * 140) * 10) / 10, w = T.repartoAuto(min, max, caja, vac);
+    assert.equal(w.length, n);
+    assert.ok(suma(w) <= Math.max(caja, 4 * n) + 1e-9, `caso ${i}: suma ${suma(w)} caja ${caja}`);
+    for (const x of w) assert.ok(x >= 4 && x <= 400 && Math.round(x * 10) / 10 === x, `caso ${i}: ${x}`);
+  }
+});
+await ok('ajustarUna: la columna toma lo que pide lo escrito; si la tabla ya no cabe, las demas ceden desde lo que les sobra de su minimo; una mas angosta achica la tabla', () => {
+  assert.deepEqual(T.ajustarUna([30, 30, 30], [10, 10, 10], [10, 20, 40], 2, CAJA), [30, 30, 40], 'cabe: las demas no se tocan');
+  assert.deepEqual(T.ajustarUna([30, 30, 30], [10, 10, 10], [10, 20, 15], 2, CAJA), [30, 30, 15], 'mas angosta: la tabla se achica');
+  const a = T.ajustarUna([30, 30, 30], [10, 10, 10], [10, 20, 60], 2, CAJA);
+  assert.equal(a[2], 60); assert.ok(suma(a) <= CAJA && a[0] === a[1] && a[0] >= 10, JSON.stringify(a));
+  const b = T.ajustarUna([30, 30, 30], [28, 28, 10], [28, 28, 90], 2, CAJA);
+  assert.ok(suma(b) <= CAJA && b[0] >= 4 && b[2] <= 90, JSON.stringify(b));
+  assert.ok(b[0] === 28 && b[1] === 28 || b[2] < 90, 'primero se achican las que tienen holgura sobre su minimo, despues la propia');
+  const c = T.ajustarUna([30, 30], [10, 10], [10, 9999], 1, CAJA);
+  assert.ok(c[1] <= 400 && suma(c) <= CAJA && c[0] >= 4, JSON.stringify(c));
+});
+await ok('ajustarUna: una columna vacia mide 10 mm; un indice que no existe no cambia nada', () => {
+  assert.deepEqual(T.ajustarUna([30, 30], [1, 10], [1, 20], 0, CAJA, [true, false]), [10, 30]);
+  for (const i of [-1, 2, 0.5, NaN]) assert.deepEqual(T.ajustarUna([30, 30], [10, 10], [20, 20], i, CAJA), [30, 30], String(i));
+});
+await ok('el ajuste esta cableado: AjusteTabla.js mide un clon fuera de pantalla con table-layout: auto despues de cargar las letras, y no toca el documento hasta tener las medidas', () => {
+  const a = leer('src/scripts/portal/panel/dev/taller/AjusteTabla.js');
+  assert.match(a, /document\.fonts\.ready/); assert.match(a, /table-layout/); assert.match(a, /min-content/); assert.match(a, /max-content/);
+  assert.match(a, /cloneNode/); assert.ok(!/innerHTML\s*=/.test(a), 'nada de innerHTML');
+  assert.match(leer('src/scripts/portal/panel/dev/taller/nodos/tabla.js'), /alDobleClic/);
+  assert.match(leer('src/scripts/portal/panel/dev/taller/PanelTabla.js'), /ajustarTabla/);
+});
+
+console.log('etapa 5: una tabla angosta a la izquierda, o al centro');
+await ok('alinear: solo «centro» se guarda (izquierda es lo de siempre y no lleva ni una clave); lo hostil no pasa', () => {
+  assert.deepEqual(T.datos('table', { alinear: 'centro' }), { alinear: 'centro' });
+  for (const nada of ['izquierda', '', 'derecha', 'CENTRO', 'center', 'auto', 1, null, undefined, {}, [], ['centro'], 'centro;color:red']) assert.deepEqual(T.datos('table', { alinear: nada }), {}, String(nada));
+  assert.deepEqual(T.datos('table', { alinear: 'centro', pad: 3, descripcion: 'x' }), { pad: 3, alinear: 'centro', descripcion: 'x' });
+});
+await ok('una tabla centrada sale al PDF y al libro con su clase; una que no lo pide sale EXACTAMENTE como antes', () => {
+  for (const modo of ['pdf', 'web']) {
+    assert.equal(salida(tabla(base().content, { alinear: 'centro' }), modo).clase, 'tabla tabla--centro');
+    assert.equal(salida(base(), modo).clase, 'tabla');
+    assert.equal(salida(tabla(base().content, { alinear: 'izquierda' }), modo).clase, 'tabla', 'izquierda no cambia nada');
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(salida(tabla(base().content, { alinear: 'centro' })))).estilo, salida(base()).estilo, 'el ancho es el mismo: centrar no cambia las medidas');
+});
+await ok('el CSS del libro centra con margenes automaticos, solo para la clase, y lo demas del CSS de las tablas no cambia', () => {
+  assert.match(T.CSS_TABLA, /\.libro \.tabla--centro \{ margin-left: auto; margin-right: auto; \}/);
+  assert.ok(T.CSS_TABLA.indexOf('.libro .tabla--centro') > T.CSS_TABLA.indexOf('.libro .tabla { table-layout'), 'despues de la regla base (misma fuerza: manda la ultima)');
+  assert.ok(!/!important|url\s*\(/.test(T.CSS_TABLA));
+});
+await ok('el editor: la alineacion de la tabla se pone, se deshace de un paso, viaja en el HTML y se limpia al pegar', () => {
+  let e = estadoDe([cuadro(2, 2)]);
+  const antes = JSON.stringify(e.doc.toJSON()), t = Op.tablaEn(enCelda(e, 0, 0));
+  e = aplicar(e, Op.ponerEnTabla(e, t, { alinear: 'centro' }));
+  assert.equal(Op.tablaEn(enCelda(e, 0, 0)).nodo.attrs.alinear, 'centro');
+  assert.equal(JSON.stringify(orden(e, undo).estado.doc.toJSON()), antes, 'un solo Ctrl+Z');
+  const lim = limpio([tabla(cuadro(1, 1).content, { alinear: 'centro' })]);
+  assert.equal(lim.contenido.doc.content.find((n) => n.type === 'table').attrs.alinear, 'centro');
+  const malo = limpio([tabla(cuadro(1, 1).content, { alinear: 'derecha;x' })]);
+  assert.ok(!('alinear' in (malo.contenido.doc.content.find((n) => n.type === 'table').attrs || {})), 'lo que no es «centro» se tira al limpiar');
+  assert.equal(limpio([lim.contenido.doc.content.find((n) => n.type === 'table')]).contenido.doc.content[0].attrs.alinear, 'centro', 'limpiar dos veces da lo mismo');
+});
+await ok('la vista de la mesa y el panel ponen y muestran la alineacion', () => {
+  assert.match(leer('src/scripts/portal/panel/dev/taller/VistaTabla.js'), /tabla--centro/);
+  assert.match(leer('src/scripts/portal/panel/dev/taller/nodos/tabla.js'), /alinear/);
+  const panel = leer('src/scripts/portal/panel/dev/taller/PanelTabla.js'), tx = PORTAL_TEXTOS.es.panel.taller;
+  assert.match(panel, /tablaPosGrupo/); assert.match(panel, /alinear: k/);
+  for (const k of ['tablaPosGrupo', 'tablaPosIzq', 'tablaPosCentro', 'tablaPosIzqDicho', 'tablaPosCentroDicho', 'tablaPosAyuda']) assert.equal(typeof tx[k], 'string', k);
+});
+
+console.log('ronda de revision (impeccable, a11y, codigo): el panel, el ajuste y los tiradores');
+await ok('«Medidas» mas liviano: tres acciones de a tres con palabra corta y nombre entero, «Esta columna», una sola linea de ayuda y el ancho solo cuando pasa', () => {
+  const tx = PORTAL_TEXTOS.es.panel.taller, panel = leer('src/scripts/portal/panel/dev/taller/PanelTabla.js');
+  assert.deepEqual([tx.tablaAlAnchoCorto, tx.tablaIgualesCorto, tx.tablaAjustarCorto], ['Hoja', 'Iguales', 'Contenido']);
+  assert.deepEqual([tx.tablaAlAncho, tx.tablaIguales, tx.tablaAjustar], ['Al ancho de la hoja', 'Columnas iguales', 'Al contenido'], 'el nombre entero es el del boton');
+  assert.equal(tx.tablaMedidasAyuda, 'Doble clic en un borde: la columna se ajusta a su texto.');
+  assert.equal(tx.tablaEstaColumnaNombre, 'Ajustar esta columna');
+  assert.ok(!('tablaPosAyuda' in tx) || !panel.includes('tablaPosAyuda'), 'la ayuda de «En la hoja» ya no se pinta: es la razon de aria-disabled');
+  assert.match(panel, /tablaPosLlena/); assert.match(panel, /aria-disabled/);
+  assert.deepEqual([tx.tablaAncho, tx.tablaAlto, tx.tablaAire, tx.tablaAnchoTablaCorto], ['Columna', 'Fila', 'Aire', 'Tabla'], 'los cuatro campos se llaman por lo que miden');
+  assert.match(panel, /tablaAnchoColN/); assert.match(panel, /tablaAltoFilaN/);
+  assert.equal(tx.tablaAnchoColN.replace('{n}', '2'), 'Ancho de la columna 2 (mm)');
+  assert.ok(!/aviso\.setAttribute\('role', 'status'\)/.test(panel), 'el aviso del ancho ya no es role=status (se decia dos veces)');
+  assert.match(panel, /avisadoPos/, 'el aviso de que la tabla pasa de la hoja se dice una vez');
+});
+await ok('los campos: un cambio que no cambia nada dice «Ya está así» y devuelve el valor; «Fila» mas baja que el texto dice lo mismo que el arrastre', () => {
+  const panel = leer('src/scripts/portal/panel/dev/taller/PanelTabla.js');
+  assert.match(panel, /=== 'igual'\) \{ i\.value = texto\(ahora \? ahora\(\) : valor\); this\.decir\(this\.prop\.tx\.tablaYaAsi\)/);
+  assert.match(panel, /i\.removeAttribute\('aria-invalid'\)/);
+  assert.match(panel, /escribirAlto/); assert.match(panel, /tablaMasBajoNo/); assert.match(panel, /naturalDeFila/);
+  assert.match(panel, /partes\.join\(' '\)/, 'lo acotado y lo que ceden las demas, en un solo aviso');
+});
+await ok('el ajuste a lo escrito: ocupado a la vista, un solo ajuste a la vez, «Midiendo…» solo si tarda, y todo fallo dicho', () => {
+  const a = leer('src/scripts/portal/panel/dev/taller/AjusteTabla.js'), panel = leer('src/scripts/portal/panel/dev/taller/PanelTabla.js'), tx = PORTAL_TEXTOS.es.panel.taller;
+  assert.match(a, /const ocupadas = new WeakSet\(\)/); assert.match(a, /ocupadas\.has\(view\)/); assert.match(a, /\} finally \{/); assert.match(a, /setTimeout\(\(\) => decir\(mesa, tx\.tablaMidiendo\), 400\)/);
+  assert.match(a, /catch \(e\) \{\s*decir\(mesa, tx\.tablaAjusteFallo\)/);
+  assert.ok(a.indexOf('await letrasListas()') < a.lastIndexOf('medirColumnas(view, t, tablaDom)'), 'primero se esperan las letras y despues se mira la tabla de ahora');
+  assert.ok(!/await medirColumnas/.test(a), 'medir no espera: no hay tabla vieja entre una cosa y otra');
+  assert.match(panel, /aria-busy/); assert.match(panel, /\.catch\(\(\) => this\.decir/); assert.match(panel, /ajustarAhora/); assert.match(panel, /data-ajuste|dataset\.ajuste/);
+  for (const k of ['tablaMidiendo', 'tablaAjusteCambio', 'tablaPosLlena', 'tablaEstaColumna']) assert.equal(typeof tx[k], 'string', k);
+  assert.equal(tx.tablaMidiendo, 'Midiendo…'); assert.equal(tx.tablaAjusteCambio, 'La tabla cambió; intenta otra vez.');
+});
+await ok('el arrastre: un solo puntero, «Más bajo no» una vez por arrastre, «Cancelado» con Escape, y la tabla centrada compensa el doble recorrido', () => {
+  const a = leer('src/scripts/portal/panel/dev/taller/ArrastreTabla.js');
+  assert.match(a, /pid: e\.pointerId/); assert.match(a, /ev\.pointerId !== a\.pid/);
+  assert.ok(!/if \(!a\.pideMenos\) a\.avisado = false/.test(a), 'se dice una vez por arrastre');
+  assert.match(a, /decir\(tx\.cancelado\)/);
+  assert.match(a, /tabla--centro'\)\) a\.k \*= 2/);
+});
+
 console.log('el cableado');
 await ok('el estilo de la mesa esta cargado y el HTML pegado de afuera no trae atributos peligrosos a las celdas', () => {
   assert.match(leer('src/components/portal/Panel.astro'), /taller-tabla\.css/);

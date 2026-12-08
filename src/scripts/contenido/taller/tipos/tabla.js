@@ -4,7 +4,8 @@
    mesa y el PDF las ponen en la misma hoja (el mismo CSS, el mismo motor: tools/mesa-tablas.mjs lo comprueba hoja por hoja).
 
    LO QUE SE GUARDA (solo lo pedido: una tabla sin nada especial no lleva ni una clave de mas)
-     tabla (table)       pad (mm, relleno de las celdas), borde (la linea de siempre), descripcion (para el lector de pantalla)
+     tabla (table)       pad (mm, relleno de las celdas), borde (la linea de siempre), alinear («centro»: una tabla mas angosta que la hoja va al
+                         centro; sin nada, a la izquierda), descripcion (para el lector de pantalla)
      fila (tableRow)     alto (mm, minimo)
      celda (tableCell / tableHeader)
                          colspan, rowspan (1 a 10), colwidth (mm, uno por columna que abarca), alinear, valign, fondo, pad (mm),
@@ -31,7 +32,7 @@ export const minimo = (nombre) => nombre === 'tableCell' || nombre === 'tableHea
 
 export const LIMITES = Object.freeze({
   filas: 40, columnas: 40, span: 10,
-  anchoMinMm: 4, anchoMaxMm: 400, anchoDefectoMm: 30,
+  anchoMinMm: 4, anchoMaxMm: 400, anchoDefectoMm: 30, anchoVacioMm: 10,
   altoMaxMm: 400, padMaxMm: 10, padDefectoMm: 1.5,
   lineaMinPt: 0.75, lineaMaxPt: 12, lineaPasoPt: 0.75,
   descripcionMax: 200
@@ -89,6 +90,7 @@ export function datos(nombre, a) {
     const pad = mmValido(o.pad, 0, LIMITES.padMaxMm), borde = ladoLimpio(o.borde), d = texto(o.descripcion, LIMITES.descripcionMax);
     if (pad !== null && pad !== LIMITES.padDefectoMm) s.pad = pad;
     if (borde && borde !== LINEA_DEFECTO) s.borde = borde;
+    if (o.alinear === 'centro') s.alinear = 'centro';
     if (d) s.descripcion = d;
     return s;
   }
@@ -166,6 +168,129 @@ export const anchosDeNodo = (tabla) => {
   if (!a) { a = anchosDeColumnas(atributosDeFilas(tabla)); ANCHOS.set(tabla, a); }
   return a.slice();
 };
+
+/* ---- Las medidas que caben ------------------------------------------------------------------------------------------------ */
+/* Todo en mm, con un decimal (la rejilla de las medidas guardadas). `cajaMm` es lo que mide la caja del texto; 0 o nada es «sin caja» (no se toca).
+   LO GUARDADO ES LO DIBUJADO: la tabla se dibuja con `min(suma, 100%)`; si la suma pasara de la caja el navegador la achicaria sin decirlo, y el
+   panel y el arrastre hablarian de milimetros que no se ven. Por eso toda orden que escribe anchos los deja ya sumando lo que cabe. */
+const abajo = (v) => Math.floor(v * 10 + 1e-6) / 10;
+const sumaMm = (a) => a.reduce((s, x) => s + x, 0);
+/* La caja del texto, en px de la pantalla (enteros), a mm hacia abajo: nunca mas de lo que cabe */
+export const cajaEnMm = (px) => (finito(px) && px > 0 ? abajo((px * 25.4) / 96) : 0);
+const ESPACIO = 0.05;
+/* Quita mm a las columnas de `w` que estan sobre su piso (`pisos`: un numero, o uno por columna), en proporcion a lo que les sobra, hasta que la
+   suma quepa en `cajaMm`. Cambia `w`. */
+function recortar(w, cajaMm, pisos = LIMITES.anchoMinMm) {
+  const piso = (i) => (Array.isArray(pisos) ? pisos[i] : pisos);
+  for (let vuelta = 0; vuelta < w.length + 2; vuelta++) {
+    const sobra = sumaMm(w) - cajaMm;
+    if (sobra <= ESPACIO) break;
+    const libres = w.map((x, i) => (x > piso(i) + 1e-9 ? i : -1)).filter((i) => i >= 0), holgura = libres.reduce((s, i) => s + (w[i] - piso(i)), 0);
+    if (!libres.length) break;
+    for (const i of libres) w[i] = Math.max(piso(i), abajo(w[i] - (sobra * (w[i] - piso(i))) / holgura));
+  }
+  return w;
+}
+/* Si la suma pasa de la caja, TODAS las columnas se escalan (con su proporcion) hasta que quepan, sin bajar de 4 mm. */
+export function anchosQueCaben(anchos, cajaMm) {
+  const w = (Array.isArray(anchos) ? anchos : []).slice();
+  if (!(cajaMm > 0) || sumaMm(w) <= cajaMm + ESPACIO) return w;
+  const k = cajaMm / sumaMm(w);
+  return recortar(w.map((x) => Math.max(LIMITES.anchoMinMm, abajo(x * k))), cajaMm);
+}
+/* Mover el borde DERECHO de la columna `i` (el que arrastra el mouse) por `deltaMm`:
+     · borde de adentro: lo que gana la columna lo pierde la de al lado y la suma no cambia (ninguna baja de 4 ni pasa de 400);
+     · el borde de afuera (la ultima columna): cambia solo la ultima y la tabla crece o se achica, hasta la caja del texto. */
+export function moverBorde(anchos, i, deltaMm, cajaMm) {
+  const w = (Array.isArray(anchos) ? anchos : []).slice();
+  if (!Number.isInteger(i) || i < 0 || i >= w.length || !finito(deltaMm)) return w;
+  const { anchoMinMm: min, anchoMaxMm: max } = LIMITES;
+  if (i < w.length - 1) {
+    const s = w[i] + w[i + 1], quiero = Math.round((w[i] + deltaMm) * 10) / 10;
+    const nuevo = Math.min(Math.min(max, s - min), Math.max(Math.max(min, s - max), quiero));
+    w[i] = Math.round(nuevo * 10) / 10;
+    w[i + 1] = Math.round((s - w[i]) * 10) / 10;
+    return w;
+  }
+  const otras = sumaMm(w) - w[i], tope = cajaMm > 0 ? Math.min(max, abajo(cajaMm - otras)) : max;
+  w[i] = Math.round(Math.max(min, Math.min(tope, w[i] + deltaMm)) * 10) / 10;
+  return w;
+}
+/* Una medida escrita en las columnas `cols`: se queda tal cual, y las demas ceden para que todo quepa (si ni asi cabe, la escrita se acota). */
+export function ponerAnchos(anchos, cols, mm, cajaMm) {
+  const w = (Array.isArray(anchos) ? anchos : []).slice(), v = anchoColValido(mm);
+  if (v === null) return w;
+  for (const c of cols) if (c >= 0 && c < w.length) w[c] = v;
+  if (!(cajaMm > 0) || sumaMm(w) <= cajaMm + ESPACIO) return w;
+  const propias = new Set(cols.filter((c) => c >= 0 && c < w.length)), ajenas = w.map((x, i) => (propias.has(i) ? -1 : i)).filter((i) => i >= 0);
+  const fijas = sumaMm(w) - ajenas.reduce((s, i) => s + w[i], 0), sitio = cajaMm - fijas;
+  if (ajenas.length && sitio >= ajenas.length * LIMITES.anchoMinMm) {
+    const e = recortar(ajenas.map((i) => w[i]), sitio);
+    ajenas.forEach((i, k) => { w[i] = e[k]; });
+    return w;
+  }
+  /* Ni las demas en 4 mm hacen sitio: se acota lo escrito a lo que queda (las demas, en el minimo) */
+  ajenas.forEach((i) => { w[i] = LIMITES.anchoMinMm; });
+  const cada = Math.max(LIMITES.anchoMinMm, abajo((cajaMm - ajenas.length * LIMITES.anchoMinMm) / Math.max(1, propias.size)));
+  for (const c of propias) w[c] = Math.min(v, cada);
+  return w;
+}
+
+/* TODA la tabla: todas las columnas en proporcion hasta que la tabla mida `totalMm` (con tope en la caja y en 4 a 400 mm por columna).
+   Lo que no es un numero positivo no cambia nada. */
+export function escalarAnchos(anchos, totalMm, cajaMm) {
+  const w = (Array.isArray(anchos) ? anchos : []).slice(), { anchoMinMm: min, anchoMaxMm: max } = LIMITES;
+  if (!w.length || !finito(totalMm) || totalMm <= 0 || !(sumaMm(w) > 0)) return w;
+  const meta = Math.max(min * w.length, Math.min(max * w.length, cajaMm > 0 ? Math.min(totalMm, abajo(cajaMm)) : totalMm)), k = meta / sumaMm(w);
+  const e = w.map((x) => Math.min(max, Math.max(min, abajo(x * k))));
+  if (sumaMm(e) > meta + ESPACIO) recortar(e, meta);
+  /* Lo que el redondeo dejo sin repartir (menos de 0,1 mm por columna) va a las mas anchas, de 0,1 en 0,1 */
+  const orden = e.map((_, i) => i).sort((i, j) => e[j] - e[i]);
+  for (let vuelta = 0; vuelta < 4 && meta - sumaMm(e) >= 0.1 - 1e-9; vuelta++) {
+    for (const i of orden) if (meta - sumaMm(e) >= 0.1 - 1e-9 && e[i] + 0.1 <= max + 1e-9) e[i] = Math.round((e[i] + 0.1) * 10) / 10;
+  }
+  return e;
+}
+
+/* ---- Ajustar al contenido ----------------------------------------------------------------------------------------------------- */
+const arribaDec = (v) => Math.ceil(v * 10 - 1e-6) / 10;
+/* Lo que pide lo escrito de cada columna, acotado: { mn, mx } (mm). Una columna sin nada escrito mide 10 mm: asi se puede agarrar. */
+function pedidos(min, max, vacias) {
+  if (!Array.isArray(min) || !Array.isArray(max) || !min.length || min.length !== max.length || ![...min, ...max].every(finito)) return null;
+  const mn = min.map((x, i) => (vacias && vacias[i] ? LIMITES.anchoVacioMm : acotar(arribaDec(x), LIMITES.anchoMinMm, LIMITES.anchoMaxMm)));
+  const mx = max.map((x, i) => (vacias && vacias[i] ? LIMITES.anchoVacioMm : Math.max(mn[i], acotar(arribaDec(x), LIMITES.anchoMinMm, LIMITES.anchoMaxMm))));
+  return { mn, mx };
+}
+/* TODA la tabla: lo que pide cada columna escrita (`min`: su palabra mas larga; `max`: todo en una linea), repartido con la regla de las tablas de
+   HTML y de Word: si todo cabe en una linea, cada una mide lo suyo; si no, cada una recibe su minimo y lo que sobra de la hoja se reparte en
+   proporcion a lo que le falta para su maximo; si ni los minimos caben, se achican todas (una palabra larga se parte, no se sale de la hoja). */
+export function repartoAuto(min, max, cajaMm, vacias = []) {
+  const p = pedidos(min, max, vacias);
+  if (!p) return [];
+  const { mn, mx } = p, sMax = sumaMm(mx), sMin = sumaMm(mn);
+  let w;
+  if (!(cajaMm > 0) || sMax <= cajaMm + ESPACIO) w = mx.slice();
+  else if (sMin >= cajaMm) w = mn.slice();
+  else {
+    const extra = cajaMm - sMin, falta = sumaMm(mx) - sMin;
+    w = mn.map((x, i) => abajo(x + (falta > 0 ? (extra * (mx[i] - mn[i])) / falta : 0)));
+  }
+  return anchosQueCaben(w.map((x) => Math.round(x * 10) / 10), cajaMm);
+}
+/* UNA columna (el doble clic en su borde): toma lo que pide lo escrito en una linea. Si la tabla ya no cabe en la hoja, las demas ceden hasta su
+   minimo (su palabra mas larga); si ni asi cabe, la propia se queda con lo que queda; y si ni los minimos de todas caben, se achica la tabla. */
+export function ajustarUna(anchos, min, max, i, cajaMm, vacias = []) {
+  const w = (Array.isArray(anchos) ? anchos : []).slice(), p = pedidos(min, max, vacias);
+  if (!p || p.mn.length !== w.length || !Number.isInteger(i) || i < 0 || i >= w.length) return w;
+  w[i] = p.mx[i];
+  if (!(cajaMm > 0) || sumaMm(w) <= cajaMm + ESPACIO) return w;
+  const pisos = p.mn.map((x, j) => (j === i ? w[i] : Math.min(x, w[j])));
+  recortar(w, cajaMm, pisos);
+  if (sumaMm(w) <= cajaMm + ESPACIO) return w;
+  const otras = sumaMm(w) - w[i];
+  if (otras + LIMITES.anchoMinMm <= cajaMm) { w[i] = Math.max(LIMITES.anchoMinMm, abajo(cajaMm - otras)); return w; }
+  return anchosQueCaben(w, cajaMm);
+}
 
 /* ¿La primera fila es de encabezado? Todas sus celdas son de encabezado y ninguna baja a la fila de abajo (el encabezado se repite sola) */
 export function hayEncabezado(filas) {
@@ -278,7 +403,9 @@ function armarTabla(n, hijos) {
   const nombre = d ? [el('caption', 'tabla__nombre', [txt(d)])] : [];
   const secciones = enc ? [el('thead', '', trs.slice(0, 1)), el('tbody', '', trs.slice(1))] : [el('tbody', '', trs)];
   if (enc && trs.length === 1) secciones.pop();
-  return el('table', 'tabla', [...nombre, colgroup, ...secciones], {}, estiloDeTabla(objeto(n.attrs), anchos));
+  /* Una tabla mas angosta que la hoja va a la izquierda; con `alinear: 'centro'` lleva su clase y el CSS la centra */
+  const centro = datos('table', objeto(n.attrs)).alinear === 'centro';
+  return el('table', centro ? 'tabla tabla--centro' : 'tabla', [...nombre, colgroup, ...secciones], {}, estiloDeTabla(objeto(n.attrs), anchos));
 }
 
 export function web(n, hijos) {
@@ -293,6 +420,7 @@ export const pdf = web;
    se vuelve el grupo de encabezado con CSS y su caja `tbody` desaparece, asi el navegador la repite igual. */
 const LINEA_DE_SIEMPRE = 'var(--tb-d, .75pt solid currentcolor)';
 export const CSS_TABLA = `.libro .tabla { table-layout: fixed; border-collapse: separate; border-spacing: 0; margin: .2em 0 .7em; break-inside: auto; }
+.libro .tabla--centro { margin-left: auto; margin-right: auto; }
 .libro .tabla tr { break-inside: avoid; }
 .libro .tabla > caption { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .libro .tabla td, .libro .tabla th { position: relative; box-sizing: border-box; padding: var(--tb-p, ${LIMITES.padDefectoMm}mm); vertical-align: top; text-align: inherit; overflow-wrap: break-word; }

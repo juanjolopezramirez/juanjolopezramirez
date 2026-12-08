@@ -4,7 +4,7 @@
    Geometria: una celda es { left, top, right, bottom } en columnas y filas (right y bottom no entran), como el `TableMap` de
    prosemirror-tables. «Rect» es lo elegido: la celda del cursor o las celdas elegidas. */
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
-import { LIMITES, LINEA_DEFECTO, anchoColValido, anchosDeNodo, escribirLado, ladoLimpio } from '../../../../contenido/taller/tipos/tabla.js';
+import { LIMITES, LINEA_DEFECTO, anchoColValido, anchosDeNodo, anchosQueCaben, escalarAnchos, escribirLado, ladoLimpio, ponerAnchos } from '../../../../contenido/taller/tipos/tabla.js';
 
 const ES_CELDA = (n) => n.type.name === 'tableCell' || n.type.name === 'tableHeader';
 
@@ -67,23 +67,45 @@ export const celdasEnRect = (t, rect) => celdasDe(t).filter((c) => dentro(c, rec
 const poner = (tr, t, rel, attrs) => tr.setNodeMarkup(t.inicio + rel, null, { ...t.nodo.nodeAt(rel).attrs, ...attrs });
 
 /* ---- Medidas ------------------------------------------------------------------------------------------------------------- */
-/* El ancho (mm) de las columnas `cols`: cada celda que las abarca dice el suyo. Un ancho fuera de rango se acota. */
-export function fijarAnchoColumnas(estado, t, cols, mm) {
-  const w = anchoColValido(mm);
-  if (w === null || !cols.length) return null;
-  const anchos = anchosDeNodo(t.nodo);
-  for (const c of cols) if (c >= 0 && c < anchos.length) anchos[c] = w;
+/* TODAS las medidas de las columnas (mm) en UNA transaccion: cada celda dice las de las columnas que abarca. Acota cada una (4 a 400 mm).
+   null si no son tantas como columnas, si alguna no es un numero o si nada cambia. */
+export function fijarAnchos(estado, t, anchos) {
+  if (!Array.isArray(anchos) || anchos.length !== t.mapa.width) return null;
+  const w = anchos.map(anchoColValido);
+  if (w.some((x) => x === null)) return null;
   const tr = estado.tr;
   for (const c of celdasDe(t)) {
-    const quiero = anchos.slice(c.left, c.right), tiene = c.nodo.attrs.colwidth;
-    if (!Array.isArray(tiene) || tiene.some((x, k) => x !== quiero[k])) poner(tr, t, c.rel, { colwidth: quiero });
+    const quiero = w.slice(c.left, c.right), tiene = c.nodo.attrs.colwidth;
+    if (!Array.isArray(tiene) || tiene.length !== quiero.length || tiene.some((x, k) => x !== quiero[k])) poner(tr, t, c.rel, { colwidth: quiero });
   }
   return tr.docChanged ? tr : null;
 }
+/* Lo que la tabla mide ahora, ya acotado a la caja del texto (`cajaMm`): una tabla vieja mas ancha que la caja se dibujaba achicada sin decirlo;
+   la primera orden de anchos la deja guardada como se ve. */
+export const anchosDibujados = (t, cajaMm) => anchosQueCaben(anchosDeNodo(t.nodo), cajaMm);
+/* El ancho (mm) de las columnas `cols`: cada celda que las abarca dice el suyo. Un ancho fuera de rango se acota. Con `cajaMm` (la caja del
+   texto), lo escrito se queda tal cual y las demas columnas ceden para que la tabla quepa. */
+export function fijarAnchoColumnas(estado, t, cols, mm, cajaMm) {
+  const w = anchoColValido(mm);
+  if (w === null || !cols.length) return null;
+  return fijarAnchos(estado, t, ponerAnchos(anchosDibujados(t, cajaMm), cols, w, cajaMm));
+}
 /* Todas las columnas con el mismo ancho, repartiendo `totalMm` */
-export function repartirColumnas(estado, t, totalMm) {
+export function repartirColumnas(estado, t, totalMm, cajaMm) {
   const n = t.mapa.width;
-  return fijarAnchoColumnas(estado, t, Array.from({ length: n }, (_, i) => i), Math.floor((totalMm / n) * 10) / 10);
+  return fijarAnchoColumnas(estado, t, Array.from({ length: n }, (_, i) => i), Math.floor((totalMm / n) * 10) / 10, cajaMm);
+}
+/* Toda la tabla: mide `mm` de ancho, con todas las columnas en proporcion (hasta la caja del texto). El campo «Ancho de la tabla» y la esquina. */
+export function anchoDeTabla(estado, t, mm, cajaMm) {
+  if (typeof mm !== 'number' || !Number.isFinite(mm) || mm <= 0) return null;
+  return fijarAnchos(estado, t, escalarAnchos(anchosDibujados(t, cajaMm), mm, cajaMm));
+}
+/* «Al ancho de la hoja»: la tabla llena la caja del texto, con la proporcion de sus columnas */
+export const alAnchoDeLaHoja = (estado, t, cajaMm) => (cajaMm > 0 ? anchoDeTabla(estado, t, cajaMm, cajaMm) : null);
+/* «Columnas iguales»: todas del mismo ancho, con el mismo total de la tabla */
+export function columnasIguales(estado, t, cajaMm) {
+  const total = anchosDibujados(t, cajaMm).reduce((s, x) => s + x, 0), n = t.mapa.width;
+  return fijarAnchos(estado, t, new Array(n).fill(Math.floor((total / n) * 10 + 1e-6) / 10));
 }
 /* El alto minimo (mm) de una fila; 0 la deja del alto de su texto */
 export function fijarAltoFila(estado, t, fila, mm) {

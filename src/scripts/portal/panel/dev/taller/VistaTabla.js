@@ -11,6 +11,8 @@ export function pintarTabla(dom, anchos, attrs) {
   anchos.forEach((w, i) => { colgroup.children[i].style.width = `${Math.round((w / total) * 1e6) / 1e4}%`; });
   dom.removeAttribute('style');
   ponerEstilo(dom, estiloDeTabla(attrs, anchos));
+  /* Una tabla mas angosta que la hoja: a la izquierda, o al centro si se pidio (la misma clase del PDF) */
+  dom.classList.toggle('tabla--centro', datos('table', attrs).alinear === 'centro');
   /* Su nombre para quien no la ve va en un <caption> (escondido a la vista), como en el PDF (tipos/tabla.js) */
   const d = datos('table', attrs).descripcion;
   let nombre = dom.querySelector(':scope > caption');

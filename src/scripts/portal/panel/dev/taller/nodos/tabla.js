@@ -14,6 +14,8 @@ import { TableMap } from '@tiptap/pm/tables';
 import { LIMITES, anchosDeColumnas, anchosDeNodo, atributosDeFilas, datos, estiloDeCelda, rejilla } from '../../../../../contenido/taller/tipos/tabla.js';
 import { estiloSeguro } from '../../../../../contenido/taller/armar.js';
 import { arrastreDeTabla } from '../ArrastreTabla.js';
+import { tiradoresDeTabla } from '../TiradoresTabla.js';
+import { ajustarColumna } from '../AjusteTabla.js';
 import { pintarTabla } from '../VistaTabla.js';
 import { heredarLineas, rectElegido, tablaEn } from '../OperacionesTabla.js';
 
@@ -206,6 +208,7 @@ export const Tabla = Table.extend({
     return {
       pad: { default: null, parseHTML: (e) => datos('table', leerT(e)).pad ?? null, rendered: false },
       borde: { default: '', parseHTML: (e) => datos('table', leerT(e)).borde || '', rendered: false },
+      alinear: { default: '', parseHTML: (e) => datos('table', leerT(e)).alinear || '', rendered: false },
       descripcion: { default: '', parseHTML: (e) => datos('table', leerT(e)).descripcion || '', rendered: false }
     };
   },
@@ -236,7 +239,11 @@ export const Tabla = Table.extend({
       };
     };
   },
-  addProseMirrorPlugins() { return [...(this.parent?.() || []), Lineas(), Topes(this.options), arrastreDeTabla(this.options)]; },
+  addProseMirrorPlugins() {
+    /* El doble clic en el borde de una columna la ajusta a lo escrito (AjusteTabla.js): lo piden el borde de la celda y la tira visible */
+    const o = { ...this.options, alDobleClic: (view, info) => ajustarColumna(view, info, this.options.mesa) };
+    return [...(this.parent?.() || []), Lineas(), Topes(this.options), arrastreDeTabla(o), tiradoresDeTabla(o)];
+  },
   addCommands() {
     const padre = this.parent?.() || {};
     /* Una fila o columna que se agrega junto a una linea propia copia la linea que comparte con la de al lado: si no, la de siempre taparia
