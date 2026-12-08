@@ -11,7 +11,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { TableMap } from '@tiptap/pm/tables';
-import { LIMITES, anchosDeColumnas, anchosDeNodo, atributosDeFilas, datos, estiloDeCelda, rejilla } from '../../../../../contenido/taller/tipos/tabla.js';
+import { LIMITES, anchosDeColumnas, anchosDeNodo, atributosDeFilas, claseDeCelda, datos, estiloDeCelda, rejilla } from '../../../../../contenido/taller/tipos/tabla.js';
 import { estiloSeguro } from '../../../../../contenido/taller/armar.js';
 import { arrastreDeTabla } from '../ArrastreTabla.js';
 import { tiradoresDeTabla } from '../TiradoresTabla.js';
@@ -54,6 +54,9 @@ function celda(Base, { name: nombre, etiqueta }) {
     },
     renderHTML({ node }) {
       const a = node.attrs, d = datos('tableCell', a), at = { style: estiloEnTexto(estiloDeCelda(a)) };
+      /* La celda centrada o a la derecha lleva su clase: sus botones sin lugar propio la siguen (el css del libro, tipos/tabla.js) */
+      const clase = claseDeCelda(a);
+      if (clase) at.class = clase;
       if (d.colspan) at.colspan = String(d.colspan);
       if (d.rowspan) at.rowspan = String(d.rowspan);
       if (Object.keys(d).length) at['data-t'] = escribirT(d);

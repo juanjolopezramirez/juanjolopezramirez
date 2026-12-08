@@ -309,6 +309,8 @@ export class Taller extends Seccion {
     this.cinta.ponerFuentes(this.obra.fuentes);
     /* «Interlineado ▾» lee del libro lo que valen los parrafos que no piden el suyo (taller/Interlineado.js) */
     this.cinta.interlineado.libro = () => (this.obra ? this.obra.pagina : null);
+    /* Un boton elegido en la mesa: los botones de alinear de la cinta le hablan a el, y su panel se pone al dia (taller/AlinearBoton.js) */
+    this.cinta.boton = { elegido: () => (this.mesa ? this.mesa.imagenElegida : null), alCambiar: (v) => { if (this.mesa) this.mesa.alCambiarBoton(v); } };
     /* Definicion y cita biblica sobre lo elegido (una sola ventana, como la cinta) */
     this.notas = this.notas || new NotaEditor(this.m('[data-tal-cinta]'), { tx: this.tx, editor: () => (this.mesa && this.mesa.activo ? this.mesa.activo.editor : null), idioma: () => (this.obra && this.obra.idioma === 'en' ? 'en' : 'es'), fuenteLibro: () => (this.obra ? this.obra.pagina.cuerpo.fuente : ''), contenidos: () => (this.mesa ? this.mesa.vivos.map((v) => v.editor.getJSON()) : []), alDecir: (t) => this.decir(t),
       /* La pagina libre elegida: con una, «Nota ▾» pone una nota invisible sobre ella (AreaNota.js) */

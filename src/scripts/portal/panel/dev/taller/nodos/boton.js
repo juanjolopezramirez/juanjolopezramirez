@@ -85,12 +85,30 @@ export const Boton = Node.create({
       const vista = { getPos, updateAttributes, get node() { return actual; }, dom, acotar, revisar };
       dom.vistaBoton = vista;
 
-      dom.addEventListener('click', () => mesa.elegirBoton(vista));
+      /* Elegido, la cinta marca su lugar y sus botones de alinear le hablan a el (taller/AlinearBoton.js). Deja de estar elegido en cuanto se toca el
+         texto (un clic en otra parte del texto, o una tecla de escribir o de moverse): la cinta vuelve a alinear el texto, como en Word al hacer clic
+         fuera de una imagen. Un clic en la cinta, en el panel o en este mismo boton no lo suelta. */
+      let quitarOidos = () => {};
+      const elegir = () => {
+        mesa.elegirBoton(vista);
+        if (mesa.cinta) mesa.cinta.actualizar();
+        quitarOidos();
+        const raiz = editor.view.dom;
+        const tocar = (e) => {
+          if (e.type === 'pointerdown' ? dom.contains(e.target) : (e.ctrlKey || e.metaKey || e.altKey || ['Shift', 'Control', 'Alt', 'Meta', 'Escape', 'Tab', 'CapsLock'].includes(e.key))) return;
+          quitarOidos();
+          if (mesa.imagenElegida === vista) mesa.soltarElegidos();
+        };
+        raiz.addEventListener('pointerdown', tocar, true);
+        raiz.addEventListener('keydown', tocar, true);
+        quitarOidos = () => { raiz.removeEventListener('pointerdown', tocar, true); raiz.removeEventListener('keydown', tocar, true); quitarOidos = () => {}; };
+      };
+      dom.addEventListener('click', elegir);
       dom.addEventListener('dragstart', (e) => { if (actual.attrs.suelto) e.preventDefault(); }, true);
       dom.addEventListener('pointerdown', (e) => {
         const s = actual.attrs.suelto;
         if (!s || e.button !== 0 || !e.target.closest('.boton--suelta') || mesa.soloMirar(dom)) return;
-        mesa.elegirBoton(vista);
+        elegir();
         e.preventDefault();
         e.stopPropagation();
         const z = mesa.z || 1, x0 = e.clientX, y0 = e.clientY, inicio = acotar(s);
@@ -137,11 +155,13 @@ export const Boton = Node.create({
           if (n.type.name !== 'boton') return false;
           actual = n;
           poner(n);
+          /* Su lugar cambio (el panel, la cinta, Ctrl+Z): si esta elegido, la cinta lo marca */
+          if (mesa && mesa.cinta && mesa.imagenElegida === vista) mesa.cinta.actualizar();
           return true;
         },
         stopEvent: (e) => e.type === 'click' || e.type === 'mousedown' || (e.type === 'pointerdown' && !!actual.attrs.suelto) || (e.type === 'dragstart' && !!actual.attrs.suelto),
         ignoreMutation: () => true,
-        destroy() { soltarArrastre(); }
+        destroy() { soltarArrastre(); quitarOidos(); }
       };
     };
   }

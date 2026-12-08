@@ -19,6 +19,7 @@ import { leerSvg } from './SvgSubido.js';
 import { anclaNueva, esAncla, RE_ANCLA_PAGINA, textoIndice, TITULO_INDICE_MAX } from '../../../../contenido/taller/IndiceLibro.js';
 import { avisoDePasaje, camposDeAreaNota, idiomaDe, pedirNotaArea } from './AreaNota.js';
 import { PanelTabla, estadoDeTabla } from './PanelTabla.js';
+import { lugarVisible } from './AlinearBoton.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 const mm = (pct, base) => Math.round(pct * base) / 100;
@@ -536,8 +537,9 @@ export class Propiedades {
     l.append(crear('h2', '', tx.objBoton));
     this.camposDeBoton(a, cambiar, () => v.node.attrs);
     /* Donde va: en su linea (izquierda, centro, derecha) o suelto. Suelto no ocupa renglon: se arrastra y se gira. */
-    const s = a.suelto, lugar = s ? 'suelto' : a.alinear || '';
-    l.append(crear('p', 'tal-rotulo', tx.botonLugar), this.segmento([['', tx.alinear.izquierda, 'izquierda'], ['centro', tx.alinear.centro, 'centro'], ['derecha', tx.alinear.derecha, 'derecha'], ['suelto', tx.botonSuelto]], lugar,
+    /* «A la izquierda» se guarda como «izquierda» (y no como vacio): asi le gana a una celda centrada o a la derecha, y el panel marca donde esta de verdad */
+    const s = a.suelto, lugar = lugarVisible(v);
+    l.append(crear('p', 'tal-rotulo', tx.botonLugar), this.segmento([['izquierda', tx.alinear.izquierda, 'izquierda'], ['centro', tx.alinear.centro, 'centro'], ['derecha', tx.alinear.derecha, 'derecha'], ['suelto', tx.botonSuelto]], lugar,
       (k) => cambiar(k === 'suelto' ? { suelto: v.acotar({ dx: 0, dy: 0, rot: 0 }) } : { alinear: k, suelto: null })));
     if (s) {
       const poner = (x) => cambiar({ suelto: v.acotar({ ...(v.node.attrs.suelto || s), ...x }) }), g = crear('div', 'tal-medidas');

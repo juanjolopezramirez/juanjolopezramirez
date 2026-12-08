@@ -971,11 +971,13 @@ export class Mesa {
 
   soltarElegidos() {
     /* Un campo del panel guarda al salir de el: si se suelta primero, ya no hay a quien guardarle */
-    const a = document.activeElement;
+    const a = document.activeElement, eraBoton = !!this.imagenElegida && !!this.imagenElegida.node && this.imagenElegida.node.type.name === 'boton';
     if (this.prop.caja.contains(a)) a.blur();
     if (this.hojaActiva) { this.hojaActiva.elegir(''); this.hojaActiva.hoja.classList.remove('hoja--activa'); this.hojaActiva = null; }
     this.imagenElegida = null;
     this.prop.ocultar();
+    /* Un boton elegido deja de estarlo: la cinta vuelve a marcar el texto (los botones de alinear dejan de hablar del boton) */
+    if (eraBoton && this.cinta) this.cinta.actualizar();
   }
   soltarTodo() { this.soltarElegidos(); }
 

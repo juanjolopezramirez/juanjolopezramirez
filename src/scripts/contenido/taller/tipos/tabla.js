@@ -356,6 +356,12 @@ const ALINEA_CSS = { izquierda: 'left', centro: 'center', derecha: 'right', just
 const VALIGN_CSS = { arriba: 'top', centro: 'middle', abajo: 'bottom' };
 
 /* El estilo de UNA celda: solo lo que ella pidio; lo de siempre lo pone el CSS del libro (cssTabla) */
+/* La alineacion de una celda que mueve a sus botones: una clase, porque un css no puede leer el `text-align` de su celda. Solo centro y derecha: izquierda,
+   justificado y sin alinear dejan a los botones donde siempre (CSS_TABLA, al final). La mesa (nodos/tabla.js) pone la misma clase. */
+export function claseDeCelda(a) {
+  const al = datos('tableCell', a).alinear;
+  return al === 'centro' || al === 'derecha' ? `tb-al-${al}` : '';
+}
 export function estiloDeCelda(a) {
   const o = datos('tableCell', a), e = {};
   if (o.alinear) e['text-align'] = ALINEA_CSS[o.alinear];
@@ -392,7 +398,7 @@ function armarTabla(n, hijos) {
       if (c.filas > 1) attrs.rowspan = String(c.filas);
       /* Una celda de encabezado de la primera fila titula su columna, sea la fila de encabezado o no; las demas, su fila */
       if (cabecera) attrs.scope = r === 0 ? 'col' : 'row';
-      const clase = `${c.col === 0 ? 'tb-c0' : ''}${r === 0 ? `${c.col === 0 ? ' ' : ''}tb-r0` : ''}`;
+      const clase = [c.col === 0 ? 'tb-c0' : '', r === 0 ? 'tb-r0' : '', claseDeCelda(a)].filter(Boolean).join(' ');
       return el(cabecera ? 'th' : 'td', clase, td.hijos || [], attrs, estiloDeCelda(a));
     });
     const alto = datos('tableRow', objeto(fila.attrs)).alto;
@@ -419,9 +425,10 @@ export const pdf = web;
 /* Igual en la mesa y en el PDF (hoja.cssLibro). En la mesa la fila de encabezado no esta en un <thead> (el editor no puede): su primera fila
    se vuelve el grupo de encabezado con CSS y su caja `tbody` desaparece, asi el navegador la repite igual. */
 const LINEA_DE_SIEMPRE = 'var(--tb-d, .75pt solid currentcolor)';
-/* El boton de una celda: solo su aire de arriba y de abajo (margin-top y margin-bottom). La abreviatura `margin: .3em 0` ponia izquierda y
-   derecha en 0 con mas fuerza (3 clases) que `.boton--centro` y `.boton--derecha` (2 clases, hoja.js) y el boton no iba a donde se le mandaba:
-   izquierda y derecha las pone su lugar. */
+/* El boton de una celda: su aire de arriba y de abajo (margin-top y margin-bottom). La abreviatura `margin: .3em 0` ponia izquierda y derecha en 0 con mas fuerza
+   (3 clases) que `.boton--centro` y `.boton--derecha` (2 clases, hoja.js) y el boton no iba a donde se le mandaba: izquierda y derecha las pone su lugar.
+   Y si su celda esta centrada o a la derecha, el boton SIN lugar propio la sigue (`.tb-al-centro > .boton`, la clase que pone claseDeCelda); uno con lugar
+   propio (izquierda, centro, derecha) gana: sus reglas van despues y con la misma fuerza. Nunca `inline-block`: cambiaria la altura de las filas. */
 export const CSS_TABLA = `.libro .tabla { table-layout: fixed; border-collapse: separate; border-spacing: 0; margin: .2em 0 .7em; break-inside: auto; }
 .libro .tabla--centro { margin-left: auto; margin-right: auto; }
 .libro .tabla tr { break-inside: avoid; }
@@ -440,4 +447,10 @@ export const CSS_TABLA = `.libro .tabla { table-layout: fixed; border-collapse: 
 .libro .tabla .imagen--centro, .libro .tabla .imagen--linea { margin-left: auto; margin-right: auto; }
 .libro .tabla .imagen--der { margin-left: auto; margin-right: 0; }
 .libro .tabla .imagen--izq { margin-left: 0; }
-.libro .tabla .boton { margin-top: .3em; margin-bottom: .3em; }`;
+.libro .tabla .boton { margin-top: .3em; margin-bottom: .3em; }
+.libro .tabla .tb-al-centro > .boton { margin-left: auto; margin-right: auto; }
+.libro .tabla .tb-al-derecha > .boton { margin-left: auto; }
+.libro .tabla .tb-al-centro > .boton--izquierda, .libro .tabla .tb-al-centro > .boton--justificado { margin-left: 0; margin-right: 0; }
+.libro .tabla .tb-al-derecha > .boton--izquierda, .libro .tabla .tb-al-derecha > .boton--justificado { margin-left: 0; }
+.libro .tabla .tb-al-centro > .boton--derecha { margin-right: 0; }
+.libro .tabla .tb-al-derecha > .boton--centro { margin-right: auto; }`;

@@ -12,6 +12,7 @@ import { enlaceSeguro } from '../../../../contenido/comun.js';
 import { cargarFuente } from './Fuentes.js';
 import { Interlineado } from './Interlineado.js';
 import { MenuTabla } from './MenuTabla.js';
+import { alinearBotonDeCinta, botonDeCinta, lugarVisible } from './AlinearBoton.js';
 
 const MARCAS = { bold: 'toggleBold', italic: 'toggleItalic', underline: 'toggleUnderline', strike: 'toggleStrike', superscript: 'toggleSuperscript', subscript: 'toggleSubscript', bulletList: 'toggleBulletList', orderedList: 'toggleOrderedList', blockquote: 'toggleBlockquote' };
 /* Los campos de numero no son paradas de la fila: en ellos las flechas son del campo, y se llega con Tab */
@@ -106,6 +107,9 @@ export class Cinta {
   }
 
   alinear(e, valor) {
+    /* Con un boton elegido (su panel abierto, o una seleccion de nodo) la cinta le habla a EL, como en Word: taller/AlinearBoton.js */
+    const bt = this.boton;
+    if (alinearBotonDeCinta(this.ed(), bt && bt.elegido(), valor, { tx: this.tx, decir: this.alDecir, alCambiar: bt && bt.alCambiar })) { this.actualizar(); return; }
     const ed = this.ed();
     if (!ed) return;
     const tipo = ed.isActive('heading') ? 'heading' : 'paragraph';
@@ -264,7 +268,8 @@ export class Cinta {
     if (document.activeElement !== this.tamano && !this.campoTamano.abierto) this.tamano.value = a.fontSize ? parseFloat(a.fontSize) : '';
     if (!this.selFuente.abierto) this.fuente.value = a.fontFamily || '';
     if (!this.selNivel.abierto) this.nivel.value = e.isActive('heading') ? String(e.getAttributes('heading').level) : 'p';
-    const tipo = e.isActive('heading') ? 'heading' : 'paragraph', al = e.getAttributes(tipo).alinear;
+    /* Con un boton elegido, la cinta marca SU lugar (el de verdad: uno sin lugar en una celda centrada marca «centro») */
+    const tipo = e.isActive('heading') ? 'heading' : 'paragraph', bt = botonDeCinta(e, this.boton && this.boton.elegido()), al = bt ? lugarVisible(bt) : e.getAttributes(tipo).alinear;
     this.raiz.querySelectorAll('[data-b-alinear]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bAlinear === al)));
     this.q('[data-b-capital]').setAttribute('aria-pressed', String(!!e.getAttributes('paragraph').capital));
     this.interlineado.actualizar();

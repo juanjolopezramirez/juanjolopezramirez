@@ -13,14 +13,15 @@
    F. Un boton dentro de una celda, y lo hostil pegado.
    G. El teclado: Tab y Shift+Tab entre celdas, y Tab en la ultima agrega una fila.
    H. La mesa y el PDF: cada fila en la misma hoja, el encabezado repetido, ninguna fila partida, con unir celdas, imagen y nota, a dos escalas.
-   T. Un boton en una celda va a donde se le manda (izquierda, centro, derecha): en la mesa, al guardar y volver, y en la hoja de impresion; y el texto de las celdas con la cinta. */
+   T. Un boton en una celda va a donde se le manda (izquierda, centro, derecha): en la mesa, al guardar y volver, y en la hoja de impresion; y el texto de las celdas con la cinta.
+   U. El boton sigue a su celda centrada o a la derecha (si no tiene lugar propio), y los botones de alinear de la cinta mandan al boton elegido: en una celda, fuera de ella, con una seleccion de nodo; un paso de Ctrl+Z, guardar y volver, y la hoja de impresion. */
 import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 const PW = process.env.PLAYWRIGHT_CORE;
 const { chromium } = await import(PW ? (PW.startsWith('file:') ? PW : pathToFileURL(PW).href) : 'playwright-core');
-const BASE = process.env.BASE || 'http://127.0.0.1:4321', SHOTS = process.env.SHOTS || '', SOLO = (process.env.SOLO || 'ABCDEFGHIJKLMNOPQRST').toUpperCase();
+const BASE = process.env.BASE || 'http://127.0.0.1:4321', SHOTS = process.env.SHOTS || '', SOLO = (process.env.SOLO || 'ABCDEFGHIJKLMNOPQRSTU').toUpperCase();
 const NAVEGADOR = process.env.NAVEGADOR === undefined ? 'msedge' : process.env.NAVEGADOR;
 const ESCALAS = process.env.DSF ? [Number(process.env.DSF)] : [1, 1.25];
 const nav = await chromium.launch({ headless: true, ...(NAVEGADOR && NAVEGADOR !== 'chromium' ? { channel: NAVEGADOR } : {}) });
@@ -1709,7 +1710,7 @@ if (SOLO.includes('T')) {
   };
   const aqui = () => p.evaluate(`(${MEDIR_BOTON})('.tal-fondo .flujo')`);
   const lugares = async () => { const t = await tabla0(); const q = (n) => n.content.find((x) => x.type === 'boton').attrs.alinear; return { enc: q(t.content[0].content[0]), cuerpo: q(t.content[1].content[0]), otro: q(t.content[1].content[1]) }; };
-  const NOMBRE = { '': 'A la izquierda', centro: 'Centrar', derecha: 'A la derecha' };
+  const NOMBRE = { '': 'A la izquierda', izquierda: 'A la izquierda', centro: 'Centrar', derecha: 'A la derecha' };
   const mandar = async (selector, lugar) => {
     await p.locator(selector).first().click();
     await esperar(350);
@@ -1726,18 +1727,18 @@ if (SOLO.includes('T')) {
   const inicio = await aqui();
   verifica(queda(inicio.enc, '') && queda(inicio.cuerpo, '') && queda(inicio.otro, '') && inicio.fuera && Math.abs(inicio.fuera.izq) <= 1, 'al nacer, los botones estan a la izquierda de su caja (en la celda y fuera)', inicio);
 
-  for (const lugar of ['centro', 'derecha', '']) {
+  for (const lugar of ['centro', 'derecha', 'izquierda']) {
     for (const k of ['enc', 'cuerpo', 'otro']) {
       await mandar(SEL[k], lugar);
       const l = await lugares(), m = await aqui();
-      verifica(l[k] === lugar, `${k} (${lugar || 'izquierda'}): el modelo guarda su lugar`, l);
+      verifica(l[k] === lugar, `${k} (${lugar}): el modelo guarda su lugar (la izquierda se guarda como «izquierda», para ganarle a una celda centrada)`, l);
       verifica(queda(m[k], lugar), `${k}: en la mesa el boton queda ${lugar === 'centro' ? 'en el centro de su celda (1 px)' : lugar === 'derecha' ? 'pegado al lado derecho de su celda (1 px)' : 'pegado al lado izquierdo de su celda (1 px)'}`, dicen(m[k], lugar));
     }
   }
   /* Todo en el mismo orden que lo pidio: centro, derecha, izquierda, y cada cambio es un solo Ctrl+Z */
   await mandar(SEL.cuerpo, 'derecha');
   await deshacer();
-  verifica((await lugares()).cuerpo === '' && queda((await aqui()).cuerpo, ''), 'un solo «Deshacer» devuelve el boton de la celda a su lugar de antes', [await lugares(), (await aqui()).cuerpo]);
+  verifica((await lugares()).cuerpo === 'izquierda' && queda((await aqui()).cuerpo, ''), 'un solo «Deshacer» devuelve el boton de la celda a su lugar de antes', [await lugares(), (await aqui()).cuerpo]);
   await rehacer();
   verifica((await lugares()).cuerpo === 'derecha' && queda((await aqui()).cuerpo, 'derecha'), 'y «Rehacer» lo vuelve a mandar a la derecha');
 
@@ -1800,13 +1801,213 @@ if (SOLO.includes('T')) {
     verifica(await parrafoDe(f, c) === 'izquierda' && Math.abs((await texto(f, c)).izq) <= 1.5, `${nombre}: «A la izquierda» de la cinta lo pone al lado izquierdo`, [await parrafoDe(f, c), await texto(f, c)]);
     if (antesBoton !== null) verifica(Math.abs(antesBoton - (await p.evaluate(() => document.querySelector('.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton').getBoundingClientRect().left))) < 0.5, 'y el boton de al lado no se movio con el texto');
   }
-  /* Un clic en el boton lo ELIGE (abre su panel «Botón») pero no mueve el cursor del texto: la cinta sigue alineando el parrafo donde esta el cursor, y el lugar
-     del boton solo lo cambia su panel. Un boton elegido nunca se mueve con la cinta, ni en una celda ni fuera. */
+  /* Un clic en el boton lo ELIGE (abre su panel «Botón»): desde ese momento los botones de alinear de la cinta le hablan a EL (como en Word), no al parrafo donde
+     quedo el cursor. La parte U lo mide entero; aqui solo que el boton elegido va con la cinta y que el texto ya no se movio. */
   await p.locator('.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton').click(); await esperar(300);
   const lugarDelBoton = async () => (await tabla0()).content[1].content[1].content.find((x) => x.type === 'boton').attrs.alinear;
-  const otroAntes = await lugarDelBoton(), posAntes = await p.evaluate(() => document.querySelector('.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton').getBoundingClientRect().left);
-  await alinear('centro'); await alinear('derecha');
-  verifica(await lugarDelBoton() === otroAntes && Math.abs(posAntes - (await p.evaluate(() => document.querySelector('.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton').getBoundingClientRect().left))) < 0.5, 'con el boton elegido, la cinta no lo mueve (su lugar esta en su panel «Botón»)', [otroAntes, await lugarDelBoton()]);
+  const textoAntes = await parrafoDe(1, 1);
+  await alinear('centro');
+  verifica(await lugarDelBoton() === 'centro' && await parrafoDe(1, 1) === textoAntes, 'con el boton elegido, «Centrar» de la cinta lo manda a el (y no al parrafo de al lado)', [await lugarDelBoton(), textoAntes, await parrafoDe(1, 1)]);
+  await alinear('derecha');
+  verifica(await lugarDelBoton() === 'derecha' && await parrafoDe(1, 1) === textoAntes, 'y «A la derecha» tambien', [await lugarDelBoton(), await parrafoDe(1, 1)]);
+}
+
+/* ===== U. El boton sigue a su celda, y la cinta manda al boton elegido (2026-12-08) ===== */
+if (SOLO.includes('U')) {
+  console.log('U. el boton sigue a la celda alineada, y los botones de alinear de la cinta mandan al boton elegido');
+  const bt = (texto, extra = {}) => ({ type: 'boton', attrs: { texto, accion: 'enlace', enlace: 'https://example.com/', ...extra } });
+  const dc = (t, extra = [], a = {}, tipo = 'tableCell') => ({ type: tipo, attrs: { colwidth: [36], ...a }, content: [par(t), ...extra] });
+  const docU = () => ({ type: 'doc', content: [par('Antes'), { type: 'table', attrs: {}, content: [
+    fila([dc('Cab', [bt('CabSigue')], {}, 'tableHeader'), dc('Cab2', [], {}, 'tableHeader'), dc('Cab3', [], {}, 'tableHeader')]),
+    fila([dc('Uno', [bt('Sigue')]), dc('Dos', [bt('Propio', { alinear: 'izquierda' })]), dc('Tres', [bt('Centro', { alinear: 'centro' })])])
+  ] }, par('Fuera'), bt('Suelto'), par('Despues')] });
+  /* Las cajas: cada boton frente a su celda (el borde de su relleno) o frente a la caja del texto de la pagina, para los de afuera */
+  const MEDIR_U = (raiz) => {
+    const r = document.querySelector(raiz), celdas = [...r.querySelectorAll('tr')].map((tr) => [...tr.querySelectorAll('th, td')]), salida = {};
+    const caja = (td, b) => { const c = td.getBoundingClientRect(), s = getComputedStyle(td), x = b.getBoundingClientRect(), i = c.left + parseFloat(s.paddingLeft), d = c.right - parseFloat(s.paddingRight); return { izq: x.left - i, der: d - x.right, centro: (x.left + x.width / 2) - (i + d) / 2, ancho: x.width, celda: d - i }; };
+    for (const [nombre, f, c] of [['cab', 0, 0], ['sigue', 1, 0], ['propio', 1, 1], ['centro', 1, 2]]) { const b = celdas[f][c].querySelector('.boton'); salida[nombre] = b ? caja(celdas[f][c], b) : null; }
+    const fuera = r.querySelector(':scope > .boton, :scope > a.boton, :scope > div.boton');
+    if (fuera) { const q = r.getBoundingClientRect(), x = fuera.getBoundingClientRect(); salida.fuera = { izq: x.left - q.left, der: q.right - x.right, centro: (x.left + x.width / 2) - (q.left + q.width / 2), ancho: x.width }; }
+    return salida;
+  };
+  const aquiU = () => p.evaluate(`(${MEDIR_U})('.tal-fondo .flujo')`);
+  const en = (m, lugar) => (lugar === 'centro' ? Math.abs(m.centro) <= 1 : lugar === 'derecha' ? Math.abs(m.der) <= 1 && m.izq > 20 : Math.abs(m.izq) <= 1 && m.der > 20);
+  const lugaresU = async () => {
+    const j = await json(), t = j.content.find((n) => n.type === 'table'), b = (c) => (c.content.find((x) => x.type === 'boton') || { attrs: {} }).attrs.alinear;
+    return { cab: b(t.content[0].content[0]), sigue: b(t.content[1].content[0]), propio: b(t.content[1].content[1]), centro: b(t.content[1].content[2]), fuera: j.content.find((x) => x.type === 'boton').attrs.alinear };
+  };
+  const celdasU = async () => { const t = await tabla0(); return t.content.map((f) => f.content.map((c) => (c.attrs && c.attrs.alinear) || '')); };
+  /* El cursor en el texto de una celda (un clic de verdad) y «Celda → Alinear» del panel de la tabla */
+  const alinearCelda = async (f, c, nombre) => {
+    await p.locator('.tal-fondo .flujo tr').nth(f).locator('th, td').nth(c).locator('p').first().click();
+    await esperar(300);
+    await pliegue('Celda');
+    await p.locator(`[data-tal-panel] [role="group"][aria-label="Alinear"] button[aria-label="${nombre}"]`).first().click();
+    await esperar(450);
+  };
+  const SELU = { cab: '.tal-fondo .flujo tr:nth-child(1) td .boton, .tal-fondo .flujo th .boton', sigue: '.tal-fondo .flujo tr:nth-child(2) td:nth-child(1) .boton', propio: '.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton', centro: '.tal-fondo .flujo tr:nth-child(2) td:nth-child(3) .boton', fuera: '.tal-fondo .flujo > .boton' };
+  const elegirU = async (k) => { await p.locator(SELU[k]).first().click(); await esperar(350); };
+  /* La cinta: sus botones de alinear (aria-pressed) y cual esta marcado */
+  const cintaMarcada = () => p.evaluate(() => [...document.querySelectorAll('[data-b-alinear]')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.bAlinear));
+  const panelMarcado = () => p.evaluate(() => [...document.querySelectorAll('[data-tal-panel] .tal-seg button[aria-pressed="true"]')].map((b) => b.getAttribute('aria-label')));
+  const cinta = async (valor) => { await p.locator(`[data-b-alinear="${valor}"]`).first().click(); await esperar(450); };
+  const dice = (m, lugar) => ({ lugar, ...m });
+
+  await abrir();
+  await poner(docU());
+  let m = await aquiU();
+  verifica(en(m.cab, 'izquierda') && en(m.sigue, 'izquierda') && en(m.propio, 'izquierda') && en(m.centro, 'centro'), 'al nacer: sin alinear a la izquierda, y el que tiene lugar propio en el centro', m);
+
+  /* ---- 1. La celda manda al boton que no tiene lugar propio ---- */
+  await alinearCelda(1, 0, 'Centrar');
+  m = await aquiU();
+  verifica((await celdasU())[1][0] === 'centro' && en(m.sigue, 'centro'), 'celda del cuerpo «Centrar»: el boton sin lugar propio va al centro de su celda (1 px)', [await celdasU(), dice(m.sigue, 'centro')]);
+  verifica((await lugaresU()).sigue === '', 'y su dato sigue siendo «sin lugar» (no se le escribio nada: es la celda la que manda)', await lugaresU());
+  await alinearCelda(1, 0, 'A la derecha');
+  m = await aquiU();
+  verifica((await celdasU())[1][0] === 'derecha' && en(m.sigue, 'derecha'), 'la misma celda «A la derecha»: el boton va al lado derecho (1 px)', dice(m.sigue, 'derecha'));
+  await alinearCelda(1, 1, 'A la derecha'); await alinearCelda(1, 2, 'A la derecha');
+  m = await aquiU();
+  verifica(en(m.propio, 'izquierda'), 'un boton con su propio lugar «izquierda» NO sigue a la celda de la derecha', dice(m.propio, 'izquierda'));
+  verifica(en(m.centro, 'centro'), 'un boton con su propio lugar «centro» tampoco', dice(m.centro, 'centro'));
+  await alinearCelda(0, 0, 'Centrar');
+  m = await aquiU();
+  verifica(en(m.cab, 'centro'), 'una celda de ENCABEZADO centrada: su boton va al centro', dice(m.cab, 'centro'));
+  await alinearCelda(1, 0, 'A la izquierda');
+  m = await aquiU();
+  verifica(en(m.sigue, 'izquierda'), 'la celda «A la izquierda»: el boton vuelve a la izquierda', dice(m.sigue, 'izquierda'));
+  /* un solo Ctrl+Z por cambio de la celda, y el boton la sigue en el camino de vuelta */
+  await alinearCelda(1, 0, 'Centrar');
+  await deshacer();
+  m = await aquiU();
+  verifica((await celdasU())[1][0] === 'izquierda' && en(m.sigue, 'izquierda'), 'un solo «Deshacer» deja la celda como estaba y su boton a la izquierda', [await celdasU(), dice(m.sigue, 'izquierda')]);
+  await rehacer();
+  m = await aquiU();
+  verifica((await celdasU())[1][0] === 'centro' && en(m.sigue, 'centro'), '«Rehacer» lo vuelve al centro', dice(m.sigue, 'centro'));
+  /* ---- el panel del boton dice donde esta DE VERDAD ---- */
+  await elegirU('sigue');
+  verifica((await panelMarcado()).includes('Centrar') && !(await panelMarcado()).includes('A la izquierda'), 'el panel «Botón» de uno sin lugar en una celda centrada marca «Centrar» (donde esta)', await panelMarcado());
+  verifica(JSON.stringify(await cintaMarcada()) === '["centro"]', 'y la cinta marca solo «Centrar»', await cintaMarcada());
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/u-1-celda-centrada.png`, clip: { x: 0, y: 0, width: 1280, height: 700 } });
+
+  /* ---- 2. La cinta manda al boton elegido ---- */
+  await cinta('derecha');
+  m = await aquiU();
+  let l = await lugaresU();
+  verifica(l.sigue === 'derecha' && en(m.sigue, 'derecha'), 'con el boton elegido (en una celda), «A la derecha» de la cinta pone SU lugar y lo lleva al lado derecho (1 px)', [l, dice(m.sigue, 'derecha')]);
+  verifica(JSON.stringify(await cintaMarcada()) === '["derecha"]' && (await panelMarcado()).includes('A la derecha'), 'la cinta y el panel marcan «A la derecha» a la vez', [await cintaMarcada(), await panelMarcado()]);
+  verifica((await celdasU())[1][0] === 'centro', 'la celda no cambio', await celdasU());
+  await cinta('izquierda');
+  m = await aquiU(); l = await lugaresU();
+  verifica(l.sigue === 'izquierda' && en(m.sigue, 'izquierda'), '«A la izquierda» de la cinta gana a una celda centrada (queda a la izquierda, su lugar es «izquierda»)', [l, dice(m.sigue, 'izquierda')]);
+  await cinta('centro');
+  m = await aquiU(); l = await lugaresU();
+  verifica(l.sigue === 'centro' && en(m.sigue, 'centro'), '«Centrar» de la cinta: su lugar es «centro»', [l, dice(m.sigue, 'centro')]);
+  await cinta('derecha');
+  await deshacer();
+  m = await aquiU(); l = await lugaresU();
+  verifica(l.sigue === 'centro' && en(m.sigue, 'centro') && JSON.stringify(await cintaMarcada()) === '["centro"]', 'un solo «Deshacer» devuelve el boton al paso de antes, y la cinta lo marca', [l, dice(m.sigue, 'centro'), await cintaMarcada()]);
+  await rehacer();
+  m = await aquiU();
+  verifica((await lugaresU()).sigue === 'derecha' && en(m.sigue, 'derecha'), '«Rehacer» lo manda otra vez a la derecha', dice(m.sigue, 'derecha'));
+  const antesJ = JSON.stringify([await lugaresU(), await celdasU(), (await json()).content.map((n) => (n.attrs || {}).alinear || '')]);
+  await cinta('justificado');
+  const despuesJ = JSON.stringify([await lugaresU(), await celdasU(), (await json()).content.map((n) => (n.attrs || {}).alinear || '')]);
+  verifica(antesJ === despuesJ, '«Justificar» con un boton elegido no mueve nada (ni el boton, ni su celda, ni un parrafo): un boton no se justifica', [antesJ, despuesJ]);
+  verifica((await p.locator('[data-tal-estado], [data-tal-aviso], [role="status"]').allTextContents()).join(' ').includes('Un botón va'), 'y lo dice con palabras sencillas', await p.locator('[data-tal-estado], [data-tal-aviso], [role="status"]').allTextContents());
+  verifica(JSON.stringify(await cintaMarcada()) === '["derecha"]', 'la cinta sigue marcando donde esta el boton', await cintaMarcada());
+
+  /* ---- los otros botones de la tabla: el encabezado, el de lugar propio ---- */
+  await elegirU('propio');
+  verifica(JSON.stringify(await cintaMarcada()) === '["izquierda"]', 'un boton con lugar propio «izquierda» en una celda a la derecha: la cinta marca «izquierda»', await cintaMarcada());
+  await cinta('centro');
+  m = await aquiU();
+  verifica((await lugaresU()).propio === 'centro' && en(m.propio, 'centro'), 'y la cinta lo manda al centro', dice(m.propio, 'centro'));
+  /* y al reves: lo que se manda desde el panel «Botón» tambien lo marca la cinta, al momento */
+  await p.locator('[data-tal-panel] .tal-seg button[aria-label="A la derecha"]').first().click(); await esperar(450);
+  m = await aquiU();
+  verifica((await lugaresU()).propio === 'derecha' && en(m.propio, 'derecha') && JSON.stringify(await cintaMarcada()) === '["derecha"]', 'desde el panel «Botón», «A la derecha»: la cinta lo marca al momento', [await lugaresU(), await cintaMarcada()]);
+  await p.locator('[data-tal-panel] .tal-seg button[aria-label="A la izquierda"]').first().click(); await esperar(450);
+  m = await aquiU();
+  verifica((await lugaresU()).propio === 'izquierda' && en(m.propio, 'izquierda') && JSON.stringify(await cintaMarcada()) === '["izquierda"]', 'y «A la izquierda» del panel se guarda como «izquierda» (no vacio) y la cinta lo marca', [await lugaresU(), await cintaMarcada()]);
+  await elegirU('cab');
+  await cinta('derecha');
+  m = await aquiU();
+  verifica((await lugaresU()).cab === 'derecha' && en(m.cab, 'derecha'), 'el boton de una celda de encabezado tambien (a la derecha)', dice(m.cab, 'derecha'));
+  /* con el teclado de verdad: un solo Ctrl+Z devuelve el lugar de antes (era «sin lugar»: lo lleva su celda), Ctrl+Y lo vuelve a mandar */
+  await p.keyboard.press('Control+z'); await esperar(500);
+  m = await aquiU();
+  verifica((await lugaresU()).cab === '' && en(m.cab, 'centro'), 'Ctrl+Z (el teclado) deshace el cambio de la cinta en un solo paso (queda «sin lugar»: su celda de encabezado esta centrada y lo lleva)', [await lugaresU(), dice(m.cab, 'centro')]);
+  await p.keyboard.press('Control+y'); await esperar(500);
+  verifica((await lugaresU()).cab === 'derecha' && en((await aquiU()).cab, 'derecha'), 'y Ctrl+Y lo vuelve a mandar a la derecha', await lugaresU());
+
+  /* ---- 3. Un boton en un parrafo normal (fuera de la tabla) ---- */
+  await elegirU('fuera');
+  m = await aquiU();
+  verifica((await lugaresU()).fuera === '' && en(m.fuera, 'izquierda') && JSON.stringify(await cintaMarcada()) === '["izquierda"]', 'un boton de siempre (sin lugar) fuera de la tabla: a la izquierda, y la cinta marca «izquierda»', [dice(m.fuera, 'izquierda'), await cintaMarcada()]);
+  await cinta('centro');
+  m = await aquiU();
+  verifica((await lugaresU()).fuera === 'centro' && en(m.fuera, 'centro'), 'fuera de la tabla: «Centrar» de la cinta lo pone en el centro de la hoja', dice(m.fuera, 'centro'));
+  await cinta('derecha');
+  m = await aquiU();
+  verifica((await lugaresU()).fuera === 'derecha' && en(m.fuera, 'derecha'), '«A la derecha»', dice(m.fuera, 'derecha'));
+  await cinta('izquierda');
+  m = await aquiU();
+  verifica((await lugaresU()).fuera === 'izquierda' && en(m.fuera, 'izquierda'), '«A la izquierda»', dice(m.fuera, 'izquierda'));
+  const parrafosAntes = (await json()).content.filter((n) => n.type === 'paragraph').map((n) => (n.attrs || {}).alinear || '');
+  verifica(parrafosAntes.every((x) => x === ''), 'los parrafos de la hoja no se movieron con la cinta', parrafosAntes);
+
+  /* ---- 4. Con el cursor en el texto, la cinta alinea el texto como siempre ---- */
+  const antesBotones = JSON.stringify(await lugaresU()), posAntes = JSON.stringify(await aquiU());
+  await p.locator('.tal-fondo .flujo > p', { hasText: 'Fuera' }).click(); await esperar(300);
+  await cinta('centro');
+  const parr = (await json()).content.filter((n) => n.type === 'paragraph').map((n) => (n.attrs || {}).alinear || '');
+  verifica(parr[1] === 'centro' && JSON.stringify(await lugaresU()) === antesBotones && JSON.stringify(await aquiU()) === posAntes, 'tras elegir un boton, un clic en un texto y «Centrar»: se centra el parrafo y ningun boton se mueve', [parr, await lugaresU()]);
+  verifica(JSON.stringify(await cintaMarcada()) === '["centro"]', 'la cinta marca el parrafo', await cintaMarcada());
+  await cinta('centro');
+  await p.locator('.tal-fondo .flujo tr').nth(1).locator('td').nth(0).locator('p').first().click(); await esperar(300);
+  await cinta('derecha');
+  const pc = (await tabla0()).content[1].content[0].content.find((x) => x.type === 'paragraph');
+  verifica((pc.attrs || {}).alinear === 'derecha' && JSON.stringify(await lugaresU()) === antesBotones, 'con el cursor en el texto de una celda, la cinta alinea ese texto (y no el boton de su celda)', [pc.attrs, await lugaresU()]);
+
+  /* ---- 5. Una seleccion de nodo (con el teclado): el boton esta elegido sin su panel ---- */
+  await p.locator('.tal-fondo .flujo > p', { hasText: 'Fuera' }).click(); await esperar(250);
+  await p.keyboard.press('End'); await p.keyboard.press('ArrowRight'); await esperar(300);
+  const seleccion = await p.evaluate(() => { const e = document.querySelector('.tal-fondo .flujo').editor, s = e.state.selection; return s.node ? s.node.type.name : s.constructor.name; });
+  verifica(seleccion === 'boton', 'con el teclado, la flecha se detiene en el boton (seleccion de nodo)', seleccion);
+  verifica(JSON.stringify(await cintaMarcada()) === '["izquierda"]', 'la cinta marca el lugar del boton seleccionado', await cintaMarcada());
+  await cinta('centro');
+  m = await aquiU();
+  verifica((await lugaresU()).fuera === 'centro' && en(m.fuera, 'centro'), 'con el boton seleccionado por teclado, «Centrar» de la cinta lo manda a el', [await lugaresU(), dice(m.fuera, 'centro')]);
+  await cinta('izquierda');
+
+  /* ---- 6. Guardar, volver a abrir, y la hoja de impresion ---- */
+  /* Un libro limpio: celda 1-0 centrada (su boton la sigue), celda 1-1 a la derecha (su boton «izquierda» propio no), la 1-2 sin alinear (su boton «centro» propio) */
+  await poner(docU());
+  await alinearCelda(1, 0, 'Centrar'); await alinearCelda(1, 1, 'A la derecha');
+  await elegirU('cab'); await cinta('derecha');
+  const lugaresAntes = JSON.stringify(await lugaresU()), celdasAntes = JSON.stringify(await celdasU());
+  await p.evaluate(() => window.__taller.guardarObra());
+  await esperar(500);
+  await p.locator('[data-tal-volver]').click();
+  await p.waitForSelector('.tal-obra', { timeout: 60000 });
+  await p.locator('.tal-obra', { hasText: 'Libro de prueba' }).click();
+  await p.waitForSelector('.tal-fondo .flujo', { timeout: 60000 });
+  await esperar(1500);
+  verifica(JSON.stringify(await lugaresU()) === lugaresAntes && JSON.stringify(await celdasU()) === celdasAntes, 'al guardar y volver a abrir: cada boton y cada celda conservan su lugar', [lugaresAntes, await lugaresU()]);
+  const mesaU = await aquiU();
+  verifica(en(mesaU.sigue, 'centro') && en(mesaU.cab, 'derecha') && en(mesaU.propio, 'izquierda') && en(mesaU.centro, 'centro'), 'y se ven donde estaban en la mesa (el de la celda centrada al centro, el de lugar propio a la izquierda en una celda a la derecha)', mesaU);
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/u-2-despues-de-abrir.png`, clip: { x: 0, y: 0, width: 1280, height: 700 } });
+  await p.locator('[data-tal-imprimir]').click();
+  let marcoU = null;
+  for (let i = 0; i < 80 && !marcoU; i++) { await esperar(250); marcoU = p.frames().find((q) => q.url().includes('/taller-hoja/')); }
+  await esperar(3500);
+  marcoU = p.frames().find((q) => q.url().includes('/taller-hoja/'));
+  const hojaU = await marcoU.evaluate(`(${MEDIR_U})('.flujo-pdf')`);
+  verifica(en(hojaU.sigue, 'centro') && en(hojaU.cab, 'derecha') && en(hojaU.propio, 'izquierda') && en(hojaU.centro, 'centro') && hojaU.fuera && en(hojaU.fuera, 'izquierda'), 'la hoja de impresion (PDF) los pone en los mismos lugares que la mesa', hojaU);
+  const clasesU = await marcoU.evaluate(() => [...document.querySelectorAll('.flujo-pdf td, .flujo-pdf th')].map((c) => c.className).filter((k) => /tb-al-/.test(k)));
+  verifica(clasesU.length === 2 && /tb-al-centro/.test(clasesU[0]) && /tb-al-derecha/.test(clasesU[1]), 'y cada celda lleva su clase al PDF (la centrada y la de la derecha, nada mas)', clasesU);
+  await ctx.pages().find((q) => q !== p)?.close();
 }
 
 console.log(errores);

@@ -1072,6 +1072,8 @@ await ok('el boton de una celda guarda su aire de arriba y de abajo (.3em) y con
 await ok('ninguna regla de la tabla toca el margen de la izquierda ni el de la derecha de un boton (lo manda su lugar)', () => {
   for (const [, sel, cuerpo] of T.CSS_TABLA.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!/\.boton/.test(sel)) continue;
+    /* las que siguen a una celda alineada (`.tb-al-centro > .boton`, 2026-12-08) SI mandan izquierda y derecha: es su trabajo, y las prueba la cascada de arriba */
+    if (sel.split(',').every((u) => /\.tb-al-(centro|derecha) > \.boton/.test(u))) continue;
     assert.ok(!/(^|[;\s])margin-(left|right|inline[\w-]*)\s*:/.test(cuerpo), `${sel.trim()} pisa el lugar del boton: ${cuerpo.trim()}`);
     assert.ok(!/(^|[;\s])margin\s*:/.test(cuerpo), `${sel.trim()} usa la abreviatura margin: borra izquierda y derecha (usar margin-top y margin-bottom)`);
   }
@@ -1096,6 +1098,152 @@ await ok('el texto de una celda y el de un encabezado siguen el lugar de su parr
   recorrer(p, (n) => { if (n.tag === 'p') ps.push(n.estilo['text-align']); });
   assert.deepEqual(ps, ['center', 'right']);
 });
+/* ---- El boton sigue a su celda, y la cinta manda al boton elegido (2026-12-08) ----
+   «Cuando centras o alineas una CELDA el boton tambien sigue a la celda» (si no tiene su propio lugar) y «los botones de alinear de la cinta mueven el boton elegido, como en Word».
+   La celda dice su alineacion con una clase (`tb-al-centro`, `tb-al-derecha`): un css no puede leer el `text-align` de su celda. Un boton con lugar propio
+   (izquierda, centro, derecha) gana; sin lugar (`''`, los de antes) sigue a su celda. Fuera de una tabla nada cambia. */
+const celdaClases = (celda) => (celda === 'centro' ? ['tb-al-centro'] : celda === 'derecha' ? ['tb-al-derecha'] : []);
+const cadenaBoton = (celda, lugar, tag = 'div') => [{ tag: 'div', clases: ['libro'] }, { tag: 'table', clases: ['tabla'] }, { tag: 'tbody', clases: [] }, { tag: 'tr', clases: [] }, { tag: 'td', clases: celdaClases(celda) }, { tag, clases: ['boton', ...(lugar ? [`boton--${lugar}`] : [])] }];
+/* Donde cae el boton segun los margenes que le tocan: los dos auto, centro; solo el izquierdo, derecha; si no, izquierda */
+const dondeCae = (css, cadena) => {
+  const i = cascada(css, cadena, 'margin-left'), d = cascada(css, cadena, 'margin-right');
+  return i === 'auto' && d === 'auto' ? 'centro' : i === 'auto' ? 'derecha' : 'izquierda';
+};
+await ok('la celda lleva su alineacion en una clase: centro y derecha si, izquierda, justificado y sin alinear no (th y td, junto a las lineas de afuera)', () => {
+  const x = salida(tabla([fila([cel('a', { alinear: 'centro' }, 'tableHeader'), cel('b', { alinear: 'derecha' }, 'tableHeader'), cel('x', {}, 'tableHeader')]), fila([cel('c', { alinear: 'centro' }), cel('d', { alinear: 'derecha' }), cel('e', { alinear: 'izquierda' })]), fila([cel('f', { alinear: 'justificado' }), cel('g'), cel('h')])]));
+  const celdas = []; recorrer(x, (n) => { if (n.tag === 'th' || n.tag === 'td') celdas.push(n); });
+  assert.deepEqual(celdas.map((n) => n.clase.split(' ').filter((k) => k.startsWith('tb-al-')).join('')), ['tb-al-centro', 'tb-al-derecha', '', 'tb-al-centro', 'tb-al-derecha', '', '', '', '']);
+  assert.ok(celdas[0].clase.split(' ').includes('tb-c0') && celdas[0].clase.split(' ').includes('tb-r0'), 'las lineas de afuera siguen donde estaban');
+  assert.deepEqual(celdas[3].clase.split(' ').filter(Boolean), ['tb-c0', 'tb-al-centro']);
+  for (const s of ['pdf', 'web']) { const y = salida(tabla([fila([cel('z', { alinear: 'derecha' })])]), s), c = []; recorrer(y, (n) => { if (n.tag === 'td') c.push(n.clase); }); assert.match(c[0], /tb-al-derecha/, s); }
+});
+await ok('el boton de una celda sin lugar propio sigue a su celda (centro y derecha); con lugar propio gana; fuera de una tabla nada cambia', () => {
+  const css = cssLibro({});
+  const esperado = (celda, lugar) => (lugar === 'centro' || lugar === 'derecha' ? lugar : lugar ? 'izquierda' : celda === 'centro' || celda === 'derecha' ? celda : 'izquierda');
+  for (const celda of ['', 'izquierda', 'centro', 'derecha', 'justificado']) {
+    for (const lugar of ['', 'izquierda', 'centro', 'derecha', 'justificado']) {
+      const cadena = cadenaBoton(celda, lugar);
+      assert.equal(dondeCae(css, cadena), esperado(celda, lugar), `celda «${celda || 'sin alinear'}», boton «${lugar || 'sin lugar'}»`);
+      assert.equal(dondeCae(css, cadenaBoton(celda, lugar, 'a')), esperado(celda, lugar), 'un boton de enlace (a) igual');
+    }
+  }
+  /* un lugar propio izquierda: sus dos margenes NO son auto aunque la celda este centrada o a la derecha */
+  assert.notEqual(cascada(css, cadenaBoton('centro', 'izquierda'), 'margin-left'), 'auto'); assert.notEqual(cascada(css, cadenaBoton('centro', 'izquierda'), 'margin-right'), 'auto');
+  assert.notEqual(cascada(css, cadenaBoton('derecha', 'izquierda'), 'margin-left'), 'auto');
+  assert.notEqual(cascada(css, cadenaBoton('derecha', 'derecha'), 'margin-right'), 'auto', 'a la derecha: su margen derecho no es auto');
+  assert.notEqual(cascada(css, cadenaBoton('centro', 'derecha'), 'margin-right'), 'auto', 'a la derecha en una celda centrada: tampoco');
+  /* fuera de la tabla (la pagina) : lo de siempre */
+  const fuera = (c) => [{ tag: 'div', clases: ['libro'] }, { tag: 'div', clases: ['boton', ...c] }];
+  assert.deepEqual(['', 'boton--izquierda', 'boton--centro', 'boton--derecha', 'boton--justificado'].map((k) => dondeCae(css, fuera(k ? [k] : []))), ['izquierda', 'izquierda', 'centro', 'derecha', 'izquierda']);
+});
+await ok('lo de arriba y de abajo del boton de una celda sigue en .3em en una celda alineada (con icono y con Duolingo tambien)', () => {
+  const css = cssLibro({});
+  for (const celda of ['centro', 'derecha']) for (const k of [['boton'], ['boton', 'boton--icono', 'boton--centro'], ['boton', 'boton--duo', 'boton--izquierda']]) {
+    const e = [...cadenaBoton(celda, '').slice(0, 5), { tag: 'a', clases: k }];
+    assert.equal(cascada(css, e, 'margin-top'), '.3em', `${celda} ${k}`); assert.equal(cascada(css, e, 'margin-bottom'), '.3em', `${celda} ${k}`);
+  }
+});
+await ok('las reglas nuevas solo tocan un boton que es hijo directo de una celda alineada: nunca margen de arriba o de abajo, nunca fuera de la tabla, nunca display', () => {
+  const nuevas = [...T.CSS_TABLA.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, s]) => /tb-al-/.test(s));
+  assert.ok(nuevas.length >= 2, 'hay reglas para las celdas alineadas');
+  for (const [, sel, cuerpo] of nuevas) {
+    assert.ok(sel.split(',').every((u) => /^\s*\.libro \.tabla \.tb-al-(centro|derecha) > \.boton/.test(u)), `solo botones directos de la celda: ${sel.trim()}`);
+    assert.ok(!/(^|[;\s])(margin\s*:|margin-top|margin-bottom|display|width|float|position)/.test(cuerpo), `${sel.trim()} toca de mas: ${cuerpo.trim()}`);
+    assert.ok(!/!important/.test(cuerpo));
+  }
+});
+await ok('el lugar «izquierda» se guarda y sale con su clase; el vacio de siempre sale sin clase de lugar (un libro viejo no cambia)', () => {
+  for (const [alinear, clase] of [['izquierda', 'boton boton--izquierda'], ['', 'boton'], ['centro', 'boton boton--centro']]) {
+    const t = tabla([fila([{ type: 'tableCell', attrs: { alinear: 'centro' }, content: [{ type: 'boton', attrs: { texto: 'Ir', accion: 'enlace', enlace: 'https://fraterni.co/x', alinear } }] }])]);
+    const guardado = limpio([t]).contenido.doc.content[0].content[0].content[0].content[0];
+    assert.equal(guardado.attrs.alinear, alinear);
+    for (const s of ['pdf', 'web']) { const b = []; recorrer(aNodos(limpio([t]).contenido, s)[0], (n) => { if (/\bboton\b/.test(n.clase || '')) b.push(n.clase); }); assert.deepEqual(b, [clase], s); }
+  }
+});
+await ok('la mesa pone la MISMA clase a la celda (toDOM) y claseDeCelda no deja pasar nada raro', () => {
+  for (const [alinear, clase] of [['centro', 'tb-al-centro'], ['derecha', 'tb-al-derecha'], ['izquierda', undefined], ['justificado', undefined], ['', undefined], [undefined, undefined], ['url(x)', undefined], ['centro" onclick="x', undefined]]) {
+    assert.equal(T.claseDeCelda({ alinear }), clase || '', String(alinear));
+    for (const tipo of ['tableCell', 'tableHeader']) {
+      const dom = esquema.nodes[tipo].spec.toDOM(esquema.nodes[tipo].create(alinear === undefined ? {} : { alinear }));
+      assert.equal(dom[1].class, clase, `${tipo} ${alinear}`);
+    }
+  }
+  assert.equal(T.claseDeCelda(null), ''); assert.equal(T.claseDeCelda(undefined), '');
+});
+{
+  const A = await imp('src/scripts/portal/panel/dev/taller/AlinearBoton.js');
+  const { NodeSelection } = await imp('node_modules/@tiptap/pm/dist/state/index.js');
+  const { Boton: BotonNodo } = await imp('src/scripts/portal/panel/dev/taller/nodos/boton.js');
+  const esq = getSchema([SK.configure({ heading: { levels: [1, 2, 3] } }), BotonNodo, Imagen, Columna, Columnas, ...tablas(null)]);
+  const boton = (a = {}) => ({ type: 'boton', attrs: { texto: 'Ir', accion: 'enlace', enlace: 'https://fraterni.co/x', ...a } });
+  /* una vista de boton de mentira: lo que la mesa le da a la cinta (getPos, updateAttributes, node, dom) */
+  const vistaDe = (attrs, celda = '') => {
+    const llamadas = [], v = { node: { type: { name: 'boton' }, attrs: { alinear: '', suelto: null, ...attrs } }, dom: { closest: () => (celda ? { classList: { contains: (k) => k === `tb-al-${celda}` } } : null) }, llamadas, updateAttributes: (x, aparte) => { llamadas.push([x, aparte]); v.node = { ...v.node, attrs: { ...v.node.attrs, ...x } }; } };
+    return v;
+  };
+  const caja = [];
+  const decir = (t) => caja.push(t);
+  await ok('lugarDeBoton: el propio, si no el de la celda (centro o derecha), si no la izquierda; suelto es suelto', () => {
+    assert.equal(A.lugarDeBoton({ alinear: '' }, ''), 'izquierda'); assert.equal(A.lugarDeBoton({ alinear: '' }, 'centro'), 'centro'); assert.equal(A.lugarDeBoton({ alinear: '' }, 'derecha'), 'derecha');
+    assert.equal(A.lugarDeBoton({ alinear: '' }, 'izquierda'), 'izquierda'); assert.equal(A.lugarDeBoton({ alinear: '' }, 'justificado'), 'izquierda');
+    assert.equal(A.lugarDeBoton({ alinear: 'izquierda' }, 'centro'), 'izquierda'); assert.equal(A.lugarDeBoton({ alinear: 'derecha' }, 'centro'), 'derecha'); assert.equal(A.lugarDeBoton({ alinear: 'centro' }, 'derecha'), 'centro');
+    assert.equal(A.lugarDeBoton({ alinear: 'justificado' }, 'centro'), 'izquierda', 'un justificado viejo es una linea a la izquierda');
+    assert.equal(A.lugarDeBoton({ alinear: 'centro', suelto: { dx: 1, dy: 1, rot: 0 } }, 'centro'), 'suelto');
+    assert.equal(A.lugarDeBoton(undefined, ''), 'izquierda'); assert.equal(A.lugarDeBoton(null, 'basura'), 'izquierda');
+  });
+  await ok('alinearDeCelda lee la clase de la celda de un boton (y nada fuera de una celda)', () => {
+    assert.equal(A.alinearDeCelda(vistaDe({}, 'centro').dom), 'centro'); assert.equal(A.alinearDeCelda(vistaDe({}, 'derecha').dom), 'derecha');
+    assert.equal(A.alinearDeCelda(vistaDe({}, '').dom), ''); assert.equal(A.alinearDeCelda(null), ''); assert.equal(A.alinearDeCelda({}), '');
+  });
+  await ok('lugarVisible: lo que marcan el panel y la cinta (el lugar de verdad: un boton sin lugar en una celda centrada marca «centro»)', () => {
+    assert.equal(A.lugarVisible(vistaDe({}, 'centro')), 'centro'); assert.equal(A.lugarVisible(vistaDe({ alinear: 'izquierda' }, 'centro')), 'izquierda');
+    assert.equal(A.lugarVisible(vistaDe({})), 'izquierda'); assert.equal(A.lugarVisible(vistaDe({ suelto: { dx: 0, dy: 0, rot: 0 } }, 'centro')), 'suelto');
+  });
+  await ok('botonDeCinta: el boton elegido, o el de una seleccion de nodo; un cursor de texto no es un boton', () => {
+    const estado = EditorState.create({ doc: esq.nodeFromJSON({ type: 'doc', content: [par('Antes'), boton({ texto: 'Uno' }), par('Despues')] }) });
+    const posBoton = estado.doc.child(0).nodeSize, v = vistaDe({});
+    const sel = estado.apply(estado.tr.setSelection(NodeSelection.create(estado.doc, posBoton)));
+    const ed = (st, vista) => ({ isEditable: true, state: st, view: { nodeDOM: () => (vista ? { vistaBoton: vista } : null) } });
+    assert.equal(A.botonDeCinta(ed(sel, v), null), v, 'seleccion de nodo');
+    assert.equal(A.botonDeCinta(ed(estado, v), null), null, 'cursor de texto');
+    assert.equal(A.botonDeCinta(ed(estado, v), v), v, 'elegido con un clic');
+    assert.equal(A.botonDeCinta(null, v), v, 'elegido, aunque la cinta no tenga editor');
+    assert.equal(A.botonDeCinta(ed(sel, null), null), null, 'sin vista no hay a quien mandar');
+    assert.equal(A.botonDeCinta({ ...ed(sel, v), isEditable: false }, null), null, 'una mesa que solo se mira no se toca');
+    assert.equal(A.botonDeCinta(ed(estado, v), { node: { type: { name: 'imagen' } } }), null, 'una imagen elegida no es un boton');
+    assert.equal(A.botonDeCinta(null, null), null);
+  });
+  await ok('alinearBotonDeCinta: izquierda, centro y derecha mandan al boton (su lugar y a su linea) en UN paso; el cursor del texto no se toca', () => {
+    for (const [valor, lugar] of [['izquierda', 'izquierda'], ['centro', 'centro'], ['derecha', 'derecha']]) {
+      const v = vistaDe({ alinear: '' }, 'centro');
+      const hecho = A.alinearBotonDeCinta(null, v, valor, { decir, tx: {} });
+      /* en una celda centrada un boton sin lugar YA esta en el centro: pedir «centro» lo hace propio (explicito), y es un solo cambio */
+      assert.equal(hecho, true, valor); assert.equal(v.llamadas.length, 1, valor); assert.deepEqual(v.llamadas[0], [{ alinear: lugar, suelto: null }, true], `${valor}: un solo paso aparte`);
+    }
+    const sin = vistaDe({ alinear: 'derecha' });
+    assert.equal(A.alinearBotonDeCinta(null, sin, 'derecha', { decir, tx: {} }), true); assert.equal(sin.llamadas.length, 0, 'ya estaba ahi: no se hace un paso de mas');
+    const suelto = vistaDe({ alinear: 'centro', suelto: { dx: 3, dy: 3, rot: 0 } });
+    A.alinearBotonDeCinta(null, suelto, 'centro', { decir, tx: {} }); assert.deepEqual(suelto.llamadas[0][0], { alinear: 'centro', suelto: null }, 'un boton suelto vuelve a su linea, igual que con «Dónde va»');
+  });
+  await ok('alinearBotonDeCinta: «Justificar» no mueve al boton ni al parrafo de al lado: lo dice y listo', () => {
+    caja.length = 0;
+    const v = vistaDe({}), tx = { botonNoJustifica: 'Un botón va a la izquierda, al centro o a la derecha.' };
+    assert.equal(A.alinearBotonDeCinta(null, v, 'justificado', { decir, tx }), true, 'lo atiende la cinta del boton: no pasa al parrafo');
+    assert.equal(v.llamadas.length, 0); assert.deepEqual(caja, [tx.botonNoJustifica]);
+  });
+  await ok('alinearBotonDeCinta: sin boton elegido devuelve false (la cinta alinea el texto como siempre)', () => {
+    assert.equal(A.alinearBotonDeCinta(null, null, 'centro', { decir, tx: {} }), false);
+    assert.equal(A.alinearBotonDeCinta(null, { node: { type: { name: 'imagen' } } }, 'centro', { decir, tx: {} }), false);
+  });
+  await ok('un boton elegido que ya no esta en la hoja (Ctrl+Z, tabla rehecha) no cuenta: la cinta vuelve a alinear el texto', () => {
+    const muerto = { ...vistaDe({}), getPos: () => undefined }, roto = { ...vistaDe({}), getPos: () => { throw new Error('vista destruida'); } };
+    const vivo = { ...vistaDe({}), getPos: () => 7 };
+    assert.equal(A.botonDeCinta(null, muerto), null, 'getPos sin numero'); assert.equal(A.botonDeCinta(null, roto), null, 'getPos que falla');
+    assert.equal(A.botonDeCinta(null, vivo), vivo, 'getPos con numero');
+    assert.equal(A.alinearBotonDeCinta(null, muerto, 'centro', { decir, tx: {} }), false, 'la orden pasa al texto');
+    assert.equal(muerto.llamadas.length, 0);
+  });
+}
 await ok('el registro de tipos incluye la tabla y su parte de editor', () => {
   assert.match(leer('src/scripts/contenido/taller/tipos/indice.js'), /tabla/);
   assert.match(leer('src/scripts/portal/panel/dev/taller/Editor.js'), /tablas\(o\.mesa\)/);
@@ -1111,7 +1259,7 @@ await ok('la dependencia esta fijada (sin ^) y es solo del Taller', () => {
 });
 await ok('los textos del panel existen', () => {
   const tx = PORTAL_TEXTOS.es.panel.taller;
-  for (const k of ['tabla', 'tablaMenu', 'tablaTope', 'tablaEstructura', 'unirCeldas', 'dividirCelda', 'filaEncabezado', 'borrarTabla', 'tablaAnchoCol', 'tablaAltoFila', 'tablaLineas', 'tablaGrosor', 'tablaImagen']) assert.equal(typeof tx[k], 'string', k);
+  for (const k of ['tabla', 'tablaMenu', 'tablaTope', 'tablaEstructura', 'unirCeldas', 'dividirCelda', 'filaEncabezado', 'borrarTabla', 'tablaAnchoCol', 'tablaAltoFila', 'tablaLineas', 'tablaGrosor', 'tablaImagen', 'botonNoJustifica']) assert.equal(typeof tx[k], 'string', k);
   for (const k of ['tabla', 'celdas', 'contorno', 'h', 'v', 'todas']) assert.equal(typeof tx.tablaAmbitos[k], 'string', k);
   for (const k of ['t', 'b', 'l', 'r']) assert.equal(typeof tx.tablaLados[k], 'string', k);
   for (const k of ['s', 'd', 'p', 'n']) assert.equal(typeof tx.tablaEstilos[k], 'string', k);
