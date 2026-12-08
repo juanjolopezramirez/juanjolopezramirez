@@ -1006,6 +1006,96 @@ await ok('el estilo de la mesa esta cargado y el HTML pegado de afuera no trae a
   assert.ok(!/!important|url\s*\(/.test(css));
   assert.ok(css.includes('table-header-group') && css.includes('display: contents'));
 });
+/* ---- Un boton en una celda va a donde se le manda (2026-12-08: «mandar el boton al centro o al otro lado no me deja, se queda donde se puso») ----
+   La causa: `.libro .tabla .boton { margin: .3em 0 }` (3 clases) borraba `margin-left/right: auto` de `.libro .boton--centro` y
+   `--derecha` (2 clases). Se prueba la CASCADA del css del libro (el mismo de la mesa y del PDF), no el texto de una regla. */
+function cascada(css, cadena, propiedad) {
+  const separar = (s) => s.trim().split(/\s*(>)\s*|\s+/).filter(Boolean);
+  const compuesto = (t) => { const m = /^([a-z0-9]*)((?:\.[\w-]+)*)$/.exec(t); return m ? { tag: m[1], clases: m[2].split('.').filter(Boolean) } : null; };
+  const calza = (c, n) => (!c.tag || c.tag === n.tag) && c.clases.every((k) => (n.clases || []).includes(k));
+  const casa = (toks, i, j) => { /* toks[i] es un compuesto; cadena[j] su elemento */
+    if (!calza(toks[i], cadena[j])) return false;
+    if (i === 0) return true;
+    const dir = toks[i - 1] === '>';
+    const k = dir ? i - 2 : i - 1;
+    if (dir) return j > 0 && casa(toks, k, j - 1);
+    for (let a = j - 1; a >= 0; a--) if (casa(toks, k, a)) return true;
+    return false;
+  };
+  const lado = { 'margin-left': 3, 'margin-right': 1, 'margin-top': 0, 'margin-bottom': 2 };
+  const ganadoras = [];
+  let orden = 0;
+  for (const [, sel, cuerpo] of css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)) {
+    for (const uno of sel.split(',')) {
+      if (uno.includes(':')) continue;
+      const toks = separar(uno).map((t) => (t === '>' ? t : compuesto(t)));
+      if (toks.some((t) => !t)) continue;
+      const partes = toks.filter((t) => t !== '>'), fuerza = partes.reduce((s, t) => s + t.clases.length * 10 + (t.tag ? 1 : 0), 0);
+      if (!casa(toks, toks.length - 1, cadena.length - 1)) continue;
+      for (const dec of cuerpo.split(';')) {
+        const [k, ...v] = dec.split(':'), nombre = (k || '').trim(), valor = v.join(':').trim();
+        if (!nombre) continue;
+        let valores = null;
+        if (nombre === propiedad) valores = valor;
+        else if (nombre === 'margin' && propiedad in lado) { const w = valor.split(/\s+/), t = w.length === 1 ? [w[0], w[0], w[0], w[0]] : w.length === 2 ? [w[0], w[1], w[0], w[1]] : w.length === 3 ? [w[0], w[1], w[2], w[1]] : w; valores = t[lado[propiedad]]; }
+        if (valores !== null) ganadoras.push({ fuerza, orden: orden++, valor: valores });
+      }
+    }
+  }
+  ganadoras.sort((a, b) => a.fuerza - b.fuerza || a.orden - b.orden);
+  return ganadoras.length ? ganadoras[ganadoras.length - 1].valor : undefined;
+}
+const hoja = (extra = []) => [{ tag: 'div', clases: ['libro'] }, { tag: 'table', clases: ['tabla'] }, { tag: 'tbody', clases: [] }, { tag: 'tr', clases: [] }, { tag: 'td', clases: [] }, ...extra];
+await ok('la cascada de prueba entiende el css del libro (un boton suelto en la pagina: centro y derecha ya funcionan)', () => {
+  const css = cssLibro({});
+  const fuera = (c) => [{ tag: 'div', clases: ['libro'] }, { tag: 'div', clases: ['boton', ...c] }];
+  assert.equal(cascada(css, fuera(['boton--centro']), 'margin-left'), 'auto'); assert.equal(cascada(css, fuera(['boton--centro']), 'margin-right'), 'auto');
+  assert.equal(cascada(css, fuera(['boton--derecha']), 'margin-left'), 'auto'); assert.notEqual(cascada(css, fuera(['boton--derecha']), 'margin-right'), 'auto');
+  assert.equal(cascada(css, fuera([]), 'margin-left'), '0', 'sin lugar: a la izquierda');
+});
+await ok('un boton en una celda: «Centrar» y «A la derecha» ganan sobre el margen de la tabla (la cascada del css del libro)', () => {
+  const css = cssLibro({});
+  const c = hoja([{ tag: 'div', clases: ['boton', 'boton--centro'] }]), d = hoja([{ tag: 'div', clases: ['boton', 'boton--derecha'] }]), i = hoja([{ tag: 'div', clases: ['boton'] }]);
+  assert.equal(cascada(css, c, 'margin-left'), 'auto', 'centro: margen izquierdo auto'); assert.equal(cascada(css, c, 'margin-right'), 'auto', 'centro: margen derecho auto');
+  assert.equal(cascada(css, d, 'margin-left'), 'auto', 'derecha: margen izquierdo auto'); assert.notEqual(cascada(css, d, 'margin-right'), 'auto', 'derecha: el derecho no es auto');
+  assert.notEqual(cascada(css, i, 'margin-left'), 'auto', 'a la izquierda: nada de auto'); assert.notEqual(cascada(css, i, 'margin-right'), 'auto');
+});
+await ok('el boton de una celda guarda su aire de arriba y de abajo (.3em) y con icono tambien se manda', () => {
+  const css = cssLibro({});
+  for (const clases of [['boton'], ['boton', 'boton--centro'], ['boton', 'boton--derecha'], ['boton', 'boton--icono', 'boton--centro'], ['boton', 'boton--duo', 'boton--derecha']]) {
+    const e = hoja([{ tag: 'a', clases }]);
+    assert.equal(cascada(css, e, 'margin-top'), '.3em', clases.join(' ')); assert.equal(cascada(css, e, 'margin-bottom'), '.3em', clases.join(' '));
+    if (clases.includes('boton--centro')) assert.equal(cascada(css, e, 'margin-left'), 'auto', clases.join(' '));
+    if (clases.includes('boton--derecha')) assert.equal(cascada(css, e, 'margin-left'), 'auto', clases.join(' '));
+  }
+});
+await ok('ninguna regla de la tabla toca el margen de la izquierda ni el de la derecha de un boton (lo manda su lugar)', () => {
+  for (const [, sel, cuerpo] of T.CSS_TABLA.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/\.boton/.test(sel)) continue;
+    assert.ok(!/(^|[;\s])margin-(left|right|inline[\w-]*)\s*:/.test(cuerpo), `${sel.trim()} pisa el lugar del boton: ${cuerpo.trim()}`);
+    assert.ok(!/(^|[;\s])margin\s*:/.test(cuerpo), `${sel.trim()} usa la abreviatura margin: borra izquierda y derecha (usar margin-top y margin-bottom)`);
+  }
+});
+await ok('el lugar del boton de una celda se guarda y sale al PDF y a la web con su clase (centro, derecha, izquierda)', () => {
+  for (const [alinear, clase] of [['centro', 'boton boton--centro'], ['derecha', 'boton boton--derecha'], ['', 'boton']]) {
+    const t = tabla([fila([{ type: 'tableCell', attrs: {}, content: [{ type: 'boton', attrs: { texto: 'Ir', accion: 'enlace', enlace: 'https://fraterni.co/x', alinear, suelto: { dx: 4, dy: 4, rot: 0 } } }] }])]);
+    const guardado = limpio([t]).contenido.doc.content[0].content[0].content[0].content[0];
+    assert.equal(guardado.attrs.alinear, alinear, `se guarda «${alinear}»`); assert.equal(guardado.attrs.suelto, null, 'en una celda va en su linea');
+    for (const s of ['pdf', 'web']) {
+      const x = aNodos(limpio([t]).contenido, s)[0], b = []; recorrer(x, (n) => { if (/\bboton\b/.test(n.clase || '')) b.push(n); });
+      assert.equal(b.length, 1, s); assert.equal(b[0].clase, clase, `${s}: ${b[0].clase}`);
+    }
+  }
+});
+await ok('el texto de una celda y el de un encabezado siguen el lugar de su parrafo y de su celda (text-align heredado)', () => {
+  assert.match(T.CSS_TABLA, /\.libro \.tabla td, \.libro \.tabla th \{[^}]*text-align: inherit/, 'la celda no fuerza la izquierda');
+  const x = salida(tabla([fila([cel('a', { alinear: 'centro' }, 'tableHeader'), cel('b', { alinear: 'derecha' })])]));
+  const trs = []; recorrer(x, (n) => { if (n.tag === 'th' || n.tag === 'td') trs.push(n); });
+  assert.deepEqual(trs.map((n) => n.estilo['text-align']), ['center', 'right']);
+  const p = aNodos(limpio([tabla([fila([{ type: 'tableCell', attrs: {}, content: [par('c', { attrs: { alinear: 'centro' } })] }, { type: 'tableHeader', attrs: {}, content: [par('d', { attrs: { alinear: 'derecha' } })] }])])]).contenido, 'pdf')[0], ps = [];
+  recorrer(p, (n) => { if (n.tag === 'p') ps.push(n.estilo['text-align']); });
+  assert.deepEqual(ps, ['center', 'right']);
+});
 await ok('el registro de tipos incluye la tabla y su parte de editor', () => {
   assert.match(leer('src/scripts/contenido/taller/tipos/indice.js'), /tabla/);
   assert.match(leer('src/scripts/portal/panel/dev/taller/Editor.js'), /tablas\(o\.mesa\)/);

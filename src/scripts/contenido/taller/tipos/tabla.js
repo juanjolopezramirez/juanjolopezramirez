@@ -419,6 +419,9 @@ export const pdf = web;
 /* Igual en la mesa y en el PDF (hoja.cssLibro). En la mesa la fila de encabezado no esta en un <thead> (el editor no puede): su primera fila
    se vuelve el grupo de encabezado con CSS y su caja `tbody` desaparece, asi el navegador la repite igual. */
 const LINEA_DE_SIEMPRE = 'var(--tb-d, .75pt solid currentcolor)';
+/* El boton de una celda: solo su aire de arriba y de abajo (margin-top y margin-bottom). La abreviatura `margin: .3em 0` ponia izquierda y
+   derecha en 0 con mas fuerza (3 clases) que `.boton--centro` y `.boton--derecha` (2 clases, hoja.js) y el boton no iba a donde se le mandaba:
+   izquierda y derecha las pone su lugar. */
 export const CSS_TABLA = `.libro .tabla { table-layout: fixed; border-collapse: separate; border-spacing: 0; margin: .2em 0 .7em; break-inside: auto; }
 .libro .tabla--centro { margin-left: auto; margin-right: auto; }
 .libro .tabla tr { break-inside: avoid; }
@@ -437,4 +440,4 @@ export const CSS_TABLA = `.libro .tabla { table-layout: fixed; border-collapse: 
 .libro .tabla .imagen--centro, .libro .tabla .imagen--linea { margin-left: auto; margin-right: auto; }
 .libro .tabla .imagen--der { margin-left: auto; margin-right: 0; }
 .libro .tabla .imagen--izq { margin-left: 0; }
-.libro .tabla .boton { margin: .3em 0; }`;
+.libro .tabla .boton { margin-top: .3em; margin-bottom: .3em; }`;

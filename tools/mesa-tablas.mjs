@@ -12,14 +12,15 @@
    E. Imagenes en una celda: un PNG, un SVG hostil (se vuelve PNG: no corre nada ni pide nada de afuera) y que quepa en la celda.
    F. Un boton dentro de una celda, y lo hostil pegado.
    G. El teclado: Tab y Shift+Tab entre celdas, y Tab en la ultima agrega una fila.
-   H. La mesa y el PDF: cada fila en la misma hoja, el encabezado repetido, ninguna fila partida, con unir celdas, imagen y nota, a dos escalas. */
+   H. La mesa y el PDF: cada fila en la misma hoja, el encabezado repetido, ninguna fila partida, con unir celdas, imagen y nota, a dos escalas.
+   T. Un boton en una celda va a donde se le manda (izquierda, centro, derecha): en la mesa, al guardar y volver, y en la hoja de impresion; y el texto de las celdas con la cinta. */
 import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 const PW = process.env.PLAYWRIGHT_CORE;
 const { chromium } = await import(PW ? (PW.startsWith('file:') ? PW : pathToFileURL(PW).href) : 'playwright-core');
-const BASE = process.env.BASE || 'http://127.0.0.1:4321', SHOTS = process.env.SHOTS || '', SOLO = (process.env.SOLO || 'ABCDEFGHIJKLMNOPQRS').toUpperCase();
+const BASE = process.env.BASE || 'http://127.0.0.1:4321', SHOTS = process.env.SHOTS || '', SOLO = (process.env.SOLO || 'ABCDEFGHIJKLMNOPQRST').toUpperCase();
 const NAVEGADOR = process.env.NAVEGADOR === undefined ? 'msedge' : process.env.NAVEGADOR;
 const ESCALAS = process.env.DSF ? [Number(process.env.DSF)] : [1, 1.25];
 const nav = await chromium.launch({ headless: true, ...(NAVEGADOR && NAVEGADOR !== 'chromium' ? { channel: NAVEGADOR } : {}) });
@@ -1688,6 +1689,124 @@ if (SOLO.includes('S')) {
   await p.waitForFunction(() => /Tabla ajustada|Ya mide|cambió/.test(document.querySelector('[data-tal-dicho]').textContent), null, { timeout: 15000 });
   await esperar(200);
   verifica(/La tabla cambió; intenta otra vez/.test(await dicho()), 'si la tabla ya no esta, «La tabla cambió; intenta otra vez.»', await dicho());
+}
+
+/* ===== T. Un boton en una celda va a donde se le manda: centro, derecha, izquierda (2026-12-08) ===== */
+if (SOLO.includes('T')) {
+  console.log('T. el boton de una celda: izquierda, centro y derecha');
+  const botonIr = (texto, extra = {}) => ({ type: 'boton', attrs: { texto, accion: 'enlace', enlace: 'https://example.com/', ...extra } });
+  const docT = () => ({ type: 'doc', content: [par('Antes'), { type: 'table', attrs: {}, content: [
+    fila([{ type: 'tableHeader', attrs: { colwidth: [60] }, content: [botonIr('Encabezado')] }, cel('Titulo', { colwidth: [60] }, 'tableHeader')]),
+    fila([{ type: 'tableCell', attrs: { colwidth: [60] }, content: [botonIr('Cuerpo')] }, { type: 'tableCell', attrs: { colwidth: [60] }, content: [botonIr('Otro'), par('Texto de la celda')] }])
+  ] }, botonIr('Fuera'), par('Despues')] });
+  /* Se mide dentro de la pagina de la mesa o del marco de impresion: el boton frente a la caja de su celda (el borde de su relleno) */
+  const MEDIR_BOTON = (raiz) => {
+    const r = document.querySelector(raiz), celdas = [...r.querySelectorAll('tr')].map((tr) => [...tr.querySelectorAll('th, td')]);
+    const caja = (td, b) => { const c = td.getBoundingClientRect(), s = getComputedStyle(td), x = b.getBoundingClientRect(); const i = c.left + parseFloat(s.paddingLeft), d = c.right - parseFloat(s.paddingRight); return { izq: x.left - i, der: d - x.right, centro: (x.left + x.width / 2) - (i + d) / 2, ancho: x.width, celda: d - i, mlt: getComputedStyle(b).marginLeft, mrt: getComputedStyle(b).marginRight }; };
+    const fuera = r.querySelector(':scope > .boton, :scope > a.boton, :scope > div.boton');
+    const f = fuera ? (() => { const q = r.getBoundingClientRect(), x = fuera.getBoundingClientRect(); return { izq: x.left - q.left, der: q.right - x.right, centro: (x.left + x.width / 2) - (q.left + q.width / 2) }; })() : null;
+    return { enc: caja(celdas[0][0], celdas[0][0].querySelector('.boton')), cuerpo: caja(celdas[1][0], celdas[1][0].querySelector('.boton')), otro: caja(celdas[1][1], celdas[1][1].querySelector('.boton')), fuera: f };
+  };
+  const aqui = () => p.evaluate(`(${MEDIR_BOTON})('.tal-fondo .flujo')`);
+  const lugares = async () => { const t = await tabla0(); const q = (n) => n.content.find((x) => x.type === 'boton').attrs.alinear; return { enc: q(t.content[0].content[0]), cuerpo: q(t.content[1].content[0]), otro: q(t.content[1].content[1]) }; };
+  const NOMBRE = { '': 'A la izquierda', centro: 'Centrar', derecha: 'A la derecha' };
+  const mandar = async (selector, lugar) => {
+    await p.locator(selector).first().click();
+    await esperar(350);
+    await p.locator(`[data-tal-panel] .tal-seg button[aria-label="${NOMBRE[lugar]}"]`).first().click();
+    await esperar(450);
+  };
+  const SEL = { enc: '.tal-fondo .flujo th .boton', cuerpo: '.tal-fondo .flujo tr:nth-child(2) td:nth-child(1) .boton', otro: '.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton' };
+  /* donde debe quedar, segun el lugar: la medida que cuenta y su valor */
+  const queda = (m, lugar) => (lugar === 'centro' ? Math.abs(m.centro) <= 1 : lugar === 'derecha' ? Math.abs(m.der) <= 1 && m.izq > 20 : Math.abs(m.izq) <= 1 && m.der > 20);
+  const dicen = (m, lugar) => ({ lugar, ...m });
+
+  await abrir();
+  await poner(docT());
+  const inicio = await aqui();
+  verifica(queda(inicio.enc, '') && queda(inicio.cuerpo, '') && queda(inicio.otro, '') && inicio.fuera && Math.abs(inicio.fuera.izq) <= 1, 'al nacer, los botones estan a la izquierda de su caja (en la celda y fuera)', inicio);
+
+  for (const lugar of ['centro', 'derecha', '']) {
+    for (const k of ['enc', 'cuerpo', 'otro']) {
+      await mandar(SEL[k], lugar);
+      const l = await lugares(), m = await aqui();
+      verifica(l[k] === lugar, `${k} (${lugar || 'izquierda'}): el modelo guarda su lugar`, l);
+      verifica(queda(m[k], lugar), `${k}: en la mesa el boton queda ${lugar === 'centro' ? 'en el centro de su celda (1 px)' : lugar === 'derecha' ? 'pegado al lado derecho de su celda (1 px)' : 'pegado al lado izquierdo de su celda (1 px)'}`, dicen(m[k], lugar));
+    }
+  }
+  /* Todo en el mismo orden que lo pidio: centro, derecha, izquierda, y cada cambio es un solo Ctrl+Z */
+  await mandar(SEL.cuerpo, 'derecha');
+  await deshacer();
+  verifica((await lugares()).cuerpo === '' && queda((await aqui()).cuerpo, ''), 'un solo «Deshacer» devuelve el boton de la celda a su lugar de antes', [await lugares(), (await aqui()).cuerpo]);
+  await rehacer();
+  verifica((await lugares()).cuerpo === 'derecha' && queda((await aqui()).cuerpo, 'derecha'), 'y «Rehacer» lo vuelve a mandar a la derecha');
+
+  /* Para el resto: encabezado al centro, cuerpo a la derecha, otro (con su parrafo) al centro */
+  await mandar(SEL.enc, 'centro'); await mandar(SEL.otro, 'centro');
+  verifica(JSON.stringify(await lugares()) === JSON.stringify({ enc: 'centro', cuerpo: 'derecha', otro: 'centro' }), 'quedan: encabezado al centro, cuerpo a la derecha, otro al centro', await lugares());
+  /* el boton de afuera del cuadro se manda igual, y el panel dice donde esta cada uno */
+  await mandar('.tal-fondo .flujo > .boton', 'derecha');
+  let m = await aqui();
+  verifica(m.fuera && Math.abs(m.fuera.der) <= 1, 'fuera de la tabla, a la derecha: lo de siempre sigue igual', m.fuera);
+  await p.locator(SEL.cuerpo).first().click(); await esperar(300);
+  const marcado = await p.evaluate(() => [...document.querySelectorAll('[data-tal-panel] .tal-seg button[aria-pressed="true"]')].map((b) => b.getAttribute('aria-label')));
+  verifica(marcado.includes('A la derecha'), 'el panel del boton de la celda marca «A la derecha»', marcado);
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/t-t1-mesa.png` });
+
+  /* guardar, salir y volver a abrir el libro: el lugar de cada boton esta donde estaba */
+  const antesGuardar = JSON.stringify(await lugares());
+  await p.evaluate(() => window.__taller.guardarObra());
+  await esperar(500);
+  await p.locator('[data-tal-volver]').click();
+  await p.waitForSelector('.tal-obra', { timeout: 60000 });
+  await p.locator('.tal-obra', { hasText: 'Libro de prueba' }).click();
+  await p.waitForSelector('.tal-fondo .flujo', { timeout: 60000 });
+  await esperar(1500);
+  verifica(JSON.stringify(await lugares()) === antesGuardar, 'al guardar y volver a abrir el libro, cada boton conserva su lugar', [antesGuardar, await lugares()]);
+  m = await aqui();
+  verifica(queda(m.enc, 'centro') && queda(m.cuerpo, 'derecha') && queda(m.otro, 'centro'), 'y se ven donde estaban (centro, derecha, centro) en la mesa', m);
+
+  /* la hoja de impresion: el PDF y «Ver como libro» arman con el mismo css */
+  await p.locator('[data-tal-imprimir]').click();
+  let marco = null;
+  for (let i = 0; i < 80 && !marco; i++) { await esperar(250); marco = p.frames().find((q) => q.url().includes('/taller-hoja/')); }
+  await esperar(3500);
+  marco = p.frames().find((q) => q.url().includes('/taller-hoja/'));
+  const hojaPdf = await marco.evaluate(`(${MEDIR_BOTON})('.flujo-pdf')`);
+  verifica(queda(hojaPdf.enc, 'centro') && queda(hojaPdf.cuerpo, 'derecha') && queda(hojaPdf.otro, 'centro'), 'la hoja de impresion (el PDF) los pone en el mismo lugar', hojaPdf);
+  const dentroPdf = await marco.evaluate(() => [...document.querySelectorAll('.flujo-pdf td .boton, .flujo-pdf th .boton')].map((b) => b.className));
+  verifica(dentroPdf.length === 3 && dentroPdf.filter((c) => /boton--centro/.test(c)).length === 2 && dentroPdf.filter((c) => /boton--derecha/.test(c)).length === 1, 'y sus clases de lugar viajan al PDF', dentroPdf);
+  await ctx.pages().find((q) => q !== p)?.close();
+
+  /* el texto de las celdas (y del encabezado) tambien va donde se le manda con la cinta; el boton de al lado no se mueve */
+  console.log('T. el texto de una celda y de un encabezado con la cinta');
+  await abrir();
+  await poner({ type: 'doc', content: [par('Antes'), { type: 'table', attrs: {}, content: [
+    fila([{ type: 'tableHeader', attrs: { colwidth: [60] }, content: [par('Encabezado')] }, { type: 'tableHeader', attrs: { colwidth: [60] }, content: [par('Otro')] }]),
+    fila([{ type: 'tableCell', attrs: { colwidth: [60] }, content: [par('Cuerpo')] }, { type: 'tableCell', attrs: { colwidth: [60] }, content: [botonIr('Al lado'), par('Texto')] }])
+  ] }, par('Despues')] });
+  const texto = (f, c) => p.evaluate(([fi, ci]) => { const td = [...document.querySelectorAll('.tal-fondo .flujo tr')][fi].querySelectorAll('th, td')[ci], pr = [...td.querySelectorAll('p')].pop(), s = getComputedStyle(td), r = document.createRange(); r.selectNodeContents(pr); const x = r.getBoundingClientRect(), c0 = td.getBoundingClientRect(), i = c0.left + parseFloat(s.paddingLeft), d = c0.right - parseFloat(s.paddingRight); return { izq: x.left - i, der: d - x.right, centro: (x.left + x.width / 2) - (i + d) / 2 }; }, [f, c]);
+  const alinear = async (valor) => { await p.locator(`[data-b-alinear="${valor}"]`).first().click(); await esperar(350); };
+  const parrafoDe = async (f, c) => { const t = await tabla0(); const pr = t.content[f].content[c].content.filter((n) => n.type === 'paragraph').pop(); return (pr.attrs || {}).alinear || ''; };
+  for (const [f, c, nombre] of [[0, 0, 'encabezado'], [1, 0, 'cuerpo'], [1, 1, 'cuerpo junto a un boton']]) {
+    await enCelda(f, c);
+    if (f === 1 && c === 1) { await p.locator('.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) p').click(); await esperar(250); }
+    const antesBoton = f === 1 && c === 1 ? (await p.evaluate(() => document.querySelector('.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton').getBoundingClientRect().left)) : null;
+    await alinear('centro');
+    verifica(await parrafoDe(f, c) === 'centro' && Math.abs((await texto(f, c)).centro) <= 1.5, `${nombre}: «Centrar» de la cinta pone su texto en medio de la celda`, [await parrafoDe(f, c), await texto(f, c)]);
+    await alinear('derecha');
+    verifica(await parrafoDe(f, c) === 'derecha' && Math.abs((await texto(f, c)).der) <= 1.5, `${nombre}: «A la derecha» de la cinta lo pone al lado derecho`, [await parrafoDe(f, c), await texto(f, c)]);
+    await alinear('izquierda');
+    verifica(await parrafoDe(f, c) === 'izquierda' && Math.abs((await texto(f, c)).izq) <= 1.5, `${nombre}: «A la izquierda» de la cinta lo pone al lado izquierdo`, [await parrafoDe(f, c), await texto(f, c)]);
+    if (antesBoton !== null) verifica(Math.abs(antesBoton - (await p.evaluate(() => document.querySelector('.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton').getBoundingClientRect().left))) < 0.5, 'y el boton de al lado no se movio con el texto');
+  }
+  /* Un clic en el boton lo ELIGE (abre su panel «Botón») pero no mueve el cursor del texto: la cinta sigue alineando el parrafo donde esta el cursor, y el lugar
+     del boton solo lo cambia su panel. Un boton elegido nunca se mueve con la cinta, ni en una celda ni fuera. */
+  await p.locator('.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton').click(); await esperar(300);
+  const lugarDelBoton = async () => (await tabla0()).content[1].content[1].content.find((x) => x.type === 'boton').attrs.alinear;
+  const otroAntes = await lugarDelBoton(), posAntes = await p.evaluate(() => document.querySelector('.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton').getBoundingClientRect().left);
+  await alinear('centro'); await alinear('derecha');
+  verifica(await lugarDelBoton() === otroAntes && Math.abs(posAntes - (await p.evaluate(() => document.querySelector('.tal-fondo .flujo tr:nth-child(2) td:nth-child(2) .boton').getBoundingClientRect().left))) < 0.5, 'con el boton elegido, la cinta no lo mueve (su lugar esta en su panel «Botón»)', [otroAntes, await lugarDelBoton()]);
 }
 
 console.log(errores);
