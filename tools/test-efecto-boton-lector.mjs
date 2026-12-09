@@ -112,27 +112,33 @@ await ok('sin ef (un boton de antes) no recibe nada; con ef 0 recibe instruccion
   assert.equal(L.leerEfecto(botonDe({ ...ASP })), null);
   assert.equal(L.leerEfecto(botonDe({ e: 'base' }, 'ir')), null);
   assert.equal(L.leerEfecto(null), null);
-  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 0 })), { categoria: 'texto', instruccion: true, anillos: true });
-  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 1 })), { categoria: 'texto', instruccion: false, anillos: true });
-  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 2, q: 'p' })), { categoria: 'prompt', instruccion: true, anillos: false });
-  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 3 }, 'ir')), { categoria: 'web', instruccion: false, anillos: false });
-  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 0 }, 'ir')), { categoria: 'web', instruccion: true, anillos: true });
+  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 0 })), { categoria: 'texto', instruccion: true, anillos: true, brillo: true });
+  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 1 })), { categoria: 'texto', instruccion: false, anillos: true, brillo: true });
+  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 2, q: 'p' })), { categoria: 'prompt', instruccion: true, anillos: false, brillo: false });
+  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 3 }, 'ir')), { categoria: 'web', instruccion: false, anillos: false, brillo: false });
+  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 0 }, 'ir')), { categoria: 'web', instruccion: true, anillos: true, brillo: true });
+  /* el aire que dejo el Taller (`ai`): solo se lee con la instruccion encendida; sin el, el resultado es el de siempre (nada de `aire`) */
+  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 0, ai: 1 })), { categoria: 'texto', instruccion: true, anillos: true, brillo: true, aire: true });
+  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 2, ai: 1, q: 'p' })), { categoria: 'prompt', instruccion: true, anillos: false, brillo: false, aire: true });
+  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 0, ai: 1 }, 'ir'), { reducido: true }), { categoria: 'web', instruccion: true, anillos: false, brillo: true, aire: true });
+  for (const x of [{ ef: 1, ai: 1 }, { ef: 3, ai: 1 }, { ef: 0, ai: 2 }, { ef: 0, ai: '1' }, { ef: 0, ai: true }]) assert.equal('aire' in L.leerEfecto(botonDe({ ...ASP, ...x })), false, JSON.stringify(x));
+  assert.equal(L.leerEfecto(botonDe({ ...ASP, ai: 1 })), null, 'sin `ef` el boton es de antes');
 });
 await ok('con «menos movimiento» no hay anillos y la instruccion se queda', () => {
-  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 0 }), { reducido: true }), { categoria: 'texto', instruccion: true, anillos: false });
+  assert.deepEqual(L.leerEfecto(botonDe({ ...ASP, ef: 0 }), { reducido: true }), { categoria: 'texto', instruccion: true, anillos: false, brillo: true });
 });
 await ok('lo hostil: un ef que no es un entero de 0 a 3, o una q que no es «p», o un aspecto que no es un objeto, no reciben nada', () => {
   for (const ef of ['1', 4, -1, 1.5, NaN, null, true, {}, []]) assert.equal(L.leerEfecto({ tipo: 'copia', aspecto: { ef } }), null, String(ef));
-  assert.deepEqual(L.leerEfecto({ tipo: 'copia', aspecto: { ef: 0, q: 'prompt' } }), { categoria: 'texto', instruccion: true, anillos: true });
+  assert.deepEqual(L.leerEfecto({ tipo: 'copia', aspecto: { ef: 0, q: 'prompt' } }), { categoria: 'texto', instruccion: true, anillos: true, brillo: true });
   assert.equal(L.leerEfecto({ tipo: 'copia', aspecto: Object.create({ ef: 0 }) }), null, 'lo heredado no vale');
   assert.equal(L.leerEfecto({ tipo: 'otro', aspecto: { ef: 0 } }), null);
   for (const m of ['x', 5, [], undefined]) assert.equal(L.leerEfecto({ tipo: 'copia', aspecto: m }), null);
 });
 await ok('el enlace de verdad: lo que sale del Taller con ef se lee; sin ef no', () => {
   const c = B.copiaDeEnlace(hrefCopia({ ...ASP, ef: 2, q: 'p' }));
-  assert.deepEqual(L.leerEfecto({ tipo: 'copia', aspecto: c.aspecto }), { categoria: 'prompt', instruccion: true, anillos: false });
+  assert.deepEqual(L.leerEfecto({ tipo: 'copia', aspecto: c.aspecto }), { categoria: 'prompt', instruccion: true, anillos: false, brillo: false });
   const i = B.irDeEnlace(hrefIr({ ...ASP, ef: 0 }));
-  assert.deepEqual(L.leerEfecto({ tipo: 'ir', aspecto: i.aspecto }), { categoria: 'web', instruccion: true, anillos: true });
+  assert.deepEqual(L.leerEfecto({ tipo: 'ir', aspecto: i.aspecto }), { categoria: 'web', instruccion: true, anillos: true, brillo: true });
   assert.equal(L.leerEfecto({ tipo: 'copia', aspecto: B.copiaDeEnlace(hrefCopia({ ...ASP })).aspecto }), null);
 });
 
@@ -148,6 +154,9 @@ await ok('el texto de la instruccion llega a 4,5 a 1 y el oro a 3 a 1 sobre cual
   const papeles = ['#f6f3ea', '#fbf8f1', '#ffffff', '#1d2e1f', '#1b261e', '#000000', '#f3d9c7', '#d9e8f5', '#fff3b0', '#e7e4db', '#c9c3b4', '#8f8f8f', '#7a7a7a', '#6b2d3a', '#263b28', '#c08a2e', '#58cc02'];
   for (const pf of papeles) {
     assert.ok(L.contraste(L.colorDeTexto(pf), pf) >= 4.5, `texto sobre ${pf}: ${L.contraste(L.colorDeTexto(pf), pf).toFixed(2)}`);
+    /* la meta es ~5,2 (para absorber el tinte del brillo); donde el papel no da para tanto (gris medio), lo mejor que dan el negro o el blanco */
+    const tope = Math.max(L.contraste('#000000', pf), L.contraste('#ffffff', pf));
+    assert.ok(L.contraste(L.colorDeTexto(pf), pf) >= Math.min(5.2, tope) - 0.01, `meta 5,2 sobre ${pf}: ${L.contraste(L.colorDeTexto(pf), pf).toFixed(2)}`);
     assert.ok(L.contraste(L.colorDeOro(pf), pf) >= 3, `oro sobre ${pf}: ${L.contraste(L.colorDeOro(pf), pf).toFixed(2)}`);
   }
 });
@@ -331,19 +340,19 @@ await ok('el papel de la hoja decide el tono: claro u oscuro, y los colores sale
   assert.match(a.caja.pr['--eb-oro'], /^#[0-9a-f]{6}$/);
   assert.notEqual(a.dice.pr['--eb-dice'], b.dice.pr['--eb-dice']);
 });
-await ok('su letra: 1,1 veces la del cuerpo del libro, de 10 a 13,5 px (10,5 como minimo en una hoja estrecha)', () => {
+await ok('su letra: 1,1 veces la del cuerpo del libro, de 10 a 13,5 px (11 como minimo en una hoja estrecha)', () => {
   /* un libro de 148 mm con cuerpo de 11 pt: el boton imprime .95 del cuerpo (fs = 10,45 / 595 del alto) */
   const fsBoton = 10.45 / 595;
   assert.equal(L.tamanoDeInstruccion({ pw: 420, ph: 594, fs: fsBoton }), 12.1, 'hoja del escritorio: poco mas que el cuerpo');
-  assert.equal(L.tamanoDeInstruccion({ pw: 340, ph: 481, fs: fsBoton }), 10.5, 'telefono: el cuerpo mide 9 px; la instruccion no baja de 10,5');
+  assert.equal(L.tamanoDeInstruccion({ pw: 340, ph: 481, fs: fsBoton }), 11, 'telefono: el cuerpo mide 9 px; la instruccion no baja de 11');
   assert.equal(L.tamanoDeInstruccion({ pw: 900, ph: 1273, fs: fsBoton }), 13.5, 'nunca mas de 13,5');
   assert.equal(L.tamanoDeInstruccion({ pw: 500, ph: 700, fs: 0.001 }), 10, 'en una hoja ancha el piso es 10');
-  assert.equal(L.tamanoDeInstruccion({ pw: 340, ph: 481, fs: 0.001 }), 10.5);
+  assert.equal(L.tamanoDeInstruccion({ pw: 340, ph: 481, fs: 0.001 }), 11);
   assert.equal(L.tamanoDeInstruccion({ pw: 420 }), 12.2, 'sin la medida del boton, la del cuerpo estandar');
   for (const m of [{}, { pw: NaN }, { pw: -1 }, { pw: 'x' }, { pw: 420, ph: NaN, fs: 0.02 }]) assert.ok(Number.isFinite(L.tamanoDeInstruccion(m)) && L.tamanoDeInstruccion(m) >= 10 && L.tamanoDeInstruccion(m) <= 13.5, JSON.stringify(m));
   const doc = falso();
   const a = ARMA(doc, { pw: 340, ph: 481, aspecto: B.aspectoDeCodigo(B.codigoDeAspecto({ ...ASP, ef: 0, fs: fsBoton })) }).api;
-  assert.equal(a.dice.pr['--eb-fs'], '10.5px');
+  assert.equal(a.dice.pr['--eb-fs'], '11px');
 });
 await ok('un boton sin sitio para el gemelo (caja que no sirve) no recibe efectos', () => {
   const doc = falso();
@@ -386,6 +395,80 @@ await ok('dos renglones al lado; y si solo cabe DEBAJO no se dibuja (pisaria el 
   assert.ok(A.memoria.tocados.has('1:0'));
   assert.equal(A.api.dice.dataset.estado, undefined);
   assert.ok(A.pg.hijos.includes(A.control) && !A.pg.hijos.includes(A.api.dice));
+});
+await ok('con el aire que dejo el Taller (`ai`), la instruccion SI se dibuja debajo del boton muy ancho: centrada, a su izquierda o a su derecha', () => {
+  const abajoCon = (Lx, ancho, extra = {}) => {
+    const A = ARMA(falso(), { L: Lx, ef: { categoria: 'texto', instruccion: true, anillos: true, aire: true, ...extra } });
+    A.api.dice.medida = { ancho, alto: 14 };
+    A.api.colocar();
+    return A;
+  };
+  const c = abajoCon({ x: 0.03, y: 0.4, w: 0.94, h: 0.05 }, 130);
+  assert.equal(c.api.sinSitio, false);
+  assert.ok(c.api.dice.isConnected, 'se queda en la hoja');
+  assert.equal(c.api.dice.dataset.lado, 'abajo');
+  assert.equal(c.api.dice.dataset.alinea, 'centro');
+  assert.equal(c.api.dice.dataset.listo, '', 'se ve');
+  assert.equal(c.api.dice.estilo.left, '50%', 'al centro del boton');
+  const arriba = Number(String(c.api.dice.estilo.top).match(/^calc\(([\d.]+)% \+ [\d.]+px\)$/)[1]);
+  assert.ok(arriba >= 45 && arriba < 48, 'justo debajo de la caja del boton (con su escalon): ' + c.api.dice.estilo.top);
+  assert.match(String(c.api.dice.estilo.maxWidth), /^[\d.]+px$/);
+  assert.equal(c.api.dice.estilo.right, undefined);
+  /* pegada a la izquierda de un boton que no esta centrado */
+  const i = abajoCon({ x: 0.15, y: 0.4, w: 0.83, h: 0.05 }, 130);
+  assert.equal(i.api.dice.dataset.lado, 'abajo'); assert.equal(i.api.dice.dataset.alinea, 'izq');
+  assert.equal(i.api.dice.estilo.left, '15%');
+  /* y a su derecha si, empezando en el borde izquierdo del boton, no cabria */
+  const d = abajoCon({ x: 0.15, y: 0.4, w: 0.83, h: 0.05 }, 380);
+  assert.equal(d.api.dice.dataset.lado, 'abajo'); assert.equal(d.api.dice.dataset.alinea, 'der');
+  assert.equal(d.api.dice.estilo.right, '2%', 'alineada al borde derecho del boton');
+  assert.equal(d.api.dice.estilo.left, undefined);
+});
+await ok('el aire no cambia lo demas: si la instruccion cabe al lado, va al lado aunque el libro haya dejado aire; sin `ai`, sigue sin dibujarse', () => {
+  const lado = ARMA(falso(), { ef: { categoria: 'texto', instruccion: true, anillos: true, aire: true } });
+  lado.api.colocar();
+  assert.equal(lado.api.dice.dataset.lado, 'der');
+  const sin = ARMA(falso(), { L: { x: 0.03, y: 0.4, w: 0.94, h: 0.05 }, ef: { categoria: 'texto', instruccion: true, anillos: true } });
+  sin.api.dice.medida = { ancho: 150, alto: 14 };
+  sin.api.colocar();
+  assert.equal(sin.api.sinSitio, true, 'un libro de antes: igual que antes');
+  assert.ok(!sin.api.dice.isConnected);
+  for (const aire of [false, undefined, 0, 1, 'si', null]) {
+    const x = ARMA(falso(), { L: { x: 0.03, y: 0.4, w: 0.94, h: 0.05 }, ef: { categoria: 'texto', instruccion: true, anillos: true, aire } });
+    x.api.dice.medida = { ancho: 150, alto: 14 };
+    x.api.colocar();
+    assert.equal(x.api.sinSitio, true, String(aire) + ': solo `aire === true` cuenta');
+  }
+});
+await ok('la respuesta tambien sale debajo: tocar el boton muy ancho cambia la instruccion por «Ya puedes pegarlo» y la deja ahi', () => {
+  const A = ARMA(falso(), { L: { x: 0.03, y: 0.4, w: 0.94, h: 0.05 }, ef: { categoria: 'prompt', instruccion: true, anillos: true, aire: true } });
+  A.api.dice.medida = { ancho: 200, alto: 14 };
+  A.api.colocar();
+  assert.equal(A.api.dice.querySelector('.eb-t').textContent, 'Haz clic para copiar el prompt');
+  assert.equal(A.api.responder(true), true);
+  assert.equal(A.api.dice.dataset.estado, 'hecho');
+  assert.equal(A.api.dice.querySelector('.eb-t').textContent, 'Pégalo en tu chat');
+  assert.equal(A.api.dice.dataset.lado, 'abajo');
+  assert.ok(A.memoria.tocados.has('1:0'));
+  /* un reencuadernado conserva la respuesta, tambien debajo */
+  const B2 = ARMA(falso(), { memoria: A.memoria, L: { x: 0.03, y: 0.4, w: 0.94, h: 0.05 }, ef: { categoria: 'prompt', instruccion: true, anillos: true, aire: true } });
+  B2.api.dice.medida = { ancho: 200, alto: 14 };
+  B2.api.colocar();
+  assert.equal(B2.api.dice.dataset.estado, 'hecho');
+});
+await ok('debajo, la instruccion deja pasar a los anillos: su borde de arriba queda mas abajo que lo que bajan los anillos', () => {
+  const A = ARMA(falso(), { L: { x: 0.03, y: 0.4, w: 0.94, h: 0.05 }, ef: { categoria: 'texto', instruccion: true, anillos: true, aire: true } });
+  A.api.dice.medida = { ancho: 130, alto: 14 };
+  A.api.colocar();
+  const hueco = Number(String(A.api.dice.estilo.top).match(/\+ ([\d.]+)px/)[1]);
+  const g = L.geometriaAnillos({ caja: { w: 0.94, h: 0.05 }, cara: 1, radio: 0, pw: 420, ph: 594, fs: 12.1 });
+  assert.ok(hueco >= g.Dy + 1 - 1e-9, `hueco ${hueco} px, el anillo baja ${g.Dy}`);
+});
+await ok('una categoria con el aire pero sin la instruccion (el libro la apago, `ef` 1) no dibuja nada debajo', () => {
+  const x = ARMA(falso(), { L: { x: 0.03, y: 0.4, w: 0.94, h: 0.05 }, ef: { categoria: 'texto', instruccion: false, anillos: true, aire: true } });
+  x.api.dice.medida = { ancho: 150, alto: 14 };
+  x.api.colocar();
+  assert.equal(x.api.dice.dataset.listo, undefined);
 });
 await ok('la instruccion se coloca desde la caja ya acotada del gemelo, no desde la del enlace (nada fuera de la hoja, nunca Infinity%)', () => {
   const doc = falso();
@@ -459,6 +542,29 @@ function conAnimate(doc) {
   doc.createElement = (t) => { const x = orig(t); x.animate = () => { cuenta.n++; const a = { finished: new Promise(() => {}), cancel() {}, set onfinish(f) { a.f = f; } }; return a; }; return x; };
   return cuenta;
 }
+await ok('el brillo: un halo dorado QUIETO en la caja del boton, solo si el libro lo quiere (`brillo`), sin recibir toques y sin ninguna animacion', () => {
+  const doc = falso(); const cuenta = conAnimate(doc);
+  const con = ARMA(doc, { ef: { categoria: 'texto', instruccion: true, anillos: true, brillo: true } });
+  const halo = con.api.caja.querySelector('.eb-halo');
+  assert.ok(halo, 'hay halo');
+  assert.equal(halo.tag, 'span');
+  assert.equal(con.api.caja.hijos[0], halo, 'va debajo de la cara y de los anillos');
+  con.api.colocar();
+  assert.equal(cuenta.n, 0, 'ni el halo ni nada anima al armar o colocar');
+  assert.equal(halo.attrs['aria-hidden'], undefined, 'la caja entera ya es aria-hidden');
+  assert.equal(con.api.caja.attrs['aria-hidden'], 'true');
+  for (const ef of [{ categoria: 'texto', instruccion: true, anillos: true }, { categoria: 'texto', instruccion: true, anillos: false, brillo: false }, { categoria: 'texto', instruccion: false, anillos: false, brillo: 'si' }]) {
+    assert.equal(ARMA(falso(), { ef }).api.caja.querySelector('.eb-halo'), null, JSON.stringify(ef) + ': solo `brillo === true` lo pone');
+  }
+  /* con «menos movimiento» (sin anillos) el brillo se queda; no depende de los anillos */
+  const quieto = ARMA(falso(), { quieto: () => true, ef: { categoria: 'web', instruccion: true, anillos: false, brillo: true } });
+  assert.ok(quieto.api.caja.querySelector('.eb-halo'));
+  /* tocar y responder no lo quitan ni lo mueven */
+  con.api.responder(true);
+  assert.ok(con.api.caja.querySelector('.eb-halo'));
+  /* el color del halo es el oro elegido contra el papel (el mismo de los anillos) */
+  assert.match(con.api.caja.pr['--eb-oro'], /^#[0-9a-f]{6}$/);
+});
 await ok('tocar la instruccion hace lo mismo que tocar el boton (su click va al boton, con un pulso en el centro)', () => {
   const doc = falso(); conAnimate(doc);
   const { api, control } = ARMA(doc);
@@ -587,26 +693,82 @@ await ok('los anillos salen cuando llega la hoja, en orden de lectura (de arriba
 });
 /* Termina los anillos que estan en el registro (lo que haria el navegador al acabar su animacion) */
 const acabar = (reg) => reg.forEach((r) => { if (typeof r.a.onfinish === 'function') r.a.onfinish(); });
-await ok('una sola vez por boton y por visita: lo que ya sono no se repite al volver a la hoja ni al reencuadernar (la memoria pasa al control nuevo)', () => {
+await ok('CADA vez que llega la hoja suenan los anillos (volver a leerla tambien); un reencuadernado de la misma hoja a la vista NO los repite (la memoria pasa al control nuevo)', () => {
   const w = ventana(), memoria = new Set(), reg = [], pg = { id: 'h' };
   const c = new ControlResalte({ ventana: w, memoria });
   c.agregarBoton(boton('1:0', { pg, registro: reg }));
   w.cb([{ isIntersecting: true, target: pg }]);
   const primeras = reg.length;
   assert.ok(primeras > 0);
-  w.cb([{ isIntersecting: false, target: pg }]);
   w.cb([{ isIntersecting: true, target: pg }]);
-  assert.equal(reg.length, primeras, 'volver a la hoja: nada');
+  assert.equal(reg.length, primeras, 'la hoja sigue a la vista: nada nuevo');
   acabar(reg);
+  w.cb([{ isIntersecting: false, target: pg }]);
+  assert.ok(!memoria.has('1:0'), 'al salir la hoja de la vista, el boton queda sin apuntar');
+  w.cb([{ isIntersecting: true, target: pg }]);
+  assert.equal(reg.length, primeras * 2, 'volver a la hoja: suenan otra vez');
+  acabar(reg);
+  assert.ok(memoria.has('1:0'), 'lo que acaba de sonar queda apuntado mientras la hoja esta a la vista');
   c.parar();
-  assert.ok(memoria.has('1:0'), 'lo que acabo de sonar queda apuntado');
+  /* un reencuadernado (cambio de tamaño): control nuevo, la misma hoja sigue a la vista, la misma clave: no suena */
   const w2 = ventana(), c2 = new ControlResalte({ ventana: w2, memoria }), pg2 = { id: 'h2' };
   c2.agregarBoton(boton('1:0', { pg: pg2, registro: reg }));
   w2.cb([{ isIntersecting: true, target: pg2 }]);
-  assert.equal(reg.length, primeras, 'la misma clave: ya salio en esta visita');
-  c2.agregarBoton(boton('1:1', { pg: pg2, registro: reg }));
-  c2.mostrar({ id: 'otra' });
+  assert.equal(reg.length, primeras * 2, 'reencuadernar no los repite');
   c2.parar();
+});
+await ok('lo que sale de la vista solo olvida los botones de SU hoja; las demas siguen apuntadas', () => {
+  const w = ventana(), memoria = new Set(), reg = [], izq = { id: 'i' }, der = { id: 'd' };
+  const c = new ControlResalte({ ventana: w, memoria });
+  c.agregarBoton(boton('3:0', { pg: izq, p: 3, registro: reg }));
+  c.agregarBoton(boton('4:0', { pg: der, p: 4, registro: reg }));
+  w.cb([{ isIntersecting: true, target: izq }, { isIntersecting: true, target: der }]);
+  assert.ok(memoria.has('3:0') && memoria.has('4:0'));
+  const n = reg.length;
+  w.cb([{ isIntersecting: false, target: izq }]);
+  assert.ok(!memoria.has('3:0') && memoria.has('4:0'));
+  w.cb([{ isIntersecting: true, target: izq }]);
+  assert.equal(reg.length, n + 4, 'solo suena el boton de la hoja que volvio (dos anillos)');
+  c.parar();
+});
+await ok('los anillos de cada llegada siguen con sus topes: a lo mas 10 botones por pliego, ~4,5 s, y nunca con la pestaña escondida ni con «menos movimiento»', () => {
+  const reg = [], pg = { id: 'h' };
+  const w = ventana(), c = new ControlResalte({ ventana: w });
+  for (let k = 0; k < 14; k++) c.agregarBoton(boton('5:' + k, { pg, y: k / 20, registro: reg }));
+  w.cb([{ isIntersecting: true, target: pg }]);
+  assert.equal(new Set(reg.filter((r) => r.a.kf[0] && r.a.kf[0].transform).map((r) => r.clave)).size, 10);
+  acabar(reg);
+  const antes = reg.length;
+  w.cb([{ isIntersecting: false, target: pg }]);
+  w.cb([{ isIntersecting: true, target: pg }]);
+  assert.equal(new Set(reg.slice(antes).filter((r) => r.a.kf[0] && r.a.kf[0].transform).map((r) => r.clave)).size, 10, 'la segunda llegada tambien tiene su tren de 10');
+  const maxRet = Math.max(...reg.slice(antes).map((r) => r.a.op.delay));
+  assert.ok(maxRet <= 800 + 2300 + 420 + 210, 'el tren no pasa de unos 4,5 s en total');
+  c.parar();
+  const reg2 = [], w2 = ventana({ quieto: true }), c2 = new ControlResalte({ ventana: w2 }), pg2 = { id: 'q' };
+  c2.agregarBoton(boton('6:0', { pg: pg2, registro: reg2 }));
+  w2.cb([{ isIntersecting: true, target: pg2 }]); w2.cb([{ isIntersecting: false, target: pg2 }]); w2.cb([{ isIntersecting: true, target: pg2 }]);
+  assert.equal(reg2.length, 0, 'con menos movimiento, ninguna llegada hace sonar nada');
+  const reg3 = [], w3 = ventana({ escondida: true }), c3 = new ControlResalte({ ventana: w3 }), pg3 = { id: 'e' };
+  c3.agregarBoton(boton('7:0', { pg: pg3, registro: reg3 }));
+  w3.cb([{ isIntersecting: true, target: pg3 }]);
+  assert.equal(reg3.length, 0, 'con la pestaña escondida, nada');
+});
+await ok('la tinta y el pincel de las notas siguen siendo UNA vez por hoja: volver a la hoja repite los anillos de los botones, no las notas', () => {
+  const w = ventana(), c = new ControlResalte({ ventana: w }), reg = [], pg = { id: 'h' };
+  let capas = 0;
+  const capa = { animate: () => { capas++; return { finished: Promise.resolve(), cancel() {} }; } };
+  const caja = { isConnected: true, dataset: {}, querySelector: () => capa };
+  c.agregar({ pg, caja, datos: { estilo: 'tinta' }, lugar: { x: 0, y: 0.1 } });
+  c.agregarBoton(boton('8:0', { pg, y: 0.5, registro: reg }));
+  w.cb([{ isIntersecting: true, target: pg }]);
+  assert.equal(capas, 1);
+  const anillosAntes = reg.length;
+  w.cb([{ isIntersecting: false, target: pg }]);
+  w.cb([{ isIntersecting: true, target: pg }]);
+  assert.equal(capas, 1, 'la tinta no se repite');
+  assert.ok(reg.length > anillosAntes, 'los anillos si');
+  c.parar();
 });
 await ok('un tren cortado a medias (un reencuadernado por cambio de tamaño, o cerrar el libro) NO apunta los botones que aun no sonaron: suenan en el control nuevo', () => {
   const memoria = new Set(), reg = [], w = ventana(), pg = { id: 'h' };
@@ -745,6 +907,24 @@ await ok('el CSS: anillos y pulso sin recibir toques; solo transform/opacity; cu
   assert.match(css, /cubic-bezier\(\.16, 1, \.3, 1\)/);
   assert.ok(!/@keyframes[^{]+\{[^}]*\b(width|height|left|top|margin)\s*:/.test(css.replace(/\s+/g, ' ')), 'nada que cambie la caja de un keyframe');
 });
+await ok('el CSS del brillo: estatico (sin animation ni transition), con la forma del boton, sin toques, oculto en colores forzados y al imprimir', () => {
+  const regla = (sel) => { const i = css.indexOf(`\n${sel} {`); return i < 0 ? '' : css.slice(css.indexOf('{', i) + 1, css.indexOf('}', i)); };
+  const h = regla('.eb-halo');
+  assert.ok(h, 'regla de .eb-halo');
+  assert.match(h, /border-radius: var\(--eb-radio/);
+  assert.match(h, /box-shadow: 0 0 \d+px \d+px var\(--eb-oro\)/);
+  assert.match(h, /opacity: \.[1-4]\d?;/, 'tenue');
+  assert.ok(!/animation|transition|transform/.test(h), 'quieto: nada se mueve');
+  assert.match(h, /height: calc\(var\(--eb-cara/, 'solo la cara, no el escalon');
+  assert.match(css, /\.flip__eb > \* \{[^}]*pointer-events: none/);
+  const forzados = css.slice(css.indexOf('@media (forced-colors: active)'));
+  assert.match(forzados, /\.eb-halo[^{]*\{[^}]*display: none/);
+  assert.match(css, /@media print \{[^}]*\.eb-halo[^}]*display: none/);
+  assert.ok(!/@keyframes[^{]*halo/i.test(css) && !/animation:[^;]*halo/i.test(css));
+  /* con «menos movimiento» el halo NO se esconde */
+  const reducido = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'), css.indexOf('@media (forced-colors: active)'));
+  assert.ok(!/\.eb-halo/.test(reducido));
+});
 await ok('el CSS: «menos movimiento» (sin anillos ni pulso, la instruccion se queda) y colores forzados', () => {
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   const reducido = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
@@ -801,6 +981,135 @@ await ok('el lector usa todo esto: el sello se lee solo si hay ef, las capas van
 });
 await ok('los archivos nuevos quedan en LF', () => {
   for (const f of ['src/scripts/lector/efectoBotonLector.js', 'src/scripts/lector/resalteLector.js', 'src/scripts/site.js', 'src/styles/efecto-boton.css', 'src/i18n/ui.js', 'tools/test-efecto-boton-lector.mjs']) assert.ok(!leer(f).includes('\r'), f);
+});
+
+console.log('segunda ronda de revision (E3): halo en papeles de color, copia fallida, anillos tras el toque, presupuesto de anillos');
+await ok('el halo en un papel de color (crema, salmon, pizarra): el lector marca `papelMedio` si la luminancia esta entre .18 y .88; el claro y el oscuro de siempre no', () => {
+  assert.equal(typeof L.esPapelMedio, 'function');
+  const casos = { '#fbf8f1': false, '#ffffff': false, '#f6f3ea': false, '#1d2e1f': false, '#000000': false, '#f7e8a4': true, '#f2c6b4': true, '#7f91b8': true, '#8f8f8f': true };
+  for (const [pf, esperado] of Object.entries(casos)) {
+    assert.equal(L.esPapelMedio(pf), esperado, pf + ' L=' + L.luminancia(pf).toFixed(3));
+    const { api } = ARMA(falso(), { aspecto: B.aspectoDeCodigo(B.codigoDeAspecto({ ...ASP, ef: 0, pf })) });
+    assert.equal(api.caja.dataset.papelMedio, esperado ? '1' : undefined, pf);
+  }
+  for (const pf of [undefined, 'red', '#12345', 5]) assert.equal(L.esPapelMedio(pf), false, String(pf));
+  /* sobre un papel medio frio u oscuro (pizarra) el brillo usa un oro claro; el de los anillos no cambia */
+  const pizarra = ARMA(falso(), { aspecto: B.aspectoDeCodigo(B.codigoDeAspecto({ ...ASP, ef: 0, pf: '#7f91b8' })) }).api.caja;
+  assert.equal(pizarra.pr['--eb-brillo'], '#f0d29a');
+  assert.equal(pizarra.pr['--eb-oro'], L.colorDeOro('#7f91b8'), 'los anillos siguen con su oro, elegido contra el papel');
+  const crema = ARMA(falso(), { aspecto: B.aspectoDeCodigo(B.codigoDeAspecto({ ...ASP, ef: 0, pf: '#f7e8a4' })) }).api.caja;
+  assert.equal(crema.pr['--eb-brillo'], undefined, 'en crema el oro de siempre (el oscuro) ya se ve');
+});
+await ok('CSS del halo en papel medio: un resplandor de dos capas (no un borde), opacidad de .65 o menos, quieto, y se esconde con mas contraste, colores forzados e impresion', () => {
+  const regla = (sel) => { const i = css.indexOf(`\n${sel} {`); return i < 0 ? '' : css.slice(css.indexOf('{', i) + 1, css.indexOf('}', i)); };
+  const m = regla('.flip__eb[data-papel-medio] .eb-halo');
+  assert.ok(m, 'regla del halo en papel medio');
+  assert.match(m, /box-shadow: 0 0 6px 2px var\(--eb-brillo, var\(--eb-oro\)\), 0 0 16px 3px var\(--eb-brillo, var\(--eb-oro\)\)/);
+  const op = Number(/opacity: (\.?\d*\.?\d+)/.exec(m)[1]);
+  assert.ok(op > 0.42 && op <= 0.65, 'mas marcado que el base, nunca mas de .65: ' + op);
+  assert.ok(!/animation|transition|transform/.test(m));
+  assert.match(css, /@media \(prefers-contrast: more\) \{[^}]*\.eb-halo[^}]*display: none/);
+});
+await ok('si no se pudo copiar, la linea de la instruccion lo dice 3 s («No se pudo copiar. Toca otra vez», es y en) y luego vuelve la instruccion', async () => {
+  assert.equal(L.FALLA_MS, 3000);
+  assert.equal(es('efFalla'), 'No se pudo copiar. Toca otra vez');
+  assert.equal(en('efFalla'), 'Couldn’t copy. Tap again');
+  const doc = falso(), { api, memoria } = ARMA(doc);
+  api.colocar();
+  const texto = () => api.dice.querySelector('.eb-t').textContent;
+  assert.equal(texto(), 'Haz clic para copiar');
+  assert.equal(api.fallar(25), true, 'hay linea donde decirlo');
+  assert.equal(texto(), 'No se pudo copiar. Toca otra vez');
+  assert.equal(api.dice.dataset.estado, 'falla');
+  assert.equal(api.dice.dataset.listo, '');
+  assert.equal(memoria.tocados.size, 0, 'no cuenta como tocado');
+  await dormir(60);
+  assert.equal(texto(), 'Haz clic para copiar', 'vuelve la instruccion');
+  assert.equal(api.dice.dataset.estado, undefined);
+  /* tocarla otra vez sigue siendo tocar el boton (la libreria no la cambia) */
+  /* un exito antes de que acabe cancela el regreso: queda la respuesta */
+  assert.equal(api.fallar(25), true);
+  api.responder(true);
+  await dormir(60);
+  assert.equal(texto(), 'Ya puedes pegarlo');
+  assert.equal(api.dice.dataset.estado, 'hecho');
+  /* un fallo tras una respuesta: dice la falla y vuelve a la respuesta */
+  assert.equal(api.fallar(25), true);
+  assert.equal(texto(), 'No se pudo copiar. Toca otra vez');
+  await dormir(60);
+  assert.equal(texto(), 'Ya puedes pegarlo');
+  assert.equal(api.dice.dataset.estado, 'hecho');
+  api.parar();
+});
+await ok('copia fallida sin linea donde decirlo (instruccion apagada, o solo cabia debajo): `fallar` dice false (el aviso de siempre lo dice) y no deja nada', () => {
+  const doc = falso();
+  const sin = ARMA(doc, { ef: { categoria: 'texto', instruccion: false, anillos: true } }).api;
+  sin.colocar();
+  assert.equal(sin.fallar(), false);
+  assert.equal(sin.dice.dataset.estado, undefined);
+  const w = ARMA(doc).api;
+  w.dice.medida.ancho = 900; w.dice.medida.alto = 200; w.colocar();
+  assert.equal(w.sinSitio, true);
+  assert.equal(w.fallar(), false);
+});
+await ok('site.js: una copia fallida de un boton con efectos se dice UNA vez (la linea de la instruccion y la zona de estado; el aviso de abajo solo si no hubo linea)', () => {
+  const s = sinComentarios(leer('src/scripts/site.js'));
+  const i = s.indexOf('const avisarCopia = (bien, boton) =>');
+  const c = s.slice(i, s.indexOf('/* Abrir una pagina web con efectos', i) > 0 ? s.indexOf('/* Abrir una pagina web con efectos', i) : i + 4000);
+  assert.match(c, /mano\.fallar\(\)/);
+  assert.match(c, /anunciar\(tl\('efFalla'\)\)/);
+  assert.match(c, /decir\(tl\('msgNo'\), 4200\)/, 'sin linea: el aviso de siempre');
+});
+await ok('los anillos salen en CADA llegada, se haya tocado el boton o no: tocarlo no los quita (quien arma el boton no lo decide al armarlo)', () => {
+  const doc = falso(), llamadas = [];
+  const control = { agregarBoton: (b) => llamadas.push(b) };
+  const memoria = { tocados: new Set(['1:0']) };
+  const { api } = ARMA(doc, { memoria, controlResalte: control });
+  assert.equal(llamadas.length, 1);
+  assert.equal(typeof llamadas[0].anillo, 'function', 'un boton ya tocado sigue con anillos');
+  assert.ok(llamadas[0].escala);
+  const b = ARMA(doc, { controlResalte: control }); b.api.colocar(); b.api.responder(true);
+  assert.equal(typeof llamadas[1].anillo, 'function');
+  /* con la instruccion apagada o sin anillos en el libro: sin anillos, como siempre */
+  ARMA(doc, { ef: { categoria: 'texto', instruccion: true, anillos: false }, controlResalte: control });
+  assert.equal(llamadas[2].anillo, null);
+  const f = sinComentarios(leer('src/scripts/lector/efectoBotonLector.js'));
+  assert.ok(!/const conAnillos = [^;]*tocados/.test(f), 'sin la puerta de `tocados` para los anillos');
+});
+await ok('presupuesto de anillos por pliego: del primer arranque al fin del ultimo anillo no pasan de ~4,7 s, contando el retraso de las notas y las dos hojas', () => {
+  const w = ventana(), c = new ControlResalte({ ventana: w }), reg = [], izq = { id: 'i' }, der = { id: 'd' };
+  for (let k = 0; k < 5; k++) c.agregarBoton(boton('1:' + k, { pg: izq, y: 0.1 * k, p: 1, registro: reg }));
+  for (let k = 0; k < 5; k++) c.agregarBoton(boton('2:' + k, { pg: der, y: 0.1 * k, p: 2, registro: reg }));
+  const nota = () => ({ dataset: {}, isConnected: true, querySelector: () => null });
+  for (let k = 0; k < 30; k++) c.agregar({ pg: der, caja: nota(), datos: { estilo: 'tinta' }, lugar: { x: 0, y: k / 30 }, p: 2 });
+  w.cb([{ isIntersecting: true, target: izq }, { isIntersecting: true, target: der }]);
+  const esc = reg.filter((r) => r.a.kf[0] && r.a.kf[0].transform);
+  assert.equal(esc.length, 20, 'los 10 botones suenan, dos anillos cada uno');
+  const ini = Math.min(...esc.map((r) => r.a.op.delay)), fin = Math.max(...esc.map((r) => r.a.op.delay + r.a.op.duration));
+  assert.ok(fin - ini <= 4700 + 1, `del primero al ultimo: ${fin - ini} ms`);
+  c.parar();
+});
+await ok('el presupuesto no cambia lo de siempre: sin notas, 8 botones en una hoja siguen a 329 ms y 420 ms entre uno y otro (los de uno o dos botones)', () => {
+  const w = ventana(), c = new ControlResalte({ ventana: w }), reg = [], pg = { id: 'h' };
+  for (let k = 0; k < 8; k++) c.agregarBoton(boton('1:' + k, { pg, y: 0.1 * k, registro: reg }));
+  w.cb([{ isIntersecting: true, target: pg }]);
+  const esc = reg.filter((r) => r.a.kf[0] && r.a.kf[0].transform);
+  const d = [...new Set(esc.map((r) => r.clave))].map((k) => esc.find((r) => r.clave === k).a.op.delay);
+  assert.ok(Math.abs((d[1] - d[0]) - 328.57) < 1);
+  c.parar();
+});
+await ok('al salir una hoja de la vista se cancelan en el acto los anillos que iban en camino (y se retiran); los de la otra hoja siguen', () => {
+  const w = ventana(), c = new ControlResalte({ ventana: w }), reg = [], izq = { id: 'i' }, der = { id: 'd' };
+  c.agregarBoton(boton('1:0', { pg: izq, p: 1, registro: reg }));
+  c.agregarBoton(boton('2:0', { pg: der, p: 2, registro: reg }));
+  w.cb([{ isIntersecting: true, target: izq }, { isIntersecting: true, target: der }]);
+  assert.ok(reg.length >= 8);
+  w.cb([{ isIntersecting: false, target: izq }]);
+  const de = (clave) => reg.filter((r) => r.clave === clave);
+  assert.ok(de('1:0').length > 0 && de('1:0').every((r) => r.a.cancelada && r.el.quitado), 'los de la hoja que salio, cancelados y retirados');
+  assert.ok(de('2:0').every((r) => !r.a.cancelada && !r.el.quitado), 'los de la otra hoja siguen');
+  assert.equal(c.anillosVivos.size, de('2:0').length / 2);
+  c.parar();
 });
 
 console.log(`\n${n} bien${mal ? `, ${mal} MAL` : ''}`);

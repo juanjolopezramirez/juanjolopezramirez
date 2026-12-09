@@ -1,0 +1,101 @@
+/* ==========================================================================
+   «EFECTOS…» DE LOS BOTONES, en el Taller (etapa E3 de pendientes/efectos-botones/plan-2026-12-08.md): la ventana de
+   panel/dev/taller/EfectosBotones.js y lo que «Ver como libro» pone a sus botones. Solo lo que falta: la ventana, los campos y los
+   botones son los de siempre (taller.css). Las capas de la muestra (la instruccion, los anillos, el pulso) son las del lector:
+   efecto-boton.css, que se importa junto a este archivo.
+
+   Dos interruptores por clase de boton, cada uno una zona de 44 px de alto (el `input` cubre todo el rotulo); la muestra es un papel
+   claro y uno oscuro con un boton dibujado, y encima las capas del lector. Solo `opacity` y `transform` se mueven.
+   ========================================================================== */
+/* LA TABLA: una cabeza (el titulo de cada interruptor y su ayuda, UNA vez) y una fila por clase de boton: su nombre, los dos interruptores y la
+   muestra sobre papel claro y oscuro (60 px). A 1280 x 800 entra entera, sin desplazarse. El interruptor encendido es del verde salvia del
+   portal (`--prompt`), no del oro: el oro es del lector y de las ondas. */
+.tal-eb { width: min(62rem, calc(100vw - 2rem)); --eb-cols: 7rem 7rem 7rem minmax(0, 1fr); }
+.tal-eb .tal-eb__cabeza, .tal-eb .tal-eb__cat { display: grid; grid-template-columns: var(--eb-cols); column-gap: .75rem; align-items: center; }
+.tal-eb .tal-eb__cabeza { align-items: start; padding-bottom: .35rem; border-bottom: 1px solid var(--raya); }
+.tal-eb .tal-eb__cat { padding: .45rem 0; border-bottom: 1px solid var(--raya); }
+.tal-eb .tal-eb__cat:last-of-type { border-bottom: 0; }
+.tal-eb .tal-eb__col { display: grid; gap: .15rem; align-content: start; min-width: 0; }
+.tal-eb .tal-eb__titulo { font-size: 13px; font-weight: 600; color: var(--tiza); }
+.tal-eb .tal-eb__ayuda { font-size: 12px; line-height: 1.35; color: var(--tiza-2); }
+.tal-eb .tal-eb__temas { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.tal-eb .tal-eb__nombre { font-size: 13px; font-weight: 600; color: var(--tiza); }
+
+/* ---- Los dos interruptores ---- */
+.tal-eb .tal-eb__sw {
+  position: relative; display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--tiza); font-size: 13px;
+}
+.tal-eb .tal-eb__caja { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tal-eb .tal-eb__pieza {
+  position: relative; display: block; flex: none; width: 2.5rem; height: 1.4rem; box-sizing: border-box; border-radius: 999px;
+  background: var(--consola); border: 1.5px solid var(--tiza-2); transition: background-color .18s ease-out, border-color .18s ease-out;
+}
+.tal-eb .tal-eb__pieza::after {
+  content: ""; position: absolute; left: 2px; top: 50%; width: 1rem; height: 1rem; margin-top: -.5rem; border-radius: 50%;
+  background: var(--tiza-2); transition: transform .18s cubic-bezier(.16, 1, .3, 1), background-color .18s ease-out;
+}
+.tal-eb .tal-eb__caja:checked ~ .tal-eb__pieza { background: var(--prompt, #A9C47F); border-color: var(--prompt, #A9C47F); }
+.tal-eb .tal-eb__caja:checked ~ .tal-eb__pieza::after { background: var(--consola, #16231A); transform: translateX(1.1rem); }
+.tal-eb .tal-eb__caja:focus-visible ~ .tal-eb__pieza { outline: 2px solid var(--prompt, #A9C47F); outline-offset: 3px; }
+.tal-eb .tal-eb__caja:disabled { cursor: default; }
+.tal-eb .tal-eb__caja:disabled ~ * { opacity: .55; }
+/* El nombre de cada interruptor es su titulo de la cabeza; aqui solo lo leen los lectores de pantalla (en una ventana angosta, que no tiene cabeza en columnas, se ve) */
+.tal-eb .tal-eb__rotulo { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; font-weight: 600; }
+
+/* ---- La instruccion en el Taller: el portal le pone `color: inherit` y `font: inherit` a todo `button` de la mesa (`.tal-mesa button`, taller.css),
+   y eso le quitaria su color (elegido contra el papel de la hoja) y su letra. Aqui se repone lo de efecto-boton.css, con mas peso. ---- */
+.tal-eb .flip__eb-dice, .tal-vista-libro .flip__eb-dice { color: var(--eb-dice); font: 500 var(--eb-fs, 12px)/1.15 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: .005em; }
+.tal-eb .flip__eb-dice[data-envuelve], .tal-vista-libro .flip__eb-dice[data-envuelve] { line-height: 1.12; }
+.tal-eb .flip__eb-dice[data-lado="abajo"], .tal-vista-libro .flip__eb-dice[data-lado="abajo"] { line-height: 1.1; }
+
+/* ---- La muestra: un papel claro y uno oscuro; el boton dibujado y, encima, las capas del lector ---- */
+.tal-eb .tal-eb__muestras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.tal-eb .tal-eb__papel {
+  position: relative; box-sizing: border-box; height: 60px; min-width: 0; overflow: hidden; isolation: isolate; border-radius: 10px;
+  background: #FBF8F1; box-shadow: inset 0 0 0 1px rgb(35 48 42 / .14);
+}
+.tal-eb .tal-eb__papel[data-tema="oscuro"] { background: #1D2E1F; box-shadow: inset 0 0 0 1px rgb(241 239 233 / .16); }
+.tal-eb .tal-eb__boton {
+  position: absolute; left: 5%; top: 50%; translate: 0 -50%; box-sizing: border-box; padding: .5em 1.2em; border-radius: .45em;
+  font: 600 11px/1.3 Georgia, "Times New Roman", serif; white-space: nowrap; text-align: center;
+  background: #263B28; color: #F1EFE9;
+}
+.tal-eb .tal-eb__boton[data-tema="oscuro"] { background: #E8E4D8; color: #1B261E; }
+/* El boton de verdad de la muestra: transparente, encima del dibujado (recibe el toque que enseña la respuesta) */
+.tal-eb .tal-eb__control { position: absolute; z-index: 1; display: block; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: .45em; }
+/* En la muestra las capas del lector no necesitan zona de toque propia */
+.tal-eb .tal-eb__papel [data-eb]::before { content: none; }
+
+/* ---- Ventana angosta (hasta 320 px sin desplazarse de lado): la cabeza va arriba en una columna, cada clase en bloque, y los interruptores vuelven a mostrar su nombre ---- */
+@media (max-width: 60rem) {
+  .tal-eb { --eb-cols: minmax(0, 1fr); }
+  .tal-eb .tal-eb__cabeza { gap: .5rem; }
+  .tal-eb .tal-eb__esquina, .tal-eb .tal-eb__col--muestra { display: none; }
+  .tal-eb .tal-eb__cat { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); row-gap: .4rem; }
+  .tal-eb .tal-eb__nombre, .tal-eb .tal-eb__muestras { grid-column: 1 / -1; }
+  .tal-eb .tal-eb__muestras { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
+  .tal-eb .tal-eb__rotulo { position: static; width: auto; height: auto; margin: 0 0 0 .65rem; overflow: visible; clip-path: none; white-space: normal; }
+}
+
+/* ---- «Ver como libro» con un libro de UNA sola hoja: la hoja al centro, sin el carton ni la media hoja vacia de su derecha ---- */
+.tal-vista-libro .flip[data-una] .flip__board--r { display: none; }
+
+/* ---- «Ver como libro»: lo que dice cada boton de la tira de abajo ---- */
+.tal-vl-botones__lista .tal-vl-ef { display: block; margin-top: .1rem; font-size: 10.5px; font-weight: 400; line-height: 1.2; opacity: .85; }
+
+/* ---- «Menos movimiento»: la muestra no se mueve y el interruptor cambia sin deslizar ---- */
+@media (prefers-reduced-motion: reduce) {
+  .tal-eb .tal-eb__pieza, .tal-eb .tal-eb__pieza::after { transition: none; }
+}
+
+/* ---- Colores forzados (alto contraste): el interruptor y los papeles con colores del sistema ---- */
+@media (forced-colors: active) {
+  .tal-eb .flip__eb-dice, .tal-vista-libro .flip__eb-dice { color: CanvasText; }
+  .tal-eb .tal-eb__pieza { background: Canvas; border-color: ButtonText; }
+  .tal-eb .tal-eb__pieza::after { background: ButtonText; }
+  .tal-eb .tal-eb__caja:checked ~ .tal-eb__pieza { background: Highlight; border-color: Highlight; }
+  .tal-eb .tal-eb__caja:checked ~ .tal-eb__pieza::after { background: HighlightText; }
+  .tal-eb .tal-eb__caja:focus-visible ~ .tal-eb__pieza { outline-color: Highlight; }
+  .tal-eb .tal-eb__papel, .tal-eb .tal-eb__papel[data-tema="oscuro"] { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; }
+  .tal-eb .tal-eb__boton, .tal-eb .tal-eb__boton[data-tema="oscuro"] { forced-color-adjust: none; background: Canvas; color: CanvasText; box-shadow: inset 0 0 0 1px CanvasText; }
+}

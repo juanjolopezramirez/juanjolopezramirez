@@ -94,6 +94,7 @@ jobs:
           node tools/test-resalte.mjs
           node tools/test-efecto-boton.mjs
           node tools/test-efecto-boton-lector.mjs
+          node tools/test-efectos-taller.mjs
           node tools/test-tablas.mjs
           node tools/test-ficha.mjs
           node tools/test-vista.mjs

@@ -2740,6 +2740,14 @@ function initBook() {
     const dicho = mano && moduloEfecto ? moduloEfecto.anuncioDe(mano.categoria, tl) : tl('msgCopiado');
     /* Un boton de antes lo pone de golpe, como siempre; uno con efectos, con el borrado previo de `anunciar` */
     const estado = (t) => { if (mano) anunciar(t); else copiarEstado.textContent = t; };
+    /* Una copia fallida con efectos: la linea de la instruccion lo dice 3 s y se anuncia UNA vez (la zona de estado); si no hay linea donde
+       decirlo (instruccion apagada o solo cabia debajo) queda el aviso de siempre, tambien una sola vez */
+    if (!bien && mano && mano.fallar()) {
+      anunciar(tl('efFalla'));
+      clearTimeout(irTimer);
+      irTimer = setTimeout(() => { clearTimeout(anunciarTimer); copiarEstado.textContent = ''; }, 3000);
+      return;
+    }
     if (!bien || !boton || !boton.isConnected) { if (bien) decir(dicho, 1900); else decir(tl('msgNo'), 4200); return; }
     /* Un gemelo con sitio para la palabra: su propia cara dice «Copiado» (o lo que escribio el autor) y vuelve sola */
     const gb = gemelos.get(boton);

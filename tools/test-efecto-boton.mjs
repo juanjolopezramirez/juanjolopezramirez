@@ -22,8 +22,9 @@ const BT = await cargar('src/scripts/contenido/taller/tipos/boton.js');
 const { aNodos, limpiarContenido } = await cargar('src/scripts/contenido/taller/TextoLibro.js');
 const { ConfigPagina, PAGINA_BYTES_MAX } = await cargar('src/scripts/contenido/taller/ConfigPagina.js');
 const { POR_NODO } = await cargar('src/scripts/contenido/taller/tipos/indice.js');
-const { hrefDeHoja } = await cargar('src/scripts/contenido/taller/armar.js');
+const { hrefDeHoja, estiloSeguro: armarEstiloSeguro } = await cargar('src/scripts/contenido/taller/armar.js');
 const PE = await cargar('src/scripts/contenido/taller/PaginasEdicion.js');
+const { aHoja } = await cargar('src/scripts/contenido/taller/hoja.js');
 
 let n = 0, mal = 0;
 const ok = async (nombre, fn) => {
@@ -120,15 +121,16 @@ await ok('lo que lee el lector: sin `ef` es un boton de antes (nada nuevo); con 
   assert.equal(E.deSello({ ef: 9 }), null, 'un valor fuera de tope se tira, no se arregla');
   assert.equal(E.deSello({ ef: '1' }), null);
 });
-await ok('las capas que se dibujan: instruccion en todos los botones; anillos solo si el libro los quiere y sin «menos movimiento»', () => {
+await ok('las capas que se dibujan: instruccion en todos los botones; ondas (anillos + brillo quieto) solo si el libro las quiere; sin «menos movimiento» no hay anillos pero el brillo se queda', () => {
   const normal = E.deSello({ ef: 0 });
-  for (const c of ['texto', 'prompt', 'web', 'pagina']) assert.deepEqual(E.capasDe(c, normal), { categoria: c, instruccion: true, anillos: true }, c);
-  assert.deepEqual(E.capasDe('texto', normal, { reducido: true }), { categoria: 'texto', instruccion: true, anillos: false }, 'menos movimiento: no hay anillos y la instruccion se queda');
-  assert.deepEqual(E.capasDe('web', E.deSello({ ef: 1 })), { categoria: 'web', instruccion: false, anillos: true });
-  assert.deepEqual(E.capasDe('web', E.deSello({ ef: 2 })), { categoria: 'web', instruccion: true, anillos: false });
-  assert.deepEqual(E.capasDe('web', E.deSello({ ef: 3 })), { categoria: 'web', instruccion: false, anillos: false });
+  for (const c of ['texto', 'prompt', 'web', 'pagina']) assert.deepEqual(E.capasDe(c, normal), { categoria: c, instruccion: true, anillos: true, brillo: true }, c);
+  assert.deepEqual(E.capasDe('texto', normal, { reducido: true }), { categoria: 'texto', instruccion: true, anillos: false, brillo: true }, 'menos movimiento: no hay anillos; la instruccion y el brillo quieto se quedan');
+  assert.deepEqual(E.capasDe('web', E.deSello({ ef: 1 })), { categoria: 'web', instruccion: false, anillos: true, brillo: true });
+  assert.deepEqual(E.capasDe('web', E.deSello({ ef: 2 })), { categoria: 'web', instruccion: true, anillos: false, brillo: false }, 'el segundo interruptor apaga las dos cosas');
+  assert.deepEqual(E.capasDe('web', E.deSello({ ef: 3 })), { categoria: 'web', instruccion: false, anillos: false, brillo: false });
+  assert.deepEqual(E.capasDe('web', E.deSello({ ef: 2 }), { reducido: true }), { categoria: 'web', instruccion: true, anillos: false, brillo: false });
   /* un boton de antes (sin sello) o una categoria que no existe: nada */
-  const nada = (c) => ({ categoria: c, instruccion: false, anillos: false });
+  const nada = (c) => ({ categoria: c, instruccion: false, anillos: false, brillo: false });
   assert.deepEqual(E.capasDe('texto', null), nada('texto'));
   for (const c of ['', 'otra', '__proto__', 'constructor', null, undefined, 3, {}]) assert.deepEqual(E.capasDe(c, normal), nada(''), String(c));
 });
@@ -363,6 +365,250 @@ await ok('un boton de enlace en una pagina libre (suelto) tambien: lleva la hoja
   assert.equal(hrefs.length, 1);
   assert.equal(B.irDeEnlace(hrefs[0]).url, 'https://a.co/z');
   assert.equal(B.irDeEnlace(hrefs[0]).aspecto.ef, 0);
+});
+
+console.log('\nlos dos interruptores por categoria (la ventana «Efectos…» del Taller, etapa E3)');
+await ok('una cifra 0-3 se lee como dos interruptores, y dos interruptores se escriben como una cifra', () => {
+  assert.deepEqual(E.interruptores(0), { instruccion: true, anillos: true });
+  assert.deepEqual(E.interruptores(1), { instruccion: false, anillos: true });
+  assert.deepEqual(E.interruptores(2), { instruccion: true, anillos: false });
+  assert.deepEqual(E.interruptores(3), { instruccion: false, anillos: false });
+  for (const n of [0, 1, 2, 3]) assert.equal(E.deInterruptores(E.interruptores(n)), n, String(n));
+  assert.equal(E.deInterruptores({ instruccion: true, anillos: true }), 0);
+  assert.equal(E.deInterruptores({ instruccion: false, anillos: false }), 3);
+  for (const x of [null, undefined, 5, 'x', [], {}]) assert.equal(E.deInterruptores(x), 0, String(x) + ': lo que no se entiende es lo recomendado');
+  for (const n of [-1, 4, 1.5, NaN, '1', null, undefined, {}]) assert.deepEqual(E.interruptores(n), { instruccion: true, anillos: true }, String(n));
+});
+await ok('la ventana arma la cadena del libro con las cifras de sus categorias; todo encendido es «»', () => {
+  const todo = { texto: { instruccion: true, anillos: true }, prompt: { instruccion: true, anillos: true }, web: { instruccion: true, anillos: true } };
+  assert.equal(E.cadenaDeInterruptores(todo), '');
+  assert.equal(E.cadenaDeInterruptores({ ...todo, prompt: { instruccion: false, anillos: true } }), '0100');
+  assert.equal(E.cadenaDeInterruptores({ ...todo, web: { instruccion: false, anillos: false }, texto: { instruccion: true, anillos: false } }), '2030');
+  /* la cuarta cifra (ir a una pagina, etapa E5) se conserva tal cual venia: la ventana no la toca */
+  assert.equal(E.cadenaDeInterruptores({ ...todo, texto: { instruccion: false, anillos: true } }, '0003'), '1003');
+  assert.equal(E.cadenaDeInterruptores(todo, '0003'), '0003');
+  /* ida y vuelta con lo que lee el libro */
+  for (const c of ['', '1230', '3333', '0100']) {
+    const e = E.deLibro(c);
+    const m = Object.fromEntries(['texto', 'prompt', 'web'].map((k) => [k, E.interruptores(e[k])]));
+    assert.equal(E.cadenaDeInterruptores(m, c), E.limpiar(c), c);
+  }
+  assert.equal(E.cadenaDeInterruptores(null), '');
+});
+
+console.log('\nbotones tan anchos que solo caben debajo: el aire (etapa E3, «Sí, que deje aire»)');
+const PARAM = { categoria: 'texto', anchoMm: 148, altoMm: 210, tamPt: 10.45, letras: 18, icono: false, solo: false, alinear: '' };
+await ok('la colocacion de la instruccion es UNA sola funcion: el lector y el Taller la comparten (misma cuenta, no una parecida)', async () => {
+  const L = await cargar('src/scripts/lector/efectoBotonLector.js');
+  assert.equal(L.lugarDeInstruccion, E.lugarDeInstruccion, 'el lector usa la de la regla');
+  assert.equal(L.tamanoDeInstruccion, E.tamanoDeInstruccion);
+  assert.equal(typeof E.lugarDeInstruccion, 'function');
+  const f = leer('src/scripts/lector/efectoBotonLector.js').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/function lugarDeInstruccion|function tamanoDeInstruccion/.test(f), 'el lector no tiene su propia copia');
+});
+await ok('un boton angosto (o de ancho normal) no pide aire; uno que llena la columna, si', () => {
+  assert.equal(E.necesitaAire(PARAM), false, 'un «Copiar» de 18 letras');
+  assert.equal(E.necesitaAire({ ...PARAM, letras: 30 }), false);
+  assert.equal(E.necesitaAire({ ...PARAM, letras: 120 }), true, 'el texto mas largo que cabe en un boton: llena la columna');
+  assert.equal(E.necesitaAire({ ...PARAM, letras: 120, alinear: 'centro' }), true);
+  assert.equal(E.necesitaAire({ ...PARAM, letras: 120, alinear: 'derecha' }), true);
+  /* de menos a mas: una vez que pide aire, mas ancho tampoco lo quita */
+  let pidio = false;
+  for (let n = 1; n <= 130; n++) { const v = E.necesitaAire({ ...PARAM, letras: n }); if (pidio) assert.equal(v, true, `${n} letras`); if (v) pidio = true; }
+  assert.ok(pidio);
+});
+await ok('el umbral es el del lector: pide aire justo cuando, con la medida estimada, la instruccion no cabe a ningun lado', () => {
+  for (const categoria of ['texto', 'prompt', 'web']) for (const alinear of ['', 'centro', 'derecha']) for (const anchoMm of [100, 148, 210]) for (const letras of [5, 20, 40, 60, 90, 120]) {
+    const p = { ...PARAM, categoria, alinear, anchoMm, altoMm: Math.round(anchoMm * 1.42), letras };
+    const abajo = E.AIRE_ANCHOS_PX.map((pw) => E.lugarDeInstruccion(E.entradaDeLugar(p, pw))).some((l) => l.lado === 'abajo');
+    assert.equal(E.necesitaAire(p), abajo, JSON.stringify(p));
+  }
+  /* y esa funcion, con una instruccion que cabe de sobra, no baja nunca */
+  assert.notEqual(E.lugarDeInstruccion({ ...E.entradaDeLugar(PARAM, 620), ancho: 40 }).lado, 'abajo');
+  assert.ok(E.AIRE_ANCHOS_PX.length >= 2 && E.AIRE_ANCHOS_PX.every((x) => x > 100 && x < 1000));
+});
+await ok('lo que no es una categoria con instruccion, un boton de solo icono o medidas que no sirven: no pide aire (nunca un NaN)', () => {
+  for (const categoria of ['pagina', '', 'otra', '__proto__', null, undefined, 3]) assert.equal(E.necesitaAire({ ...PARAM, letras: 120, categoria }), false, String(categoria));
+  assert.equal(E.necesitaAire({ ...PARAM, letras: 120, solo: true, icono: true }), false, 'un boton de solo icono es angosto');
+  for (const m of [{ anchoMm: 0 }, { anchoMm: NaN }, { altoMm: -1 }, { tamPt: 0 }, { tamPt: NaN }, { tamPt: 'x' }, { letras: NaN }, { letras: -3 }, { alinear: 'abajo' }]) assert.equal(typeof E.necesitaAire({ ...PARAM, ...m }), 'boolean', JSON.stringify(m));
+  for (const x of [null, undefined, 5, 'x', []]) assert.equal(E.necesitaAire(x), false, String(x));
+  assert.equal(E.necesitaAire({ ...PARAM, letras: 120, anchoMm: 30 }), false, 'una hoja sin columna: no se inventa nada');
+});
+await ok('el aire que se deja: un renglon mas de lo que ya habia, en pt de un decimal y dentro de lo que armar.js deja pasar', () => {
+  assert.equal(E.AIRE_EM, 1.3);
+  assert.equal(E.aireEnPt(10.45), 21.9, '(0,8 + 1,3) em de un boton de 10,45 pt');
+  for (const t of [6, 8, 9.5, 10.45, 12, 14, 24, 100]) { const pt = E.aireEnPt(t); assert.ok(Number.isFinite(pt) && pt > 0 && pt <= 72, String(t)); assert.ok(armarEstiloSeguro('margin-bottom', `${pt}pt`), `${pt}pt`); }
+  for (const t of [0, -1, NaN, 'x', null, undefined]) assert.equal(E.aireEnPt(t), 0, String(t));
+});
+await ok('el sello «ai»: solo con `ef` bueno y con la instruccion encendida; lo demas se tira', () => {
+  assert.deepEqual(E.limpiarSello({ ef: 0, ai: 1 }), { ef: 0, ai: 1 });
+  assert.deepEqual(E.limpiarSello({ q: 'p', ef: 2, ai: 1 }), { q: 'p', ef: 2, ai: 1 });
+  assert.deepEqual(E.limpiarSello({ ef: 1, ai: 1 }), { ef: 1 }, 'sin instruccion no hay para quien dejar aire');
+  assert.deepEqual(E.limpiarSello({ ef: 3, ai: 1 }), { ef: 3 });
+  assert.deepEqual(E.limpiarSello({ ai: 1 }), {}, 'sin `ef` el boton es de antes: nada nuevo');
+  for (const ai of [0, 2, -1, '1', true, null, [1], { a: 1 }, 1.5, NaN]) assert.equal(E.limpiarSello({ ef: 0, ai }).ai, undefined, JSON.stringify(ai));
+  assert.deepEqual(E.limpiarSello(Object.create({ ai: 1, ef: 0 })), {});
+  assert.deepEqual(E.limpiarSello(JSON.parse('{"__proto__":{"ai":1},"ef":0}')), { ef: 0 });
+  /* lo que lee el lector: `conAire` */
+  assert.equal(E.conAire({ ef: 0, ai: 1 }), true);
+  assert.equal(E.conAire({ ef: 2, ai: 1 }), true);
+  for (const x of [{ ef: 0 }, { ef: 1, ai: 1 }, { ai: 1 }, null, undefined, 'x', {}]) assert.equal(E.conAire(x), false, JSON.stringify(x));
+  /* lo que ya leia el lector no cambia */
+  assert.deepEqual(E.deSello({ ef: 0, ai: 1 }), { instruccion: true, anillos: true });
+});
+
+console.log('\nel aire en la exportacion (tipos/boton.js)');
+const ANCHO = { texto: 'Copiar esta oracion larga para pegarla despues en la nota del cuaderno de la noche y leerla otra vez mañana en la mañana', accion: 'copiar', copia: 'Hola mundo' };
+const ANCHO_WEB = { texto: 'Abrir la pagina donde esta todo el estudio de este libro con sus mapas y sus notas, paso a paso, sin prisa', accion: 'enlace', enlace: 'https://a.co/x?y=1' };
+const nodoDe = (a, o = hoja) => aNodos(doc(a), 'pdf', o)[0];
+await ok('un boton muy ancho de un libro nuevo: el sello dice «ai» y deja un renglon de aire debajo (margen en pt, solo en ese boton)', () => {
+  const o = { ...hoja, notas: libro('') };
+  for (const a of [ANCHO, ANCHO_WEB, { ...ANCHO, que: 'prompt' }]) {
+    const n = nodoDe(a, o), asp = aspectoDe(n.attrs.href);
+    assert.equal(asp.ai, 1, a.texto.slice(0, 12));
+    assert.equal(asp.ef, 0);
+    assert.equal(n.estilo['margin-bottom'], `${E.aireEnPt(10.45)}pt`);
+  }
+});
+await ok('el libro apago la instruccion de esa categoria: ni sello ni aire', () => {
+  for (const [a, c] of [[ANCHO, '1000'], [{ ...ANCHO, que: 'prompt' }, '0100'], [ANCHO_WEB, '0010'], [ANCHO, '3000']]) {
+    const n = nodoDe(a, { ...hoja, notas: libro(c) }), asp = aspectoDe(n.attrs.href);
+    assert.equal(asp.ai, undefined, c);
+    assert.equal(n.estilo['margin-bottom'], undefined, c);
+  }
+  /* apagar solo los anillos deja el aire (la instruccion sigue) */
+  const n = nodoDe(ANCHO, { ...hoja, notas: libro('2000') });
+  assert.equal(aspectoDe(n.attrs.href).ai, 1);
+  assert.ok(n.estilo['margin-bottom']);
+  /* y lo que se apaga en una categoria no toca a otra */
+  const m = nodoDe(ANCHO, { ...hoja, notas: libro('0300') });
+  assert.equal(aspectoDe(m.attrs.href).ai, 1);
+});
+await ok('un boton angosto sale EXACTAMENTE como salia: sin «ai» y sin margen', () => {
+  for (const a of [COPIAR, PROMPT, WEB, DUO, { ...COPIAR, texto: 'x'.repeat(30) }]) {
+    const o = { ...hoja, notas: libro('') }, n = nodoDe(a, o);
+    assert.equal(aspectoDe(n.attrs.href).ai, undefined, a.texto);
+    assert.equal(n.estilo['margin-bottom'], undefined);
+    assert.ok(!Object.keys(n.estilo).some((k) => /margin/.test(k)), 'ni un margen');
+  }
+});
+await ok('un libro de antes (sin `notas`) y un boton sin hoja salen igual que antes aunque el boton sea muy ancho', () => {
+  const n = nodoDe(ANCHO, hoja), asp = aspectoDe(n.attrs.href);
+  assert.equal(asp.ai, undefined); assert.equal(asp.ef, undefined);
+  assert.equal(n.estilo['margin-bottom'], undefined);
+  assert.equal(BT.aspectoParaEnlace(BT.datosDeBoton(ANCHO)), null, 'sin hoja no hay aspecto');
+  const web = aNodos(doc(ANCHO), 'web', { ...hoja, notas: libro('') })[0];
+  assert.equal(web.estilo['margin-bottom'], undefined, 'la web no lleva aire');
+});
+await ok('un boton suelto o de pagina libre no va en el renglon del texto: no hay aire que dejar', () => {
+  const o = { ...hoja, notas: libro('') };
+  const suelto = { ...ANCHO, suelto: { dx: 0, dy: 0, rot: 0 } };
+  const pieza = nodoDe(suelto, o).hijos[0];
+  assert.equal(aspectoDe(pieza.attrs.href).ai, undefined);
+  assert.equal(pieza.estilo['margin-bottom'], undefined);
+  const obj = BT.conContextoBoton({ paginaMm: hoja.paginaMm, cuerpo: hoja.cuerpo, papel: '#fbf8f1', idioma: 'es', botones: '' }, () => BT.piezaDeBoton(BT.datosDeBoton(ANCHO), 'obj obj--boton boton', {}, false));
+  assert.equal(aspectoDe(obj.attrs.href).ai, undefined);
+  assert.equal(obj.estilo['margin-bottom'], undefined);
+});
+await ok('el centrado y el de la derecha tambien piden aire cuando llenan la columna; uno de 40 letras cabe con su instruccion al lado', () => {
+  const o = { ...hoja, notas: libro('') };
+  for (const alinear of ['centro', 'derecha', 'izquierda']) assert.equal(aspectoDe(nodoDe({ ...ANCHO, alinear }, o).attrs.href).ai, 1, alinear);
+  assert.equal(aspectoDe(nodoDe({ ...COPIAR, texto: 'Copiar la oracion de la noche para pegarla' }, o).attrs.href).ai, undefined);
+});
+await ok('la mesa y el PDF dejan el mismo aire (si no, las paginas se cortarian distinto): una sola funcion con las mismas entradas', () => {
+  const ctx = { paginaMm: hoja.paginaMm, cuerpo: hoja.cuerpo, botones: '' };
+  const d = BT.datosDeBoton(ANCHO);
+  assert.deepEqual(BT.estiloDeAire(d, ctx), { 'margin-bottom': `${E.aireEnPt(10.45)}pt` });
+  assert.equal(nodoDe(ANCHO, { ...hoja, notas: libro('') }).estilo['margin-bottom'], BT.estiloDeAire(d, ctx)['margin-bottom']);
+  assert.deepEqual(BT.estiloDeAire(BT.datosDeBoton(COPIAR), ctx), {});
+  assert.deepEqual(BT.estiloDeAire(d, null), {}, 'sin libro no hay aire');
+  assert.deepEqual(BT.estiloDeAire(d, { ...ctx, botones: '1000' }), {});
+  assert.deepEqual(BT.estiloDeAire(d, { ...ctx, botones: undefined }), {}, 'sin lo que pidio el libro no se sabe: nada');
+  assert.deepEqual(BT.estiloDeAire({ ...d, suelto: { dx: 1, dy: 1, rot: 0 } }, ctx), {});
+  assert.deepEqual(BT.estiloDeAire(d, { ...ctx, paginaMm: null }), {});
+  /* el cuerpo del libro cambia el tamaño del boton y con el, el aire */
+  assert.equal(BT.estiloDeAire(d, { ...ctx, cuerpo: { tamanoPt: 14 } })['margin-bottom'], `${E.aireEnPt(14 * 0.95)}pt`);
+  /* lo que arma la mesa pasa por la puerta de armar.js */
+  assert.ok(armarEstiloSeguro('margin-bottom', BT.estiloDeAire(d, ctx)['margin-bottom']));
+  /* la mesa lo pone en cada boton de su linea (nodos/boton.js) con lo que dice la configuracion del libro */
+  const nodo = leer('src/scripts/portal/panel/dev/taller/nodos/boton.js');
+  assert.match(nodo, /estiloDeAire\(/);
+  assert.match(nodo, /ponerEstilo\(dom, \{ \.\.\.estiloDeBoton\(a\), \.\.\.estiloDeAire\(a, .*\) \}\)/, 'el boton en linea de la mesa lleva el mismo aire');
+});
+await ok('un caso real: «Christmas with The Chosen: Holy Night» (Duolingo, icono video) en una hoja de margenes de 30 mm llena la columna: pide aire y lo sella', () => {
+  const real = { texto: 'Christmas with The Chosen: Holy Night', accion: 'enlace', enlace: 'https://example.com/chosen', aspecto: { estilo: 'duolingo' }, fondo: '#131732', color: '#ffffff', icono: { nombre: 'video' }, lado: 'izq' };
+  const conMargen = { ...hoja, paginaMm: { anchoMm: 148, altoMm: 210, margenes: { sup: 20, inf: 22, izq: 30, der: 30 } }, papelCapitulo: '#fbfdff', notas: libro('') };
+  const n = nodoDe(real, conMargen), asp = aspectoDe(n.attrs.href);
+  assert.equal(asp.ai, 1, 'sello de aire');
+  assert.equal(asp.ef, 0);
+  assert.equal(asp.i, 'video');
+  assert.equal(n.estilo['margin-bottom'], `${E.aireEnPt(10.45)}pt`);
+  /* sin margenes (quien arma el libro no los pasa) se supone 18 mm: este boton igual pide aire, pero otros no. Por eso hoja.js tiene que pasarlos (prueba de abajo, con el camino real de hoja.js): la mesa y el PDF tienen que contar con lo mismo */
+  assert.equal(aspectoDe(nodoDe(real, { ...conMargen, paginaMm: { anchoMm: 148, altoMm: 210 } }).attrs.href).ai, 1);
+  /* la mesa lo ve igual si le pasan la configuracion */
+  const cfg = new ConfigPagina({ anchoMm: 148, altoMm: 210, margenes: { sup: 20, inf: 22, izq: 30, der: 30 }, notas: { botones: '' } });
+  assert.deepEqual(BT.estiloDeAire(BT.datosDeBoton(real), BT.contextoDeConfig(cfg)), { 'margin-bottom': `${E.aireEnPt(10.45)}pt` });
+  assert.equal(BT.contextoDeConfig(null), null);
+  assert.equal(BT.contextoDeConfig(cfg).paginaMm.margenes.izq, 30);
+});
+await ok('el camino REAL de hoja.js (aHoja) cuenta el aire con los margenes de la hoja, igual que la mesa (contextoDeConfig): con 25 mm de margen', () => {
+  const pagina = { anchoMm: 148, altoMm: 210, margenes: { sup: 20, inf: 22, izq: 25, der: 25 }, notas: { botones: '' } };
+  const cfg = new ConfigPagina(pagina), ctxMesa = BT.contextoDeConfig(cfg);
+  assert.equal(ctxMesa.paginaMm.margenes.izq, 25);
+  const sinMargenes = { paginaMm: { anchoMm: 148, altoMm: 210 }, cuerpo: cfg.cuerpo, botones: '' };
+  const botonDe = (t) => ({ texto: t, accion: 'copiar', copia: 'Hola' });
+  /* un largo de texto donde los margenes de 25 mm y la suposicion de 18 mm DECIDEN DISTINTO (si no existiera, la prueba no probaria nada) */
+  let largo = 0;
+  for (let l = 10; l < 120 && !largo; l++) if ((BT.aireDeBoton(botonDe('x'.repeat(l)), ctxMesa) > 0) !== (BT.aireDeBoton(botonDe('x'.repeat(l)), sinMargenes) > 0)) largo = l;
+  assert.ok(largo > 0, 'hay un boton donde 25 mm y 18 mm deciden distinto');
+  const b = botonDe('x'.repeat(largo)), esperado = BT.aireDeBoton(b, ctxMesa) > 0;
+  const todosLos = (nodos, f) => { const sal = [], pila = [...nodos]; while (pila.length) { const x = pila.shift(); if (!x) continue; if (f(x)) sal.push(x); pila.push(...(x.hijos || [])); } return sal; };
+  const h = aHoja({ titulo: 'L', idioma: 'es', pagina, fuentes: [] }, [{ contenido: { doc: { type: 'doc', content: [{ type: 'boton', attrs: b }] } } }]);
+  const enlaces = todosLos(h.nodos, (x) => x.tag === 'a' && x.attrs && /#t=/.test(x.attrs.href || ''));
+  assert.equal(enlaces.length, 1, 'el boton sale en el PDF');
+  assert.equal(aspectoDe(enlaces[0].attrs.href).ai === 1, esperado, 'el PDF decide el aire con los mismos margenes que la mesa');
+  assert.equal(!!(enlaces[0].estilo && enlaces[0].estilo['margin-bottom']), esperado, 'y el margen de abajo va con el sello');
+});
+await ok('el caso real del dueño, vuelto a sacar: el aspecto es EL MISMO que ya tiene su libro, mas `ai` (nada se mueve de lo demas)', () => {
+  const suyo = { e: 'duolingo', f: '#131732', c: '#ffffff', s: '#272f66', lh: 0.0063, rr: 0.01008, n: 1, x: 'Christmas with The Chosen: Holy Night', i: 'video', l: 'izq', fu: 'Young Serif', fs: 0.01755, pf: '#fbfdff', ef: 0 };
+  const real = { texto: suyo.x, accion: 'enlace', enlace: 'https://example.com/chosen', aspecto: { estilo: 'duolingo', radio: 8, sombra: { tipo: 'dura', x: 0, y: 5, color: '#272f66' }, negrita: true }, fondo: '#131732', color: '#ffffff', icono: { nombre: 'video' }, lado: 'izq' };
+  const conMargen = { paginaMm: { anchoMm: 148, altoMm: 210, margenes: { sup: 20, inf: 22, izq: 30, der: 30 } }, cuerpo: { tamanoPt: 11, fuente: 'Young Serif' }, papelCapitulo: '#fbfdff', idioma: 'es', notas: libro('') };
+  const nuevo = aspectoDe(nodoDe(real, conMargen).attrs.href);
+  assert.equal(nuevo.ai, 1);
+  for (const k of ['e', 'f', 'c', 's', 'n', 'x', 'i', 'l', 'fu', 'pf', 'ef']) assert.equal(nuevo[k], suyo[k], k);
+  for (const k of ['fs', 'rr', 'lh']) assert.ok(Math.abs(nuevo[k] - suyo[k]) < 0.0005, k);
+  const sinAi = { ...nuevo }; delete sinAi.ai;
+  assert.deepEqual(Object.keys(sinAi).sort(), Object.keys(suyo).filter((k) => k in sinAi || true).sort().filter((k) => k in sinAi), 'ninguna clave de mas ni de menos');
+});
+await ok('los margenes de la hoja cuentan: con margenes angostos el mismo boton deja sitio al lado y no pide aire', () => {
+  const p = { ...PARAM, letras: 37, icono: true };
+  assert.equal(E.necesitaAire({ ...p, margenes: { izq: 30, der: 30 } }), true);
+  assert.equal(E.necesitaAire({ ...p, margenes: { izq: 10, der: 10 } }), false);
+  assert.equal(E.necesitaAire({ ...p, margenes: { izq: NaN, der: -4 } }), E.necesitaAire(p), 'margenes que no sirven: los de siempre');
+  assert.equal(E.necesitaAire({ ...p, margenes: { izq: 80, der: 80 } }), false, 'sin columna no se inventa nada');
+  assert.equal(E.necesitaAire({ ...p, margenes: 'x' }), E.necesitaAire(p));
+});
+await ok('el aspecto con «ai» cabe en su tope (700 letras) y se lee de vuelta; el enlace lo acepta el lector y los filtros del enlace privado', () => {
+  const n = nodoDe(ANCHO, { ...hoja, notas: libro('') });
+  assert.equal(B.aspectoDeCodigo(B.codigoDeAspecto({ ...aspectoDe(n.attrs.href) })).ai, 1);
+  assert.ok(B.esEnlaceBoton(n.attrs.href));
+  assert.ok(hrefDeHoja(n.attrs.href) && PE.enlaceDePagina({ rect: [1, 1, 20, 10], href: n.attrs.href }, 100, 200, 1));
+  const peor = { e: 'duolingo', f: '#58cc02', c: '#ffffff', s: '#46a302', lh: 0.0123, rr: 0.00789, n: 1, x: 'W'.repeat(120), i: 'a'.repeat(24), l: 'izq', fu: 'A'.repeat(60), fs: 0.01755, pf: '#fbf8f1', k: 'Prompt copiado', bw: 0.00378, bc: '#123456', bl: 'rayado', o: 99, q: 'p', ef: 0, ai: 1 };
+  const c = B.codigoDeAspecto(peor);
+  assert.ok(c, 'cabe');
+  console.log(`      (el peor aspecto con «ai»: ${c.length} de ${B.ASPECTO_MAX})`);
+  assert.ok(c.length <= B.ASPECTO_MAX - 70, `${c.length} letras: sin margen`);
+  assert.equal(B.aspectoDeCodigo(c).ai, 1);
+});
+await ok('lo que llega con «ai» mal puesto se tira y el boton sigue siendo el de siempre', () => {
+  for (const extra of [{ ai: 2 }, { ai: '1' }, { ai: true }, { ai: null }, { ai: [1] }, { ai: 1, ef: 1 }, { ai: 1, ef: 9 }, { ai: 1 }]) {
+    const asp = B.aspectoDeCodigo(aCodigo({ e: 'relleno', x: 'Hola', ...extra }));
+    assert.ok(asp, JSON.stringify(extra));
+    assert.equal(asp.ai, undefined, JSON.stringify(extra));
+  }
+  const bien = B.aspectoDeCodigo(aCodigo({ e: 'relleno', x: 'Hola', ef: 0, ai: 1 }));
+  assert.equal(bien.ai, 1);
+  assert.deepEqual(E.deSello(bien), { instruccion: true, anillos: true });
 });
 
 console.log('\nel archivo de la regla');

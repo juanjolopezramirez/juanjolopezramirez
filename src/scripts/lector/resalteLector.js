@@ -15,13 +15,15 @@
 
    LOS BOTONES (etapa E2 de los efectos de los botones, lector/efectoBotonLector.js) comparten este mismo reloj: una entrada por
    boton en `agregarBoton`. Cuando llega su hoja se le dice que se coloque (`alLlegar`, tambien con «menos movimiento»: la instruccion
-   se queda) y salen sus dos anillos, UNA vez por boton y por visita (`memoria`: las claves que ya salieron, que pasa de un
-   reencuadernado al siguiente), en orden de lectura, hasta 420 ms entre un boton y otro, despues de la tinta y el pincel de las notas
+   se queda) y salen sus dos anillos CADA vez que la hoja llega a la vista (tambien al volver a leerla; decision de Juanjo, 2026-12-08). `memoria`
+   (las claves que ya salieron) pasa de un reencuadernado al siguiente mientras la hoja sigue a la vista, para no repetirlos; salir de la
+   vista los olvida. En orden de lectura, hasta 420 ms entre un boton y otro, despues de la tinta y el pincel de las notas
    de esa misma hoja (un solo tren). Con «menos movimiento» o con la pestaña escondida no salen (al volver, si).
-   El tren de un pliego entero dura como mucho unos 4,5 s (WCAG 2.2.2): a lo mas 10 botones suenan (los demas quedan apuntados, no
-   salen) y el paso baja de 420 ms si hace falta. Se callan al tocar la hoja, al pulsar una tecla o al llegar el foco a un boton
+   El tren de un pliego entero dura como mucho unos 4,7 s del primer arranque al fin del ultimo anillo (WCAG 2.2.2), contando el retraso de
+   las notas y las dos hojas: a lo mas 10 botones suenan (los demas quedan apuntados, no salen), el paso baja de 420 ms si hace falta y
+   ningun anillo arranca despues del tope. Al salir una hoja de la vista se cancelan sus anillos en camino. Se callan al tocar la hoja, al pulsar una tecla o al llegar el foco a un boton
    (`pararAnillos`); lo que se callo asi queda apuntado (ya se invito), pero lo que se corta porque la pestaña se esconde, porque
-   se pidio quieto o porque se cierra el libro NO: esos botones aun no sonaron y sonaran en la visita. */
+   se pidio quieto o porque se cierra el libro NO: esos botones aun no sonaron y sonaran cuando vuelva a verse la hoja. */
 import {
   LUZ_BAJA_MS, LUZ_SUBE_MS, asegurarDefs, crearResalte, planDeLuz, resalteDeNota
 } from './resalteNota.js';
@@ -38,6 +40,7 @@ export const ANILLOS_PASO_MS = 420;
 export const ANILLOS_POR_PLIEGO = 10;
 const ANILLOS_TREN_MS = 2300;        // lo que ocupa, como mucho, el espacio entre el primer boton y el ultimo de un tren
 const ANILLO_MS = 1150;
+const ANILLOS_PLIEGO_MS = 4700;      // del primer arranque al fin del ultimo anillo de un pliego (WCAG 2.2.2: unos 5 s), contando las notas y las dos hojas
 const ANILLOS_ESPERA_MS = 800;       // lo que tarda en posarse una hoja que acaba de girar (850 ms): los anillos no salen sobre la hoja en el aire
 const reducido = (v) => !!v && typeof v.matchMedia === 'function' && v.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -52,7 +55,8 @@ export class ControlResalte {
     this.anillosVivos = new Set();
     this.entradas = [];
     this.visibles = new Set();
-    this.vistas = new WeakSet();
+    this.vistas = new WeakSet();         // hojas cuyas notas ya entraron (tinta y pincel: UNA vez por hoja)
+    this.botonesEn = new WeakSet();      // hojas a la vista cuyos botones ya recibieron su llegada (se olvida al salir de la vista)
     this.animaciones = new Set();
     this.cuenta = 0;
     this.relojes = new Map();
@@ -105,7 +109,7 @@ export class ControlResalte {
     /* Las hojas que llegan juntas (un pliego) entran en orden de lectura: la de la izquierda primero, y el tren de los anillos sigue */
     const llegan = [];
     for (const x of lista) {
-      if (x.isIntersecting) { this.visibles.add(x.target); llegan.push(x.target); } else this.visibles.delete(x.target);
+      if (x.isIntersecting) { this.visibles.add(x.target); llegan.push(x.target); } else this.salio(x.target);
     }
     llegan.sort((a, b) => this.paginaDe(a) - this.paginaDe(b));
     const lote = this.nuevoLote(llegan);
@@ -115,8 +119,30 @@ export class ControlResalte {
   /* El tren de lo que llega junto (un pliego): cuantos botones suenan (`max`, 10) y cuanto tarda uno en seguir al otro (`paso`: 420 ms, o
      menos si son muchos, para que el tren entero no pase de unos 4,5 s) */
   nuevoLote(hojas) {
-    const n = Math.min(ANILLOS_POR_PLIEGO, this.botones.filter((b) => hojas.includes(b.pg) && b.anillo && b.escala && !this.memoria.has(b.clave)).length);
-    return { k: 0, max: ANILLOS_POR_PLIEGO, paso: n > 1 ? Math.min(ANILLOS_PASO_MS, ANILLOS_TREN_MS / (n - 1)) : ANILLOS_PASO_MS };
+    const suenan = this.botones.filter((b) => hojas.includes(b.pg) && b.anillo && b.escala && !this.memoria.has(b.clave));
+    const n = Math.min(ANILLOS_POR_PLIEGO, suenan.length);
+    /* `base`: el primer arranque del pliego (la hoja que antes empieza, segun sus notas): de ahi se cuenta el presupuesto */
+    const base = suenan.length ? Math.min(...suenan.map((b) => this.inicioDe(b.pg))) : ANILLOS_ESPERA_MS;
+    return { k: 0, max: ANILLOS_POR_PLIEGO, base, paso: n > 1 ? Math.min(ANILLOS_PASO_MS, ANILLOS_TREN_MS / (n - 1)) : ANILLOS_PASO_MS };
+  }
+
+  /* Las notas con tinta o pincel de una hoja, y cuando pueden empezar sus botones (despues de que acaben de entrar) */
+  notasDe(pg) { return this.entradas.filter((e) => e.pg === pg && e.caja && (e.datos.estilo === 'tinta' || e.datos.estilo === 'pincel')).length; }
+  inicioDe(pg) { const n = this.notasDe(pg); return ANILLOS_ESPERA_MS + (n ? n * 190 + 300 : 0); }
+
+  /* Una hoja sale de la vista: sus botones quedan sin apuntar, y la proxima vez que llegue (volver a leerla) sus anillos suenan otra vez.
+     Las notas no: su tinta y su pincel son de una vez por hoja. */
+  salio(pg) {
+    this.visibles.delete(pg);
+    this.botonesEn.delete(pg);
+    for (const b of this.botones) if (b.pg === pg) this.memoria.delete(b.clave);
+    /* Los anillos de esa hoja que iban en camino se cancelan y se retiran (los de la otra hoja del pliego siguen) */
+    for (const v of [...this.anillosVivos]) {
+      if (v.pg !== pg) continue;
+      for (const a of v.anims) { try { a.cancel(); } catch { /* ya no esta */ } }
+      if (typeof v.el.remove === 'function') v.el.remove();
+      this.anillosVivos.delete(v);
+    }
   }
 
   /* El numero de pagina de una hoja (el orden de lectura), por lo que tiene registrado */
@@ -127,14 +153,18 @@ export class ControlResalte {
 
   /* La entrada de la tinta y del pincel: una vez por hoja, en orden de lectura */
   entrar(pg, lote = this.nuevoLote([pg])) {
-    if (this.vistas.has(pg)) return;
+    const notasNuevas = !this.vistas.has(pg), botonesNuevos = !this.botonesEn.has(pg);
+    if (!notasNuevas && !botonesNuevos) return;
     this.vistas.add(pg);
+    this.botonesEn.add(pg);
     /* Hasta aqui la tinta y el pincel estan escondidos (resalte.css): asi no se ven enteros un cuadro antes de empezar a entrar */
-    for (const e of this.entradas) if (e.pg === pg && e.caja && e.caja.dataset) e.caja.dataset.listo = '1';
-    /* Los botones de la hoja colocan su instruccion (tambien con «menos movimiento») y sacan sus anillos */
-    for (const b of this.botones) if (b.pg === pg && typeof b.alLlegar === 'function') b.alLlegar();
-    this.anillar(pg, lote, this.entradas.filter((e) => e.pg === pg && e.caja && (e.datos.estilo === 'tinta' || e.datos.estilo === 'pincel')).length);
-    if (this.quieto()) return;
+    if (notasNuevas) for (const e of this.entradas) if (e.pg === pg && e.caja && e.caja.dataset) e.caja.dataset.listo = '1';
+    /* Los botones de la hoja colocan su instruccion (tambien con «menos movimiento») y sacan sus anillos: CADA vez que la hoja llega */
+    if (botonesNuevos) {
+      for (const b of this.botones) if (b.pg === pg && typeof b.alLlegar === 'function') b.alLlegar();
+      this.anillar(pg, lote);
+    }
+    if (!notasNuevas || this.quieto()) return;
     const mias = this.entradas.filter((e) => e.pg === pg && e.caja && e.caja.isConnected).sort((a, b) => (a.lugar.y - b.lugar.y) || (a.lugar.x - b.lugar.x));
     let i = 0;
     for (const e of mias) {
@@ -166,26 +196,30 @@ export class ControlResalte {
 
   /* ---- Los anillos de los botones ----
      Los de una hoja, en orden de lectura (de arriba abajo, y de izquierda a derecha en el mismo renglon). `lote` cuenta los botones de
-     lo que llego junto (un pliego): 420 ms entre uno y otro. `notas`: cuantas notas con tinta o pincel tiene esta hoja: los anillos
-     esperan a que acaben de entrar. Cada boton una sola vez por visita (`memoria`). */
-  anillar(pg, lote, notas = 0) {
+     lo que llego junto (un pliego): 420 ms entre uno y otro. Las notas con tinta o pincel de esta hoja (`inicioDe`): los anillos
+     esperan a que acaben de entrar, sin pasar del presupuesto del pliego. Cada boton suena CADA vez que su hoja llega a la vista (tambien al volver a leerla); `memoria` solo
+     dice cuales ya sonaron mientras su hoja sigue a la vista, para que un reencuadernado (cambio de tamaño) no los repita. */
+  anillar(pg, lote) {
     if (this.parado || this.quieto() || (this.doc && this.doc.hidden)) return;
     const mios = this.botones.filter((b) => b.pg === pg && b.anillo && b.escala && !this.memoria.has(b.clave))
       .sort((a, b) => (a.lugar.y - b.lugar.y) || (a.lugar.x - b.lugar.x));
-    const inicio = ANILLOS_ESPERA_MS + (notas ? notas * 190 + 300 : 0);
+    const inicio = this.inicioDe(pg);
+    /* Ningun anillo arranca despues de `tope`: el ultimo acaba a mas tardar `ANILLOS_PLIEGO_MS` despues del primer arranque del pliego */
+    const tope = (typeof lote.base === 'number' ? lote.base : inicio) + ANILLOS_PLIEGO_MS - ANILLO_MS;
     for (const b of mios) {
       this.memoria.add(b.clave);
       /* Los que no caben en el tren quedan apuntados (ya no se invita en esta visita) pero no suenan */
       if (lote.k >= lote.max) continue;
-      const retraso = inicio + lote.k++ * lote.paso;
+      const arranque = inicio + lote.k++ * lote.paso;
       for (let i = 0; i < 2; i++) {
+        const retraso = Math.min(arranque + i * 210, tope);
         const el = b.anillo();
         if (!el || typeof el.animate !== 'function') continue;
-        const t = { duration: ANILLO_MS, delay: retraso + i * 210, fill: 'both' };
+        const t = { duration: ANILLO_MS, delay: retraso, fill: 'both' };
         const crece = el.animate([{ transform: `scale(${b.escala.sx}, ${b.escala.sy})` }, { transform: 'scale(1, 1)' }], { ...t, easing: SALE });
         /* Sube enseguida y se apaga pronto: en lo mas alto el anillo no se queda sobre la instruccion de al lado */
         const luz = el.animate([{ opacity: 0 }, { opacity: i ? 0.55 : 0.9, offset: 0.08 }, { opacity: i ? 0.15 : 0.3, offset: 0.4 }, { opacity: 0 }], { ...t, easing: 'ease-out' });
-        const vivo = { el, anims: [crece, luz], clave: b.clave };
+        const vivo = { el, anims: [crece, luz], clave: b.clave, pg };
         this.anillosVivos.add(vivo);
         luz.onfinish = () => { this.anillosVivos.delete(vivo); if (typeof el.remove === 'function') el.remove(); };
       }

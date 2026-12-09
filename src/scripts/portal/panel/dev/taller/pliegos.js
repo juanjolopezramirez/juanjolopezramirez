@@ -41,8 +41,11 @@ export function cantoDe(c, n, ancho) {
   return +(2 + ancho * 0.016 * Math.min(1, c / n)).toFixed(1);
 }
 
-/* Donde mira el libro cerrado: la tapa a la derecha, la contratapa a la izquierda; abierto, al centro */
+/* Donde mira el libro cerrado: la tapa a la derecha, la contratapa a la izquierda; abierto, al centro. Un libro de UNA sola hoja: la
+   libreria la dibuja en la mitad de la izquierda y no hay otra, asi que la camara la lleva al centro (como una contratapa: 'l'); antes
+   corria el libro al reves y la hoja se cortaba por la izquierda */
 export function ladoDe(i, n) {
+  if (n === 1) return 'l';
   const v = paginasDe(i, n);
   if (v.length === 1) return i <= 0 ? 'r' : 'l';
   return 'c';

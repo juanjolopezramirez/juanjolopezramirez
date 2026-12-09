@@ -21,10 +21,20 @@
    al libro cuando se pasa una hoja de otra manera. Un teclado que la mueve paso a paso cuenta como UN salto (no llena la pila).
 
    LOS LIBROS DEL LOMO Y DEL AVISO son del libro (ConfigPagina.lomo / .aviso): el lomo y las tapas se pintan de
-   lo que el autor eligio en la cinta, y el aviso (lo que dice y como se ve al tocar un boton) se cambia aqui mismo. */
+   lo que el autor eligio en la cinta, y el aviso (lo que dice y como se ve al tocar un boton) se cambia aqui mismo.
+
+   LOS EFECTOS DE LOS BOTONES (etapa E3): las copias de las hojas que se ven llevan, junto a cada boton de copiar o de abrir una pagina, lo
+   mismo que ve quien lee el libro (lector/efectoBotonLector.js, con el reloj comun de resalteLector.js): la instruccion, los anillos y la
+   respuesta, segun lo que el autor eligio en «Efectos…» (ConfigPagina.notas.botones). Van en la hoja, al lado de la copia (la copia es
+   inerte). La mesa de escribir no muestra nada. El aire que el PDF deja bajo un boton muy ancho tambien lo deja la mesa, y aqui la
+   instruccion cae en el. */
 import { apilarVuelta, barraDePliego, cantoDe, lomoDe, ladoDe, paginaDelContenido, paginasDe, pliegoALaVuelta, pliegoDe, pliegoDeBarra, pliegoVecino, planDeViaje, sacarVuelta, ventana } from './pliegos.js';
 import { SelectorColor } from './SelectorColor.js';
-import { enlaceDeBoton } from '../../../../contenido/taller/tipos/boton.js';
+import { EVENTO_AIRE, aireDeBoton, botonIncompleto, contextoDeConfig, enlaceDeBoton } from '../../../../contenido/taller/tipos/boton.js';
+import { CON_INSTRUCCION, categoriaDeBoton, deLibro, interruptores } from '../../../../lector/efectoBoton.js';
+import { armarEfecto, textoDeInstruccion, textoDeRespuesta } from '../../../../lector/efectoBotonLector.js';
+import { ControlResalte } from '../../../../lector/resalteLector.js';
+import { EfectosBotones } from './EfectosBotones.js';
 import { sombraDe } from '../../../../contenido/taller/aspectoBoton.js';
 import { esRutaDelLomo, estiloDeLomo } from '../../../../contenido/taller/LomoLibro.js';
 import { AVISO_CASOS, colorDeAviso, limpiarAviso, textoDeAviso } from '../../../../contenido/taller/AvisoLibro.js';
@@ -34,6 +44,12 @@ const LIGERA = 850, PESADA = 1300, CALMA = 300;   // lo que tarda una hoja (ms):
 const RAPIDA = 95, RAPIDA_DURA = 150;            // y cuando pasan muchas seguidas
 const TOPE_VIAJE = 10;                            // pliegos que giran de verdad en un viaje; el resto se salta
 const FRANJA_SALE_MS = 220;
+const sinRaton = () => !matchMedia('(hover: hover) and (pointer: fine)').matches;
+/* #rrggbb de un color que da el navegador («rgb(…)»), o '' */
+const hexDe = (c) => {
+  const m = /^rgba?\(\s*(\d{1,3})[ ,]+(\d{1,3})[ ,]+(\d{1,3})/.exec(String(c || ''));
+  return m ? '#' + [m[1], m[2], m[3]].map((v) => Math.min(255, Number(v)).toString(16).padStart(2, '0')).join('') : '';
+};
 /* La libreria se pide una vez, y solo al abrir el primer libro */
 let libreria = null;
 const traerLibreria = () => {
@@ -117,6 +133,22 @@ export class VistaLibro {
     this.menuIr.parentElement.addEventListener('focusout', (e) => { if (!this.menuIr.hidden && !this.menuIr.parentElement.contains(e.relatedTarget)) this.cerrarIr(false); });
     this.bAviso.addEventListener('click', () => this.abrirAviso());
     this.prepararAviso();
+    /* «Efectos…»: su boton lo pone el codigo junto a «Aviso…» (el marcado del Taller no cambia) */
+    this.manos = new WeakMap();           // boton de una copia (sus datos) → su mano de efectos (lector/efectoBotonLector.js)
+    this.efectosPg = new Map();           // pagina → { reloj, manos, hoja }
+    this.memoriaEf = new Set();           // los botones cuyos anillos ya salieron en esta visita
+    this.respEf = { tocados: new Set() };  // los botones que ya respondieron en esta visita (un reencuadernado conserva su respuesta)
+    this.marcaEf = 1;                     // cambia cuando el autor cambia los efectos: las copias se visten otra vez
+    this.tiraEf = new WeakMap();          // boton de la tira → donde dice su instruccion
+    this.bEfectos = crear('button', 'tal-btn', tx.efAbrir);
+    this.bEfectos.type = 'button';
+    this.bEfectos.title = tx.efAyuda;
+    this.bAviso.after(this.bEfectos);
+    this.bEfectos.addEventListener('click', () => this.abrirEfectos());
+    this.efectos = new EfectosBotones({
+      tx, padre: caja, leer: () => { const c = this.config(); return c && c.notas && typeof c.notas.botones === 'string' ? c.notas.botones : null; },
+      puede: () => this.libroDe.puedeCambiar(), alGuardar: (botones) => this.guardarEfectos(botones), alDecir: (t) => this.avisar('copiado', t)
+    });
     this.pintarPref();
 
     /* Un clic es un clic solo si el dedo no arrastro: despues de arrastrar una hoja tambien llega «click» */
@@ -125,6 +157,8 @@ export class VistaLibro {
       if (e.button === 0) this.pesarConRaton(e);
     });
     this.escena.addEventListener('click', (e) => {
+      /* La instruccion de un boton (lector/efectoBotonLector.js) hace lo del boton por si misma: no gira la hoja */
+      if (e.target && e.target.closest && e.target.closest('.flip__eb-dice')) { this.abajo = null; return; }
       const a = this.abajo;
       this.abajo = null;
       if (this.cierraLista) { this.cierraLista = false; return; }
@@ -199,6 +233,7 @@ export class VistaLibro {
     clearTimeout(this.espera);
     clearTimeout(this.tResize);
     clearTimeout(this.relojAviso);
+    clearTimeout(this.relojAire);
     this.frenarViaje();
     this.pendiente = null;
     this.cola = 0;
@@ -206,6 +241,9 @@ export class VistaLibro {
     this.arrastrandoBarra = false;
     this.cerrarIr(false);
     if (this.dAviso.open) this.dAviso.close();
+    this.efectos.cerrar();
+    this.quitarEfectos();
+    this.memoriaEf.clear();
     if (this.ac) { this.ac.abort(); this.ac = null; }
     this.desmontar();
     this.pintarVuelta();
@@ -224,6 +262,7 @@ export class VistaLibro {
 
   desmontar() {
     this.alzarBoton(true);
+    this.quitarEfectos();
     this.frenarViaje();
     /* Lo que se pidio para el libro de antes no se le hace al nuevo: saltaria sin que nadie lo pidiera */
     this.pendiente = null;
@@ -382,6 +421,7 @@ export class VistaLibro {
       if (quiere.has(i)) continue;
       c.remove();
       this.vivas.delete(i);
+      this.quitarEfectos(i);
     }
     for (const i of quiere) {
       if (this.vivas.has(i) || !this.hojas[i] || !this.mesa.paginas[i]) continue;
@@ -733,6 +773,8 @@ export class VistaLibro {
     this.libro.style.setProperty('--cam-ms', Math.round(ms || 0) + 'ms');
     this.libro.style.translate = (lado === 'r' ? -this.pw / 2 : lado === 'l' ? this.pw / 2 : 0) + 'px 0';
     this.libro.dataset.at = v[0] === 0 ? 'front' : v.length === 1 ? 'back' : 'open';
+    /* Un libro de una sola hoja: sin carton ni media hoja vacia a su derecha (taller-efecto-boton.css) */
+    if (n === 1) this.libro.dataset.una = ''; else delete this.libro.dataset.una;
     const px = (c) => cantoDe(c, n, this.pw) + 'px';
     this.libro.style.setProperty('--stack-l', px(v[0] === 0 ? 0 : v[0]));
     this.libro.style.setProperty('--stack-r', px(n - 1 - v[v.length - 1]));
@@ -863,6 +905,9 @@ export class VistaLibro {
     if (!e.isTrusted || (e.pointerType === 'mouse' && e.button !== 0) || !this.fb || !this.escena.contains(e.target) || !this.quieto()) return;
     const b = this.botonEn(e);
     if (!b) return;
+    /* El pulso de la luz de los efectos nace donde cae el dedo */
+    const mano = this.manos.get(b.d);
+    if (mano) mano.tocar(e);
     this.alzarBoton(true);
     const el = b.el, s = sombraDe(b.d);
     const antes = { translate: el.style.translate, scale: el.style.scale, sombra: el.style.boxShadow, transicion: el.style.transition };
@@ -920,22 +965,23 @@ export class VistaLibro {
 
   /* Lo que hace un boton: abre su enlace (solo https) o copia su texto. Y lo dice. */
   tocarBoton(d) {
-    if (d.accion === 'copiar' && d.copia) this.copiar(d.copia);
-    else if (d.accion === 'enlace' && enlaceDeBoton(d.enlace)) this.abrirEnlace(enlaceDeBoton(d.enlace));
+    if (d.accion === 'copiar' && d.copia) this.copiar(d.copia, d);
+    else if (d.accion === 'enlace' && enlaceDeBoton(d.enlace)) this.abrirEnlace(enlaceDeBoton(d.enlace), d);
     else this.avisar('falla', this.tx.vlBotonVacio);
   }
 
-  async copiar(texto) {
+  async copiar(texto, d) {
     let bien = false;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(texto); bien = true; }
     } catch (e) { bien = false; }
     /* El aviso dice que se copio, y ya: no repite lo copiado. Su texto lo cambia el autor en «Aviso…». */
     this.avisar(bien ? 'copiado' : 'falla');
+    if (bien && d) this.respondio(d);
   }
 
   /* Un enlace de verdad, en otra pestaña y sin darle a la pagina de origen (noopener) */
-  abrirEnlace(url) {
+  abrirEnlace(url, d) {
     /* Dos aperturas casi juntas (un toque que llega dos veces, un dedo nervioso) no abren dos pestañas */
     const ahora = performance.now();
     if (this.ultimoEnlace != null && ahora - this.ultimoEnlace < 600) return;
@@ -949,6 +995,15 @@ export class VistaLibro {
     a.click();
     a.remove();
     this.avisar('enlace');
+    if (d) this.respondio(d);
+  }
+
+  /* Un boton hizo lo suyo: su instruccion se va y queda la respuesta (en la hoja y en la tira de abajo), como en el lector */
+  respondio(d) {
+    const m = this.manos.get(d);
+    if (m) m.responder(true);
+    const t = this.tiraEf.get(d), cat = categoriaDeBoton(d);
+    if (t && CON_INSTRUCCION.includes(cat)) t.textContent = textoDeRespuesta(cat, (k) => this.tx.efLector[k] || '');
   }
 
   /* Debajo del libro, los botones de las hojas que se ven, como botones de verdad: el teclado los alcanza */
@@ -960,12 +1015,113 @@ export class VistaLibro {
     this.tiraLista.replaceChildren(...lista.map(({ d }) => {
       const b = crear('button', 'tal-btn', d.texto || tx.vlBotonSinTexto);
       b.type = 'button';
-      const nombre = `${d.texto || tx.vlBotonSinTexto}: ${d.accion === 'copiar' ? `${tx.vlBotonCopia}${d.copia ? ` «${textoCorto(d.copia)}»` : ''}` : tx.vlBotonEnlace}`;
+      /* Lo que dice el lector junto a este boton («Haz clic para copiar»), si el autor no apago su instruccion */
+      const cat = categoriaDeBoton(d), dicho = this.instruccionDe(d);
+      if (dicho) { const e = crear('span', 'tal-vl-ef', dicho); e.setAttribute('aria-hidden', 'true'); b.append(e); this.tiraEf.set(d, e); }
+      const nombre = `${d.texto || tx.vlBotonSinTexto}: ${d.accion === 'copiar' ? `${cat === 'prompt' ? tx.efCopiaPrompt : tx.vlBotonCopia}${d.copia ? ` «${textoCorto(d.copia)}»` : ''}` : tx.vlBotonEnlace}`;
       b.title = nombre;
       b.setAttribute('aria-label', nombre);
       b.addEventListener('click', () => this.tocarBoton(d));
       return b;
     }));
+    this.vestirBotones();
+  }
+
+  /* ---- Los efectos de los botones ---- */
+  efectosDe(cat) {
+    const c = this.config();
+    return interruptores(deLibro(c && c.notas ? c.notas.botones : '')[cat]);
+  }
+
+  /* La instruccion de un boton, o '' (no es de las que tienen, o el autor la apago) */
+  instruccionDe(d) {
+    const cat = categoriaDeBoton(d);
+    if (!CON_INSTRUCCION.includes(cat) || botonIncompleto(d) || !this.efectosDe(cat).instruccion) return '';
+    return textoDeInstruccion(cat, !sinRaton(), (k) => this.tx.efLector[k] || '');
+  }
+
+  /* Viste las copias de las hojas que se ven (las que ya tienen medida): una vez por hoja y por cambio de efectos. Una hoja que aun no se ve
+     (o se esta moviendo) se intenta en el proximo reposo. Los efectos van en la hoja, despues de la copia (que es inerte). */
+  vestirBotones() {
+    if (!this.fb || this.caja.hidden || this.viaje) return;
+    const cfg = this.config(), ctx = contextoDeConfig(cfg);
+    if (!ctx) return;
+    const e = deLibro(ctx.botones), quieto = this.calma.matches;
+    /* Los anillos suenan CADA vez que llega una hoja (como en el lector): lo que salio de la vista se olvida; lo que sigue a la vista no se repite */
+    const aqui = new Set(paginasDe(this.pliego, this.n).map(String));
+    for (const k of [...this.memoriaEf]) if (!aqui.has(k.split(':')[0])) this.memoriaEf.delete(k);
+    for (const pg of paginasDe(this.pliego, this.n)) {
+      const hoja = this.hojas[pg], c = this.vivas.get(pg);
+      if (!hoja || !c || c.dataset.ef === String(this.marcaEf)) continue;
+      const R = c.getBoundingClientRect();
+      if (!(R.width > 0 && R.height > 0)) continue;
+      c.dataset.ef = String(this.marcaEf);
+      this.quitarEfectos(pg);
+      const lista = [...c.querySelectorAll('.boton')].map((el) => ({ el, d: this.acciones.get(el) }))
+        .filter((x) => x.d && !botonIncompleto(x.d) && CON_INSTRUCCION.includes(categoriaDeBoton(x.d)));
+      if (!lista.length) continue;
+      const reloj = new ControlResalte({ memoria: this.memoriaEf }), manos = [];
+      const papel = hexDe(getComputedStyle(c).backgroundColor);
+      lista.forEach(({ el, d }, k) => {
+        const cat = categoriaDeBoton(d), r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+        if (!(r.width > 0 && r.height > 0)) return;
+        const L = { x: (r.left - R.left) / R.width, y: (r.top - R.top) / R.height, w: r.width / R.width, h: r.height / R.height };
+        const radio = (parseFloat(cs.borderTopLeftRadius) || 0) * this.esc;
+        const aspecto = { e: 'relleno', pf: papel, c: hexDe(cs.color), fs: ((parseFloat(cs.fontSize) || 12) * this.esc) / R.height, rr: radio >= r.height / 2 - 0.5 ? 1 : Math.min(0.9, radio / R.height) };
+        const ef = { categoria: cat, instruccion: interruptores(e[cat]).instruccion, anillos: interruptores(e[cat]).anillos && !quieto, brillo: interruptores(e[cat]).anillos, aire: aireDeBoton(d, ctx) > 0 };
+        /* El boton de verdad de esta hoja es el de la copia (inerte): el que recibe el toque de la instruccion es este, que hace lo mismo */
+        const control = crear('button');
+        control.type = 'button';
+        control.addEventListener('click', () => this.tocarBoton(d));
+        const mano = armarEfecto(document, {
+          pg: hoja, control, ef, aspecto, L, pw: R.width, ph: R.height, clave: `${pg}:${k}`, memoria: this.respEf, tl: (t) => this.tx.efLector[t] || '',
+          conRaton: () => !sinRaton(), quieto: () => this.calma.matches, controlResalte: reloj, p: pg
+        });
+        if (!mano) return;
+        manos.push(mano);
+        this.manos.set(d, mano);
+      });
+      this.efectosPg.set(pg, { reloj, manos, hoja });
+      reloj.mostrar(hoja);
+    }
+  }
+
+  /* Quita los efectos de una hoja (o de todas): para sus animaciones y saca sus capas */
+  quitarEfectos(pg) {
+    const quitar = (i, v) => {
+      v.reloj.parar();
+      for (const m of v.manos) m.parar();
+      for (const x of [...v.hoja.querySelectorAll(':scope > .flip__eb, :scope > .flip__eb-dice')]) x.remove();
+      this.efectosPg.delete(i);
+    };
+    if (pg === undefined) { for (const [i, v] of [...this.efectosPg]) quitar(i, v); return; }
+    const v = this.efectosPg.get(pg);
+    if (v) quitar(pg, v);
+  }
+
+  /* ---- «Efectos…» ---- */
+  abrirEfectos() {
+    if (this.caja.hidden) return;
+    this.efectos.abrir();
+  }
+
+  /* Guarda lo que eligio el autor por el camino de siempre (el libro entero se vuelve a guardar), vuelve a vestir las copias y avisa a la mesa: el
+     aire bajo los botones anchos cambia sus renglones (la mesa y el PDF cortan igual) */
+  guardarEfectos(botones) {
+    const cfg = this.config();
+    if (!cfg || !this.libroDe.puedeCambiar()) return false;
+    const bien = this.libroDe.cambiar({ notas: { ...cfg.notas, botones } }) === true;
+    if (!bien) return false;
+    this.memoriaEf.clear();
+    this.respEf.tocados.clear();
+    this.marcaEf++;
+    this.quitarEfectos();
+    this.vestirBotones();
+    document.dispatchEvent(new CustomEvent(EVENTO_AIRE));
+    /* La mesa vuelve a medir sus botones y, si el aire cambio sus renglones, las copias se rehacen */
+    clearTimeout(this.relojAire);
+    this.relojAire = setTimeout(() => { this.marcaEf++; this.refrescar(); this.pintarBotones(); }, 250);
+    return true;
   }
 
   /* ---- El aviso ---- */

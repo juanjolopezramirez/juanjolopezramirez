@@ -6,9 +6,36 @@
    el puntero (un solo Ctrl+Z por arrastre) y nunca sale de su hoja: `limites` mide la hoja donde cae su punto. */
 import { Node } from '@tiptap/core';
 import { cambiador } from './cambiar.js';
-import { botonIncompleto, claseDeBoton, claseSuelto, datos, estiloDeBoton, hijosDeBoton } from '../../../../../contenido/taller/tipos/boton.js';
+import { EVENTO_AIRE, botonIncompleto, claseDeBoton, claseSuelto, contextoDeConfig, datos, estiloDeAire, estiloDeBoton, hijosDeBoton } from '../../../../../contenido/taller/tipos/boton.js';
+import { ConfigPagina } from '../../../../../contenido/taller/ConfigPagina.js';
 import { armar, ponerEstilo } from '../../../../../contenido/taller/armar.js';
 import { acotarSuelto, estiloSuelto } from '../../../../../contenido/taller/aspectoBoton.js';
+
+/* EL AIRE bajo un boton muy ancho (efectos de los botones, etapa E3): el PDF deja un renglon de aire debajo de el para la instruccion del
+   lector (tipos/boton.js: estiloDeAire). La mesa lo deja IGUAL, con lo que dice la configuracion del libro: si no, la mesa y el PDF
+   cortarian las paginas distinto. Lo cambian la configuracion de la hoja (su estilo se vuelve a escribir) y la ventana «Efectos…» (el
+   evento de abajo); entonces cada boton en linea se vuelve a dibujar. */
+let ultimaConfig = null, ultimoContexto = null;
+function contextoDeLibro(mesa) {
+  try {
+    const src = mesa.config();
+    if (src && src === ultimaConfig) return ultimoContexto;
+    ultimoContexto = contextoDeConfig(new ConfigPagina(src));
+    ultimaConfig = src;
+    return ultimoContexto;
+  } catch (e) { return null; }
+}
+const repintores = new Set(), vigiladas = new WeakSet();
+let escuchando = false, relojAire = 0;
+const alCambiarAire = () => { clearTimeout(relojAire); relojAire = setTimeout(() => repintores.forEach((f) => f()), 0); };
+function vigilarAire(mesa) {
+  if (!escuchando) { escuchando = true; document.addEventListener(EVENTO_AIRE, alCambiarAire); }
+  const estilo = mesa && mesa.estilo;
+  if (estilo && typeof estilo === 'object' && typeof MutationObserver === 'function' && !vigiladas.has(estilo)) {
+    vigiladas.add(estilo);
+    new MutationObserver(alCambiarAire).observe(estilo, { childList: true, characterData: true, subtree: true });
+  }
+}
 
 const ATRIBUTOS = { texto: '', accion: 'enlace', que: 'texto', enlace: '', copia: '', fondo: '', color: '', alinear: '', icono: null, lado: 'izq', aspecto: null, suelto: null };
 const MM = 25.4 / 96;
@@ -55,12 +82,16 @@ export const Boton = Node.create({
           interior = null;
           dom.className = `boton${a.alinear ? ` boton--${a.alinear}` : ''}${claseDeBoton(a)}${falta}`;
           dom.replaceChildren(...hijos);
-          ponerEstilo(dom, estiloDeBoton(a));
+          ponerEstilo(dom, { ...estiloDeBoton(a), ...estiloDeAire(a, mesa ? contextoDeLibro(mesa) : null) });
         }
         if (elegido) dom.classList.add('ProseMirror-selectednode');
       };
       let actual = node, arrastrando = false, soltarArrastre = () => {};
       poner(node);
+      /* Un cambio de la hoja o de los efectos: el aire de este boton se calcula otra vez (si no esta en pantalla, ya no cuenta) */
+      const repintar = () => { if (dom.isConnected && !arrastrando) poner(actual); };
+      repintores.add(repintar);
+      if (mesa) vigilarAire(mesa);
 
       /* Lo que se le permite a un boton suelto: la caja del texto de su hoja, vista desde el punto de su parrafo (mm). El PDF
          recorta todo lo que cae fuera de esa caja (los margenes), asi que la mesa tampoco lo deja salir: lo que se ve aqui es lo
@@ -161,7 +192,7 @@ export const Boton = Node.create({
         },
         stopEvent: (e) => e.type === 'click' || e.type === 'mousedown' || (e.type === 'pointerdown' && !!actual.attrs.suelto) || (e.type === 'dragstart' && !!actual.attrs.suelto),
         ignoreMutation: () => true,
-        destroy() { soltarArrastre(); quitarOidos(); }
+        destroy() { soltarArrastre(); quitarOidos(); repintores.delete(repintar); }
       };
     };
   }

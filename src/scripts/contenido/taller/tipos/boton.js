@@ -4,7 +4,7 @@
 import { enlaceSeguro, texto } from '../../comun.js';
 import { enlaceDeCopia } from '../../../lector/copiaEnPdf.js';
 import { enlaceDeCopiaConAspecto, enlaceDeIr } from '../../../lector/botonEnPdf.js';
-import { categoriaDeBoton, sello } from '../../../lector/efectoBoton.js';
+import { CON_INSTRUCCION, SIN_INSTRUCCION, aireEnPt, categoriaDeBoton, deLibro, necesitaAire, sello } from '../../../lector/efectoBoton.js';
 import { colorValido } from '../marcas.js';
 import { tintaPara } from '../colores.js';
 import { alineacion, el, txt } from './ayuda.js';
@@ -72,12 +72,39 @@ const RADIO_BASE_EM = 0.45;                          // .libro .boton { border-r
 const LETRA_BASE_EM = 0.95;                          // .libro .boton { font-size: .95em }
 const COPIADO = { es: 'Copiado', en: 'Copied' };
 const PROMPT_COPIADO = { es: 'Prompt copiado', en: 'Prompt copied' };
-export function aspectoParaEnlace(o, estilo = {}) {
+/* La letra del boton en pt: la que pide su estilo (un boton de pagina libre), o .95 del cuerpo del libro */
+const tamanoPtDe = (c, estilo) => (/^\d+(?:\.\d+)?pt$/.test((estilo && estilo['font-size']) || '') ? parseFloat(estilo['font-size']) : (Number(c && c.cuerpo && c.cuerpo.tamanoPt) || 11) * LETRA_BASE_EM);
+
+/* EL AIRE bajo un boton muy ancho (lector/efectoBoton.js, «El aire bajo un boton muy ancho»): los pt de margen de abajo que se le dejan,
+   o 0 si no hace falta. Solo en un libro de ahora (con lo que pidio para sus botones), con la instruccion de su categoria encendida, en
+   un boton que va en su renglon (no suelto) y cuya instruccion, con la misma cuenta del lector, solo cabria debajo. `c`: { paginaMm,
+   cuerpo, botones }, lo que arma el libro; la mesa pasa lo mismo desde su configuracion (nodos/boton.js): si no, la mesa y el PDF
+   cortarian las paginas distinto. */
+export function aireDeBoton(o, c = contexto, estilo = {}) {
+  if (!o || typeof o !== 'object' || !c || !c.paginaMm || typeof c.botones !== 'string' || o.suelto || botonIncompleto(o)) return 0;
+  const cat = categoriaDeBoton(o);
+  if (!CON_INSTRUCCION.includes(cat) || (deLibro(c.botones)[cat] & SIN_INSTRUCCION) !== 0) return 0;
+  const tamPt = tamanoPtDe(c, estilo), i = limpiarIcono(o.icono);
+  return necesitaAire({ categoria: cat, anchoMm: Number(c.paginaMm.anchoMm), altoMm: Number(c.paginaMm.altoMm), margenes: c.paginaMm.margenes, tamPt, letras: Array.from(o.texto || '').length, icono: !!i, solo: !!i && o.lado === 'solo', alinear: o.alinear })
+    ? aireEnPt(tamPt) : 0;
+}
+/* Lo que arma el libro para sus botones, desde la configuracion de la hoja (ConfigPagina): la mesa y «Ver como libro» pasan lo mismo que hoja.js */
+export const contextoDeConfig = (cfg) => (cfg && typeof cfg === 'object'
+  ? { paginaMm: { anchoMm: cfg.anchoMm, altoMm: cfg.altoMm, margenes: cfg.margenes }, cuerpo: cfg.cuerpo, botones: cfg.notas && typeof cfg.notas.botones === 'string' ? cfg.notas.botones : '' }
+  : null);
+/* Se dice cuando cambia algo que mueve el aire (la ventana «Efectos…»): la mesa vuelve a dibujar sus botones en linea */
+export const EVENTO_AIRE = 'taller:aire-de-botones';
+export function estiloDeAire(o, c = contexto, estilo = {}) {
+  const pt = aireDeBoton(o, c, estilo);
+  return pt > 0 ? { 'margin-bottom': `${pt}pt` } : {};
+}
+
+export function aspectoParaEnlace(o, estilo = {}, { aire = false } = {}) {
   const c = contexto, p = c && c.paginaMm;
   const altoPt = p && Number(p.altoMm) > 0 ? Number(p.altoMm) * PT_POR_MM : 0;
   if (!altoPt) return null;
   const cuerpo = c.cuerpo || {};
-  const tamPt = /^\d+(?:\.\d+)?pt$/.test(estilo['font-size'] || '') ? parseFloat(estilo['font-size']) : (Number(cuerpo.tamanoPt) || 11) * LETRA_BASE_EM;
+  const tamPt = tamanoPtDe(c, estilo);
   const a = o.aspecto, s = sombraDe(o), x = {};
   x.e = a ? a.estilo : 'base';
   const hueco = esHueco(o);
@@ -101,6 +128,8 @@ export function aspectoParaEnlace(o, estilo = {}) {
   /* Los efectos (lector/efectoBoton.js): `q` si copia un prompt y `ef` con lo que el libro pidio para su categoria. Con `c.botones`
      sin definir (quien arma nodos sin un libro) no hay `ef`: el boton sale como siempre. */
   Object.assign(x, sello(categoriaDeBoton(o), c.botones));
+  /* `ai`: el Taller dejo un renglon de aire debajo de este boton (estiloDeAire): el lector dibuja ahi la instruccion si no cabe al lado */
+  if (aire && x.ef !== undefined && (x.ef & SIN_INSTRUCCION) === 0) x.ai = 1;
   return x;
 }
 /* Todo boton que abre un enlace, dentro de un libro, va por /ir/ (botonEnPdf.js; decision de Juanjo, 2026-12-08): asi el lector lo
@@ -109,8 +138,12 @@ export function aspectoParaEnlace(o, estilo = {}) {
 export const vaPorIr = (o) => o.accion === 'enlace' && !!o.enlace;
 
 export function piezaDeBoton(o, claseBase, estilo, web) {
-  const e = { ...estiloDeBoton(o), ...estilo }, hijos = hijosDeBoton(o), clase = claseBase + claseDeBoton(o);
-  const aspecto = web ? null : aspectoParaEnlace(o, estilo);
+  const hijos = hijosDeBoton(o), clase = claseBase + claseDeBoton(o);
+  /* El aire solo va en un boton de su renglon (ni suelto ni objeto de una pagina libre), en el PDF; se sella en su enlace (`ai`) */
+  const enLinea = !o.suelto && !/\bobj\b/.test(claseBase);
+  const aire = !web && enLinea ? aireDeBoton(o, contexto, estilo) : 0;
+  const aspecto = web ? null : aspectoParaEnlace(o, estilo, { aire: aire > 0 });
+  const e = { ...estiloDeBoton(o), ...(aspecto && aspecto.ai ? { 'margin-bottom': `${aire}pt` } : {}), ...estilo };
   if (o.accion === 'enlace' && o.enlace) {
     const ir = aspecto && vaPorIr(o) ? enlaceDeIr(o.enlace, aspecto) : null;
     return el('a', clase, hijos, { href: ir || o.enlace }, e);

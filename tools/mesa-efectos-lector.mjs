@@ -15,7 +15,7 @@
    A. Reposo: la instruccion al lado de cada boton (letra, sitio, sin pisar el texto de la hoja ni salirse de ella), anillos que salen
       una vez, el nombre de cada boton para quien no ve; en el telefono dice «Toca»; capturas de dia y de noche (tema del lector) con
       papel claro, oscuro y de color, a 1280 y 390 px.
-   B. Anillos: una sola vez por boton y por visita (volver a la hoja y reencuadernar no los repite), en orden de lectura, se callan al tocar la hoja.
+   B. Anillos: CADA vez que llega la hoja (volver a leerla los repite; reencuadernar la misma hoja no), en orden de lectura, se callan al tocar la hoja; el brillo quieto.
    C. Zona de toque: 24 x 24 px como minimo y ninguna zona pisa a otra.
    D. Respuestas: copiar un texto, copiar un prompt y abrir una pagina web (la instruccion se va, queda la respuesta 3 s y una sola
       voz para quien no ve); si no se puede copiar, la instruccion se queda.
@@ -29,7 +29,7 @@ import { mkdirSync } from 'node:fs';
 
 const PW = process.env.PLAYWRIGHT_CORE;
 const { chromium } = await import(PW ? (PW.startsWith('file:') ? PW : pathToFileURL(PW).href) : 'playwright-core');
-const BASE = process.env.BASE || 'http://127.0.0.1:4321', SHOTS = process.env.SHOTS || '', SOLO = (process.env.SOLO || 'ABCDEFG').toUpperCase();
+const BASE = process.env.BASE || 'http://127.0.0.1:4321', SHOTS = process.env.SHOTS || '', SOLO = (process.env.SOLO || 'ABCDEFGH').toUpperCase();
 const NAVEGADOR = process.env.NAVEGADOR === undefined ? 'chromium' : process.env.NAVEGADOR;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const raiz = new URL('../', import.meta.url);
@@ -60,6 +60,9 @@ function colores(estilo, papel) {
 }
 const B_ALTO = 54, B_FS = 23, B_LH = 6;
 /* Las paginas del libro «efectos». Cada boton: id, cat (texto | prompt | web), estilo, texto, align, ef, y lo que cambie del normal. */
+const REAL_TEXTO = 'Christmas with The Chosen: Holy Night';
+/* El aspecto del boton real, tal como esta en el libro del dueño; `ai` lo agrega el Taller al volver a sacar el PDF (etapa E3) */
+const ASPECTO_REAL = { e: 'duolingo', f: '#131732', c: '#ffffff', s: '#272f66', lh: 0.0063, rr: 0.01008, n: 1, x: REAL_TEXTO, i: 'video', l: 'izq', fu: 'Young Serif', fs: 0.01755, pf: '#fbfdff', ef: 0, ai: 1 };
 const btn = (id, cat, estilo, texto, o = {}) => ({ t: 'b', id, cat, estilo, texto, align: 'izq', ef: 0, ...o });
 const para = (s) => ({ t: 'p', s });
 const PAGINAS = [
@@ -73,6 +76,10 @@ const PAGINAS = [
   { papel: 'claro', items: [{ t: 'h', s: 'De antes' }, para(PARRAFO2), btn('v1', 'texto', 'duolingo', 'Copiar la frase', { n: 1, ef: null }), para(PARRAFO), btn('v2', 'web', 'duolingo', 'Abrir un enlace', { n: 1, ef: null }), para(PARRAFO2), btn('v3', 'texto', 'relleno', 'Copiar (sin escalón)', { ef: null })] },
   { papel: 'claro', items: [{ t: 'h', s: 'Apagados' }, para(PARRAFO2), btn('k1', 'texto', 'relleno', 'Sin instrucción', { ef: 1 }), para(PARRAFO), btn('k2', 'texto', 'relleno', 'Sin anillos', { ef: 2 }), para(PARRAFO2), btn('k3', 'prompt', 'relleno', 'Ninguno de los dos', { ef: 3 })] },
   { papel: 'claro', items: [{ t: 'h', s: 'Muchos' }, { t: 'rejilla', n: 45 }] },
+  { papel: 'claro', items: [{ t: 'h', s: 'Una hoja de relleno' }, para(PARRAFO)] },
+  /* El caso real del dueño («Jesús es la Razón», pagina 13): UN boton Duolingo de abrir una pagina con el icono video que llena toda la columna (rect del enlace en la hoja) */
+  { papel: 'claro', items: [{ t: 'h', s: 'Un boton muy ancho' }, para(PARRAFO2), { t: 'b', id: 'real', cat: 'web', estilo: 'duolingo', texto: REAL_TEXTO, n: 1, rect: { x: 0.2, y: 0.8156, w: 0.5982, h: 0.0403 }, ef: 0 }] },
+  { papel: 'claro', items: [{ t: 'h', s: 'Hoja de al lado' }, para(PARRAFO)] },
   { tapa: '#4a2a4f', items: [{ t: 'h', s: 'Fin' }] }
 ];
 const N = PAGINAS.length;
@@ -108,6 +115,11 @@ function dibujarEnNavegador(spec) {
       if (it.t === 'b') {
         const alto = it.alto || spec.alto, fs = it.fs || spec.fs, col = spec.col[it.id], lh = it.estilo === 'duolingo' ? spec.lh : 0;
         g.font = `${it.n ? 700 : 400} ${fs}px Georgia, serif`;
+        if (it.rect) {
+          const r = it.rect, y0 = Math.round(r.y * spec.H), alto0 = Math.round(r.h * spec.H), w0 = Math.round(r.w * spec.W), x1 = Math.round(r.x * spec.W);
+          caja(it.id, x1, y0, w0, alto0, Math.round(0.01755 * spec.H), 1, 'duolingo', it.texto, spec.col[it.id], Math.round(0.0063 * spec.H), 8);
+          continue;
+        }
         const w = it.ancho ? Math.round(ancho * it.ancho) : Math.min(ancho, Math.round(g.measureText(it.texto).width + 2.4 * fs + (it.cat === 'texto' || it.cat === 'prompt' ? 0 : 0)));
         const x0 = it.align === 'centro' ? Math.round((spec.W - w) / 2) : it.align === 'der' ? spec.W - spec.M - w : spec.M;
         const r = it.estilo === 'pildora' ? alto / 2 : it.estilo === 'duolingo' ? 18 : Math.round(0.45 * fs);
@@ -134,7 +146,7 @@ const ctxBase = await nav.newContext({ viewport: { width: 1280, height: 800 } })
 const dibujo = await ctxBase.newPage();
 await dibujo.goto('about:blank');
 const col = {};
-for (const pg of PAGINAS) for (const it of pg.items || []) if (it.t === 'b') col[it.id] = colores(it.estilo, pg.papel);
+for (const pg of PAGINAS) for (const it of pg.items || []) if (it.t === 'b') col[it.id] = it.id === 'real' ? { f: '#131732', c: '#ffffff', s: '#272f66' } : colores(it.estilo, pg.papel);
 col.r = colores('relleno', 'claro');
 const hechas = await dibujo.evaluate(`(${dibujarEnNavegador.toString()})(${JSON.stringify({ paginas: PAGINAS, papeles: PAPELES, tintas: TINTA, W, H, M, alto: B_ALTO, fs: B_FS, lh: B_LH, col })})`);
 
@@ -149,6 +161,7 @@ function hojasDe(viejo) {
       if (it.cat !== 'web') a.k = it.cat === 'prompt' ? 'Prompt copiado' : 'Copiado';
       if (it.cat === 'prompt') a.q = 'p';
       if (!viejo && it.ef !== null) a.ef = it.ef;
+      if (it.id === 'real') Object.assign(a, ASPECTO_REAL, viejo ? { ef: undefined, ai: undefined } : {});
       const href = it.cat === 'web' ? B.enlaceDeIr('https://example.com/' + L.id, a) : B.enlaceDeCopiaConAspecto(it.cat === 'prompt' ? COPIA_PROMPT : COPIA_TEXTO, a);
       return { x: L.x, y: L.y, w: L.w, h: L.h, href };
     });
@@ -187,7 +200,7 @@ async function contexto({ ancho = 1280, alto = 800, tema = 'claro', quieto = fal
     window.__anillos = { creados: 0, porHoja: {} }; window.__tintes = 0; window.__pausarAnillos = ${pausar};
     new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.classList && n.classList.contains('eb-tinte')) window.__tintes++; else if (n.classList && n.classList.contains('eb-anillo')) { if (window.__pausarAnillos) n.getAnimations().forEach((a) => a.pause()); window.__anillos.creados++; const pg = n.closest('.flip__page'); const k = pg ? Array.from(pg.parentElement.children).indexOf(pg) + ':' + (pg.dataset.i || '') : '?'; window.__anillos.porHoja[k] = (window.__anillos.porHoja[k] || 0) + 1; } }).observe(document, { childList: true, subtree: true });`);
   await ctx.route('https://example.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>ok</title>ok' }));
-  /* Recursos: las imagenes y el pages.json de «ahava» son los de prueba (el libro de 11 paginas de las hojas de arriba) */
+  /* Recursos: las imagenes y el pages.json de «ahava» son los de prueba (las hojas de arriba; Recursos solo lee las 11 primeras: «Muchos» y su relleno van antes del caso del dueño) */
   await ctx.route(/\/books\/ahava\/es\/.*/, (r) => {
     const u = new URL(r.request().url());
     if (u.pathname.endsWith('pages.json')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(HOJAS.nuevo) });
@@ -297,13 +310,17 @@ async function capturas() {
   for (const tema of ['claro', 'oscuro']) {
     const etq = tema === 'claro' ? 'dia' : 'noche';
     for (const [ancho, alto, tactil] of [[1280, 800, false], [390, 780, true]]) {
-      const ctx = await contexto({ ancho, alto, tema, tactil });
+      const ctx = await contexto({ ancho, alto, tema, tactil, dsf: 2 });
       const paginas = ancho > 600 ? [[1, 'papel-claro-y-oscuro'], [3, 'papel-crema-y-salmon'], [5, 'papel-pizarra-y-apretado'], [7, 'de-antes-y-apagados']] : [[1, 'p1-claro'], [2, 'p2-oscuro'], [3, 'p3-crema'], [4, 'p4-salmon'], [5, 'p5-pizarra'], [6, 'p6-apretado'], [7, 'p7-de-antes'], [8, 'p8-apagados']];
       for (const [n, nombre] of paginas) {
         const p = await abrirLibro(ctx, { pagina: n, espera: 2600 });
         await quitarBarra(p);
         await p.waitForFunction(() => document.querySelectorAll('.eb-anillo').length > 0 || document.querySelectorAll('.flip__eb-dice[data-listo]').length > 0, null, { timeout: 6000 }).catch(() => {});
+        /* La captura es AL REPOSO: los anillos ya acabaron y solo queda el brillo quieto y la instruccion */
+        await p.waitForFunction(() => document.querySelectorAll('.eb-anillo').length === 0, null, { timeout: 12000 }).catch(() => {});
+        await p.waitForTimeout(400);
         await foto(p, `${ancho}-${etq}-${nombre}`);
+        if (ancho > 600 && n === 1) await foto(p, `${ancho}-${etq}-reposo-zoom`, { x: 220, y: 240, width: 860, height: 330 });
         if (ancho < 600) {
           const hojas = await medir(p);
           const h = hojas[0];
@@ -322,7 +339,7 @@ if (SOLO.includes('A') && SHOTS) await capturas();
 
 /* ============================== B. ANILLOS ============================== */
 if (SOLO.includes('B')) {
-  console.log('B. Anillos: una vez por boton y por visita, en orden, se callan al tocar');
+  console.log('B. Anillos: CADA vez que llega la hoja (tambien al volver a leerla), en orden, no al reencuadernar, se callan al tocar; el brillo quieto');
   const ctx = await contexto();
   const p = await abrirLibro(ctx, { pagina: 1, espera: 200 });
   await p.waitForFunction(() => window.__anillos.creados >= 8, null, { timeout: 10000 }).catch(() => {});
@@ -339,20 +356,28 @@ if (SOLO.includes('B')) {
   verifica(Math.max(...orden.map((o) => o.delay)) + 1360 <= 4700, 'el ultimo anillo acaba antes de ~4,7 s', Math.max(...orden.map((o) => o.delay)));
   await p.waitForTimeout(8500);
   const total1 = await p.evaluate(() => window.__anillos.creados);
-  verifica(total1 === 16, 'en total 16 anillos (2 por boton), y los que acabaron se retiran', total1);
+  verifica(total1 === 16, 'en la primera llegada, 16 anillos (2 por boton), y los que acabaron se retiran', total1);
   verifica((await cuantosAnillos(p)) === 0, 'al acabar no queda ningun anillo en la pagina');
-  /* volver a la hoja: no se repiten */
+  /* el BRILLO: un halo quieto en cada boton con efectos, sin ninguna animacion corriendo en las capas cuando acaban los anillos */
+  const halos = await p.evaluate(() => ({ n: [...document.querySelectorAll('.flip__page > .flip__eb > .eb-halo')].filter((h) => { const b = h.closest('.flip__page').getBoundingClientRect(); return b.width > 50 && b.right > 0 && b.left < innerWidth && getComputedStyle(h.closest('.flip__page')).display !== 'none'; }).length, anim: document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.flip__eb, .flip__eb-dice, .eb-halo')).length, op: [...document.querySelectorAll('.eb-halo')].map((h) => getComputedStyle(h).opacity), pe: [...document.querySelectorAll('.eb-halo')].map((h) => getComputedStyle(h).pointerEvents) }));
+  verifica(halos.n === 8, 'el brillo: un halo por boton con ondas (los de la hoja «Apagados» no lo llevan)', halos);
+  verifica(halos.anim === 0, 'con los anillos acabados no corre NINGUNA animacion en las capas (el brillo es quieto)', halos);
+  verifica(halos.op.every((o) => Number(o) > 0 && Number(o) <= 0.65) && halos.pe.every((e) => e === 'none'), 'tenue (opacidad de .1 a .65: .42 en papel claro u oscuro, .62 en papel de color) y sin recibir toques', halos);
+  const medios = await p.evaluate(() => [...document.querySelectorAll('.flip__eb[data-papel-medio] > .eb-halo')].map((h) => ({ op: getComputedStyle(h).opacity, sombras: getComputedStyle(h).boxShadow.split('rgb').length - 1, pe: getComputedStyle(h).pointerEvents })));
+  verifica(medios.length >= 8 && medios.every((m) => Number(m.op) <= 0.65 && Number(m.op) > 0.42 && m.sombras === 2 && m.pe === 'none'), 'sobre un papel de color (crema, salmon, pizarra) el brillo es de dos capas (un resplandor, no un borde) y mas marcado, sin pasar de .65', medios.slice(0, 3));
+  /* volver a la hoja: SUENAN OTRA VEZ (decision de Juanjo: «que siempre aparezca ese movimiento, no cada que paso la pagina»... y si releo, que sepa que sucede) */
   await p.keyboard.press('ArrowRight'); await p.waitForTimeout(1800);
-  await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(3500);
+  await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(6000);
   const total2 = await p.evaluate(() => window.__anillos.porHoja);
   const delPliego1 = Object.entries(total2).filter(([k]) => /^(1|2):/.test(k)).reduce((s, [, v]) => s + v, 0);
-  verifica(delPliego1 === 16, 'volver a la hoja no repite los anillos del pliego 1-2', total2);
-  /* reencuadernar (cambio de tamaño): tampoco */
+  verifica(delPliego1 === 32, 'volver a la hoja repite los anillos del pliego 1-2 (16 + 16)', total2);
+  verifica(await cuantosAnillos(p) === 0 && (await p.evaluate(() => [...document.querySelectorAll('.flip__page > .flip__eb > .eb-halo')].filter((h) => { const b = h.closest('.flip__page').getBoundingClientRect(); return b.width > 50 && b.right > 0 && b.left < innerWidth; }).length)) >= 8, 'y despues el brillo sigue ahi, sin anillos');
+  /* reencuadernar (cambio de tamaño) la misma hoja a la vista: NO los repite */
   await p.setViewportSize({ width: 1100, height: 760 }); await p.waitForTimeout(2600);
   await p.setViewportSize({ width: 1280, height: 800 }); await p.waitForTimeout(2600);
   const total3 = await p.evaluate(() => window.__anillos.porHoja);
   const delPliego1b = Object.entries(total3).filter(([k]) => /^(1|2):/.test(k)).reduce((s, [, v]) => s + v, 0);
-  verifica(delPliego1b === 16, 'reencuadernar por cambio de tamaño no repite los anillos', total3);
+  verifica(delPliego1b === 32, 'reencuadernar por cambio de tamaño no repite los anillos', total3);
   verifica((await medir(p)).flatMap((h) => h.dices).filter((d) => d.visible).length === 8, 'y las instrucciones siguen ahi despues de reencuadernar');
   await p.close();
   /* una visita nueva (recargar): salen de nuevo */
@@ -495,8 +520,15 @@ if (SOLO.includes('D')) {
   await r.mouse.click(cc.rect.x + cc.rect.w / 2, cc.rect.y + cc.rect.h / 2);
   await r.waitForTimeout(400);
   const mm = (await medir(r)).flatMap((h) => h.dices);
-  verifica(mm.filter((x) => x.cat === 'texto').every((x) => !x.estado && x.visible), 'si no se pudo copiar, la instruccion se queda y no hay respuesta falsa', mm.map((x) => [x.cat, x.estado]));
-  verifica((await r.evaluate(() => (document.querySelector('.book__toast') || {}).textContent)) === 'No se pudo copiar el mensaje', 'y el aviso de siempre dice que no se pudo');
+  verifica(mm.filter((x) => x.cat === 'texto').every((x) => x.estado !== 'hecho' && x.visible), 'si no se pudo copiar, no hay respuesta falsa («Ya puedes pegarlo»): la linea sigue ahi, ahora diciendo que fallo', mm.map((x) => [x.cat, x.estado]));
+  /* un boton CON efectos que falla: la linea de la instruccion lo dice 3 s y vuelve la instruccion; el aviso de abajo no se repite */
+  const fallo = (await medir(r)).flatMap((h) => h.dices).filter((x) => x.cat === 'texto');
+  const lineaDijo = await r.evaluate(() => [...document.querySelectorAll('.flip__eb-dice')].map((d) => d.textContent));
+  verifica(lineaDijo.some((t) => /No se pudo copiar. Toca otra vez/.test(t)) || fallo.some((x) => x.estado === 'falla'), 'una copia fallida se dice en la linea de la instruccion («No se pudo copiar. Toca otra vez»)', lineaDijo);
+  const avisoAbajo = await r.evaluate(() => { const t = document.querySelector('.book__toast'); return t ? { texto: t.textContent, visible: t.classList.contains('is-on') || getComputedStyle(t).opacity !== '0' } : null; });
+  verifica(!avisoAbajo || !/No se pudo copiar/.test(avisoAbajo.texto), 'y el aviso de abajo no lo repite (se dice una vez, en la linea y en la zona de estado)', avisoAbajo);
+  await r.waitForTimeout(3400);
+  verifica((await medir(r)).flatMap((h) => h.dices).filter((x) => x.cat === 'texto').every((x) => !x.estado && x.texto === 'Haz clic para copiar'), 'a los 3 s la linea vuelve a la instruccion');
   await r.close();
   await ctx.close();
   void nPag;
@@ -665,6 +697,70 @@ if (SOLO.includes('G')) {
 
 for (const c of contextos) { try { await c.close(); } catch { /* ya */ } }
 await ctxBase.close();
+/* ============================== H. EL BOTON MUY ANCHO DEL DUEÑO (con aire) y el brillo quieto ============================== */
+if (SOLO.includes('H')) {
+  console.log('H. El caso real: «Christmas with The Chosen: Holy Night» (Duolingo, video, llena la columna)');
+  /* la hoja de al lado queda en 1280 y 390: dia y noche (tema del lector) */
+  for (const tema of ['claro', 'oscuro']) {
+    const etq = tema === 'claro' ? 'dia' : 'noche';
+    for (const [ancho, alto, tactil] of [[1280, 800, false], [390, 780, true]]) {
+      const ctx = await contexto({ ancho, alto, tema, tactil });
+      const p = await abrirLibro(ctx, { pagina: 11, espera: 2800 });
+      await quitarBarra(p);
+      const hojas = await medir(p);
+      const h = hojas.find((x) => x.controles.some((c) => c.etiqueta && /Christmas/.test(c.etiqueta)));
+      verifica(!!h, `${ancho} ${etq}: la hoja del boton ancho esta a la vista`, hojas.length);
+      if (!h) { await p.close(); await ctx.close(); continue; }
+      const c = h.controles.find((x) => /Christmas/.test(x.etiqueta));
+      const d = h.dices.find((x) => x.cat === 'web');
+      verifica(!!d && d.visible && d.listo, `${ancho} ${etq}: SU INSTRUCCION SE DIBUJA`, d);
+      verifica(!!d && d.lado === 'abajo' && /abrir la página web/.test(d.texto), `${ancho} ${etq}: cae DEBAJO del boton (el lado izquierdo y el derecho no la dejan en dos renglones legibles)`, d && [d.lado, d.dos, d.texto]);
+      if (d) {
+        verifica(d.rect.y >= c.rect.b - 1 && d.rect.x >= h.rect.x - 1 && d.rect.r <= h.rect.r + 1 && d.rect.b <= h.rect.b + 1, `${ancho} ${etq}: debajo del boton y dentro de la hoja`, { d: d.rect, c: c.rect, h: h.rect });
+        verifica(d.rect.y - c.rect.b <= 14, `${ancho} ${etq}: pegada al boton (a menos de 14 px)`, d.rect.y - c.rect.b);
+        const lado = { izq: (c.rect.x - h.rect.x) / h.rect.w, der: (h.rect.r - c.rect.r) / h.rect.w };
+        console.log(`   ${ancho} ${etq}: hoja ${Math.round(h.rect.w)} px; margen izquierdo ${(lado.izq * 100).toFixed(1)} % (${Math.round(lado.izq * h.rect.w)} px) y derecho ${(lado.der * 100).toFixed(1)} % (${Math.round(lado.der * h.rect.w)} px); la instruccion mide ${Math.round(d.rect.w)} x ${Math.round(d.rect.h)} px en un renglon`);
+      }
+      const halo = await p.evaluate(() => [...document.querySelectorAll('.flip__eb')].filter((e) => e.closest('.flip__page').querySelector('[data-eb-cat="web"][aria-label*="Christmas"]')).map((e) => ({ halo: !!e.querySelector('.eb-halo'), color: e.style.getPropertyValue('--eb-oro') })));
+      verifica(halo.length === 1 && halo[0].halo, `${ancho} ${etq}: lleva su brillo quieto`, halo);
+      await p.waitForTimeout(5200);
+      verifica((await p.evaluate(() => window.__anillos.creados)) >= 2, `${ancho} ${etq}: los anillos de oro SI salieron al llegar la hoja 13`, await p.evaluate(() => window.__anillos));
+      await foto(p, `${ancho}-${etq}-boton-ancho-con-aire`);
+      const m = await medir(p);
+      const cc = m.find((x) => x.controles.some((z) => /Christmas/.test(z.etiqueta))).controles.find((z) => /Christmas/.test(z.etiqueta)).rect;
+      await foto(p, `${ancho}-${etq}-boton-ancho-zoom`, { x: Math.max(0, cc.x - 24), y: Math.max(0, cc.y - 24), width: Math.min(ancho - Math.max(0, cc.x - 24), cc.w + 48), height: cc.h + 90 });
+      await p.close();
+      /* los anillos en pleno movimiento (llegada): se congelan a mitad de camino y se toma la foto */
+      if (ancho > 600 && tema === 'claro') {
+        const ctxP = await contexto({ ancho, alto, tema, tactil, pausar: true });
+        const q = await abrirLibro(ctxP, { pagina: 11, espera: 300 });
+        await q.waitForFunction(() => document.querySelectorAll('.eb-anillo').length >= 2, null, { timeout: 8000 }).catch(() => {});
+        await q.waitForTimeout(2500);
+        await congelar(q, 420);
+        verifica((await cuantosAnillos(q)) >= 2, 'los anillos de oro del boton ancho, a medio camino', await cuantosAnillos(q));
+        await quitarBarra(q);
+        await foto(q, `${ancho}-${etq}-boton-ancho-anillos`);
+        await q.close();
+        await ctxP.close();
+      }
+      await ctx.close();
+    }
+  }
+  /* un libro de antes (sin ef ni ai): el mismo boton ancho NO lleva instruccion ni halo */
+  const ctxV = await contexto();
+  const v = await abrirLibro(ctxV, { libro: 'viejo', pagina: 11, espera: 2800 });
+  const hv = await v.evaluate(() => ({ dices: document.querySelectorAll('.flip__eb-dice').length, halos: document.querySelectorAll('.eb-halo').length, cajas: document.querySelectorAll('.flip__eb').length }));
+  verifica(hv.dices === 0 && hv.halos === 0 && hv.cajas === 0, 'el mismo boton en un libro de antes: ni instruccion, ni brillo, ni capas', hv);
+  await ctxV.close();
+  /* «menos movimiento»: sin anillos, con el brillo y la instruccion */
+  const ctxQ = await contexto({ quieto: true });
+  const qq = await abrirLibro(ctxQ, { pagina: 11, espera: 2800 });
+  const hq = await qq.evaluate(() => ({ anillos: document.querySelectorAll('.eb-anillo').length, halos: document.querySelectorAll('.flip__page > .flip__eb > .eb-halo').length, dice: !!document.querySelector('.flip__eb-dice[data-lado="abajo"][data-listo]'), anim: document.getAnimations().filter((a) => a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.flip__eb')).length }));
+  verifica(hq.anillos === 0 && hq.halos >= 1 && hq.dice && hq.anim === 0, 'con «menos movimiento»: sin anillos, y la instruccion y el brillo se quedan quietos', hq);
+  await foto(qq, '1280-dia-boton-ancho-menos-movimiento');
+  await ctxQ.close();
+}
+
 await nav.close();
 verifica(errores.length === 0, 'ningun error de la pagina durante toda la prueba', errores.slice(0, 5));
 console.log(`\n${bien} bien${fallos.length ? `, ${fallos.length} MAL` : ''}`);

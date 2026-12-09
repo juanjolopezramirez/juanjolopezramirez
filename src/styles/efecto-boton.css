@@ -6,6 +6,7 @@
    prototipo aprobado: pendientes/efectos-botones/prototipo.html.
 
    - El boton impreso es parte de la IMAGEN de la hoja (el PDF): todo va ENCIMA, en cajas aparte y sin mover nada.
+       .eb-halo          el BRILLO: un halo dorado quieto y muy suave (sin animacion), dentro de la caja de la cara
        .flip__eb         la caja de la cara del boton (y su escalon): lleva el pulso (recortado a la forma de la cara) y los anillos
        .flip__eb-dice    la instruccion de al lado («Haz clic para copiar»), que despues del toque es la respuesta
      La caja no recibe toques. La instruccion si (hace lo mismo que el boton) y por eso es un `button` oculto para quien no ve y
@@ -31,6 +32,14 @@
 .flip__eb > * { position: absolute; display: block; pointer-events: none; }
 .eb-cara { left: 0; top: 0; width: 100%; height: calc(var(--eb-cara, 1) * 100%); overflow: hidden; border-radius: var(--eb-radio, 0px); }
 .eb-anillos { inset: 0; overflow: visible; }
+
+/* El BRILLO: un halo dorado quieto y muy suave con la forma de la cara. Sin animacion (nada que parar: WCAG 2.2.2 no entra), mientras la
+   hoja esta a la vista; el oro se elige contra el papel de la hoja (--eb-oro). Solo lo de afuera de la cara se ve (un box-shadow no pinta
+   dentro de su caja). No es un borde: tenue y difuso. No se esconde con «menos movimiento» (no se mueve); si en colores forzados y al imprimir. */
+.eb-halo { left: 0; top: 0; width: 100%; height: calc(var(--eb-cara, 1) * 100%); border-radius: var(--eb-radio, 0px); box-shadow: 0 0 10px 1px var(--eb-oro); opacity: .42; }
+/* En un papel de color (crema, salmon, pizarra: el lector pone `data-papel-medio`) el brillo base casi no se ve: dos capas, una cerca y una
+   ancha y difusa (un resplandor, no un borde), un poco mas marcado, nunca mas de .65. En pizarra el oro es el claro (--eb-brillo). */
+.flip__eb[data-papel-medio] .eb-halo { box-shadow: 0 0 6px 2px var(--eb-brillo, var(--eb-oro)), 0 0 16px 3px var(--eb-brillo, var(--eb-oro)); opacity: .62; }
 
 /* Dos anillos de oro con la forma del boton: nacen encogidos, crecen sobre todo hacia los lados y se apagan (opacity y transform). */
 .eb-anillo {
@@ -114,9 +123,15 @@
    La instruccion y su respuesta van sobre una placa del sistema (la flecha y la marca, en el mismo color); el boton no lleva un
    contorno en reposo (el dibujo ya lo tiene) y su foco es el de siempre, grueso y en `Highlight`. No hay capas de color. */
 @media (forced-colors: active) {
-  .eb-anillo, .eb-pulso, .eb-tinte { display: none; }
+  .eb-halo, .eb-anillo, .eb-pulso, .eb-tinte { display: none; }
   .flip__eb-dice { forced-color-adjust: none; color: CanvasText; background: Canvas; padding: .1em .35em; border-radius: 3px; }
   .flip__eb-dice:focus-visible { outline-color: Highlight; }
   .flip__boton:focus-visible::after { outline: 3px solid Highlight; outline-offset: 2px; box-shadow: none; }
   [data-eb]:not(.flip__boton):focus-visible { outline: 3px solid Highlight; outline-offset: 2px; box-shadow: none; }
 }
+
+/* Con «mas contraste» el brillo es un tinte sobre el papel que la letra de al lado no necesita: se va */
+@media (prefers-contrast: more) { .eb-halo { display: none; } }
+
+/* Es del lector: no se imprime */
+@media print { .eb-halo { display: none; } }

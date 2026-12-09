@@ -7,15 +7,18 @@
      - En reposo, una INSTRUCCION al lado, en letra pequeña y en el mismo renglon: «Haz clic para copiar» (con raton) o «Toca para
        copiar» (en tacto); «…para copiar el prompt»; «…para abrir la página web». Si no cabe en un renglon, en dos; si no cabe al
        lado, del otro lado; y solo al final, debajo. Tocarla hace lo mismo que tocar el boton.
-     - DOS ANILLOS de oro con la forma del boton, que crecen sobre todo hacia los lados: una vez por boton y por visita, cuando
-       llega su hoja, en orden de lectura (el tren de los anillos lo lleva el mismo ControlResalte de las notas, resalteLector.js).
+     - Un BRILLO dorado quieto y muy suave alrededor del boton, mientras su hoja esta a la vista (`eb-halo`, sin animacion alguna).
+     - DOS ANILLOS de oro con la forma del boton, que crecen sobre todo hacia los lados: cada vez que
+       llega su hoja (tambien al volver a leerla), en orden de lectura (el tren de los anillos lo lleva el mismo ControlResalte de las notas, resalteLector.js).
      - Al tocar, un PULSO de luz que nace donde cae el dedo, dentro de la cara del boton.
      - Despues del toque la instruccion se va y la RESPUESTA se queda en su lugar («Ya puedes pegarlo», «Pégalo en tu chat», «Se abrió en
        otra pestaña»): tocarla otra vez vuelve a copiar. El nombre del boton para quien no ve sigue diciendo lo que hace
        (efectoBoton.nombreDeBoton), y la respuesta se anuncia UNA vez por la zona de estado del lector, en una sola frase
        (site.js: anuncioDe). Si no se pudo copiar, no cambia nada: la instruccion se queda y se puede volver a intentar.
      - Si la instruccion solo cabe DEBAJO del boton no se dibuja (el lector no sabe donde esta el texto de la hoja y la pisaria): ahi
-       lo dicen los anillos y el nombre del boton, y la respuesta es la cara «Copiado» de siempre.
+       lo dicen los anillos y el nombre del boton, y la respuesta es la cara «Copiado» de siempre. EXCEPTO si el Taller dejo un renglon
+       de aire debajo de ese boton al sacar el PDF y lo sello (`ai`, efectoBoton.js): entonces SI se dibuja ahi, junto al borde del
+       boton (centrada, a su izquierda o a su derecha), en el aire. Un libro de antes no lo tiene: sigue sin dibujarse.
      - Con «menos movimiento»: ni anillos ni pulso, y la instruccion se queda. Con colores forzados: texto del sistema y un contorno.
      - El libro puede apagar, por categoria, la instruccion o los anillos (ef 1, 2, 3); la respuesta es siempre.
 
@@ -26,13 +29,17 @@
    `style`: la CSP del sitio no los deja) y todo lo que llega del enlace es hostil. «Ir a una página» es la etapa E5: aqui no tiene
    palabras ni capas. */
 import { geometriaGemelo } from './gemeloBoton.js';
-import { capasDe, categoriaDeEnlace, deSello } from './efectoBoton.js';
+import { capasDe, categoriaDeEnlace, conAire, deSello, lugarDeInstruccion, tamanoDeInstruccion } from './efectoBoton.js';
+
+/* La letra y el lugar de la instruccion son de la regla (efectoBoton.js): el Taller hace la misma cuenta al dejar aire bajo un boton
+   muy ancho. Aqui se vuelven a ofrecer porque asi las pidio siempre este modulo. */
+export { lugarDeInstruccion, tamanoDeInstruccion };
 
 export const TINTE_MS = 150;                // con «menos movimiento»: la cara se tine un instante (solo opacidad) al tocar
 export const PULSO_MS = 520;
+export const FALLA_MS = 3000;              // una copia fallida: la linea de la instruccion lo dice tanto tiempo, y vuelve
 export const TOQUE_MIN = 24;                // WCAG 2.5.8: el dedo siempre alcanza
 export const EFECTOS_MAX = 200;             // botones con efectos por libro: de ahi se quedan como los de siempre
-const FS_MAX = 13.5;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HEX = /^#[0-9a-f]{6}$/;
 const CON_PALABRAS = ['texto', 'prompt', 'web'];
@@ -45,7 +52,8 @@ const cajaBuena = (c) => objeto(c) && [c.x, c.y, c.w, c.h].every(finito) && c.w 
 
 /* ---- Lo que lee el lector de un boton ---- */
 /* `b`: { tipo: 'copia' | 'ir', aspecto } (gemeloBoton.botonDeEnlace). null si el boton es de antes (sin `ef`) o no es uno que conozcamos;
-   si no, { categoria, instruccion, anillos }. Con «menos movimiento» no hay anillos. */
+   si no, { categoria, instruccion, anillos, brillo } y, si el Taller dejo aire debajo del boton para su instruccion (`ai`), `aire: true`.
+   Con «menos movimiento» no hay anillos. */
 export function leerEfecto(b, { reducido = false } = {}) {
   if (!objeto(b) || !objeto(b.aspecto)) return null;
   const sello = deSello(b.aspecto);
@@ -53,7 +61,7 @@ export function leerEfecto(b, { reducido = false } = {}) {
   const categoria = categoriaDeEnlace(b.tipo === 'copia' ? 'copiar' : b.tipo === 'ir' ? 'ir' : '', b.aspecto);
   if (!categoria) return null;
   const c = capasDe(categoria, sello, { reducido });
-  return { categoria: c.categoria, instruccion: c.instruccion, anillos: c.anillos };
+  return { categoria: c.categoria, instruccion: c.instruccion, anillos: c.anillos, brillo: c.brillo, ...(c.instruccion && conAire(b.aspecto) ? { aire: true } : {}) };
 }
 
 /* ---- Los colores, contra el papel de la hoja ---- */
@@ -70,6 +78,10 @@ export function contraste(a, b) {
 const PAPEL_BASE = '#fbf8f1';
 const papel = (pf) => (typeof pf === 'string' && HEX.test(pf.toLowerCase()) ? pf.toLowerCase() : PAPEL_BASE);
 export const esOscuro = (pf) => luminancia(papel(pf)) < 0.18;
+/* Un papel de color (crema, salmon, pizarra…): ni el claro ni el oscuro de siempre. El brillo se marca un poco mas ahi, o no se ve. */
+export const esPapelMedio = (pf) => { const l = luminancia(papel(pf)); return l >= 0.18 && l < 0.88; };
+/* Sobre un papel medio frio u oscuro (pizarra: luminancia de .18 a .4) el brillo usa un oro claro: el oscuro se ahogaba en el papel */
+const BRILLO_CLARO = '#f0d29a';
 /* El primero de cada familia que llega al contraste pedido, del mas suave al mas fuerte; el ultimo (negro o blanco) es el tope */
 const TEXTOS = { oscuro: ['#5a665e', '#3d4a42', '#16231a', '#000000'], claro: ['#b4bdb0', '#d6dbd2', '#f1efe9', '#ffffff'] };
 const ORO = { oscuro: ['#9a6a1f', '#6f4a10', '#3d2808', '#000000'], claro: ['#e0b778', '#f0d29a', '#fff4dc', '#ffffff'] };
@@ -79,8 +91,9 @@ function elegir(familias, pf, minimo) {
   const lista = mejor(familias.oscuro) >= mejor(familias.claro) ? familias.oscuro : familias.claro;
   return lista.find((c) => contraste(c, p) >= minimo) || lista[lista.length - 1];
 }
-/* La letra de la instruccion: 4,5 a 1 sobre cualquier papel. El oro de los anillos: 3 a 1 (es una marca, no un texto). */
-export const colorDeTexto = (pf) => elegir(TEXTOS, pf, 4.6);
+/* La letra de la instruccion: ~5,2 a 1 sobre cualquier papel (donde el papel no da para tanto, lo mejor que dan el negro o el blanco): le
+   sobra para el tinte del brillo que la rodea. El oro de los anillos: 3 a 1 (es una marca, no un texto). */
+export const colorDeTexto = (pf) => elegir(TEXTOS, pf, 5.2);
 export const colorDeOro = (pf) => elegir(ORO, pf, 3.2);
 
 /* ---- Las palabras ---- */
@@ -95,15 +108,6 @@ export function textoDeInstruccion(categoria, conRaton, tl) {
 export const textoDeRespuesta = (categoria, tl) => (CON_PALABRAS.includes(categoria) && typeof tl === 'function' ? String(tl(DESPUES[categoria])) : '');
 /* Lo que oye quien no ve, una vez por accion (la zona de estado de siempre) */
 export const anuncioDe = (categoria, tl) => (CON_PALABRAS.includes(categoria) && typeof tl === 'function' ? String(tl(ANUNCIO[categoria])) : '');
-
-/* ---- La letra de la instruccion ----
-   Como mucho 1,1 veces la del cuerpo del libro (el boton imprime .95 del cuerpo: `fs` del aspecto, en parte del alto de la hoja),
-   entre 10 y 13,5 px; en una hoja estrecha (el telefono) no baja de 10,5 para que se lea. */
-export function tamanoDeInstruccion({ pw, ph, fs } = {}) {
-  if (!finito(pw) || !(pw > 0)) return 12;
-  const cuerpo = finito(fs) && fs > 0 && finito(ph) && ph > 0 ? (fs * ph) / 0.95 : pw * 0.0263;
-  return redondo(entre(cuerpo * 1.1, pw < 400 ? 10.5 : 10, FS_MAX), 1);
-}
 
 /* ---- La zona de toque ----
    La caja del boton (fracciones de la hoja) crece hasta `min` x `min` px. No crece hacia un vecino: lo que sobra entre los dos se
@@ -125,35 +129,6 @@ export function zonaDeToque(c, otros, { pw, ph, min = TOQUE_MIN } = {}) {
     }
   }
   return { t: redondo(Math.max(0, t), 2), r: redondo(Math.max(0, r), 2), b: redondo(Math.max(0, b), 2), l: redondo(Math.max(0, l), 2) };
-}
-
-/* ---- Donde cae la instruccion ----
-   `caja`: la cara del boton en fracciones de la hoja; `ancho`: lo que mide la instruccion en UN renglon (px); `altoCara`: lo que mide
-   la cara (px); `medirDos(maxAncho)`: lo que mediria de alto en renglones con ese ancho maximo. El orden es el de E0: al lado en un
-   renglon · al lado en dos · del otro lado en uno · del otro lado en dos · y solo al final, debajo. Devuelve
-   { lado: 'der' | 'izq' | 'abajo', dos, maxAncho, alinea? } (alinea, solo debajo: 'izq' | 'centro' | 'der'). */
-export function lugarDeInstruccion({ pw, caja, fs, ancho, altoCara, medirDos } = {}) {
-  const abajo = { lado: 'abajo', dos: false, maxAncho: null, alinea: 'izq' };
-  if (!finito(pw) || !(pw > 0) || !cajaBuena(caja) || !finito(ancho) || !finito(fs) || fs <= 0) return abajo;
-  const hueco = fs * 0.75, seguro = Math.max(8, pw * 0.03);
-  const der = pw * (1 - (caja.x + caja.w)) - seguro, izq = pw * caja.x - seguro;
-  /* Dos renglones caben si no pasan mucho del alto de la cara: el boton ocupa su renglon y los de arriba y abajo quedan a salvo */
-  const limite = finito(altoCara) && altoCara > 0 ? Math.max(altoCara * 1.2 + 2, altoCara + fs * 0.9) : fs * 2.4;
-  const enDos = (sitio) => {
-    const mx = sitio - hueco;
-    if (!(mx >= 60) || typeof medirDos !== 'function') return null;
-    const alto = medirDos(mx);
-    return finito(alto) && alto <= limite ? redondo(mx, 1) : null;
-  };
-  if (der - hueco >= ancho) return { lado: 'der', dos: false, maxAncho: null };
-  let mx = enDos(der);
-  if (mx !== null) return { lado: 'der', dos: true, maxAncho: mx };
-  if (izq - hueco >= ancho) return { lado: 'izq', dos: false, maxAncho: null };
-  mx = enDos(izq);
-  if (mx !== null) return { lado: 'izq', dos: true, maxAncho: mx };
-  const centro = caja.x + caja.w / 2;
-  const alinea = Math.abs(centro - 0.5) < 0.06 ? 'centro' : caja.x * pw + ancho > pw - seguro ? 'der' : 'izq';
-  return { lado: 'abajo', dos: false, maxAncho: redondo(Math.max(60, pw - 2 * seguro), 1), alinea };
 }
 
 /* ---- Los anillos ----
@@ -220,6 +195,10 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
   caja.setAttribute('aria-hidden', 'true');
   caja.dataset.cat = categoria;
   if (oscuro) caja.dataset.oscuro = '1';
+  if (esPapelMedio(aspecto.pf)) {
+    caja.dataset.papelMedio = '1';
+    if (luminancia(papel(aspecto.pf)) < 0.4) caja.style.setProperty('--eb-brillo', BRILLO_CLARO);
+  }
   caja.style.left = pct(g.caja.x); caja.style.top = pct(g.caja.y); caja.style.width = pct(g.caja.w); caja.style.height = pct(g.caja.h);
   const geo = geometriaAnillos({ caja: g.caja, cara: g.cara, radio: g.radio, pw, ph, fs });
   const alto = g.caja.h * ph * g.cara;
@@ -229,6 +208,9 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
   caja.style.setProperty('--eb-pulso', c);
   const cara = nodo(doc, 'span', 'eb-cara');
   const anillos = nodo(doc, 'span', 'eb-anillos');
+  /* El BRILLO: un halo dorado quieto y muy suave con la forma de la cara, mientras la hoja esta a la vista (sin animacion: nada que parar).
+     Va por debajo de todo y no depende de los anillos: con «menos movimiento» se queda. */
+  if (ef.brillo === true) caja.append(nodo(doc, 'span', 'eb-halo'));
   caja.append(cara, anillos);
 
   /* La instruccion: un boton que ni se oye ni se llega a el con Tab (el de verdad es el otro), pero que el dedo y el raton alcanzan */
@@ -266,14 +248,26 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
       return h;
     };
     const s = lugarDeInstruccion({ pw, caja: Lc, fs, ancho: dice.scrollWidth, altoCara: alto, medirDos });
-    /* Solo cabe debajo: ahi pisaria el texto de la hoja (la imagen no dice donde esta). No se dibuja. */
-    if (s.lado === 'abajo') { api.sinSitio = true; dice.remove(); return; }
+    /* Solo cabe debajo: ahi pisaria el texto de la hoja (la imagen no dice donde esta), salvo que el Taller haya dejado aire (`ai`). */
+    const debajo = s.lado === 'abajo';
+    if (debajo && ef.aire !== true) { api.sinSitio = true; dice.remove(); return; }
     dice.dataset.lado = s.lado;
-    if (s.dos) { dice.dataset.envuelve = ''; dice.style.maxWidth = `${s.maxAncho}px`; }
-    const hueco = redondo(fs * 0.75, 1);
-    if (s.lado === 'der') dice.style.left = `calc(${pct(Lc.x + Lc.w)} + ${hueco}px)`;
-    else dice.style.right = `calc(${pct(1 - Lc.x)} + ${hueco}px)`;
-    dice.style.top = pct(Lc.y + Lc.h / 2);
+    if (debajo) {
+      /* En el aire que dejo el Taller: pegada al borde de abajo del boton (y de sus anillos), alineada como dijo lugarDeInstruccion */
+      dice.dataset.alinea = s.alinea;
+      dice.style.maxWidth = `${s.maxAncho}px`;
+      const separa = Math.ceil(Math.max(fs * 0.3, (geo ? geo.Dy : 0) + 1) * 10) / 10;
+      dice.style.top = `calc(${pct(g.caja.y + g.caja.h)} + ${separa}px)`;
+      if (s.alinea === 'centro') dice.style.left = pct(Lc.x + Lc.w / 2);
+      else if (s.alinea === 'der') dice.style.right = pct(1 - (Lc.x + Lc.w));
+      else dice.style.left = pct(Lc.x);
+    } else {
+      if (s.dos) { dice.dataset.envuelve = ''; dice.style.maxWidth = `${s.maxAncho}px`; }
+      const hueco = redondo(fs * 0.75, 1);
+      if (s.lado === 'der') dice.style.left = `calc(${pct(Lc.x + Lc.w)} + ${hueco}px)`;
+      else dice.style.right = `calc(${pct(1 - Lc.x)} + ${hueco}px)`;
+      dice.style.top = pct(Lc.y + Lc.h / 2);
+    }
     /* Un boton ya tocado (un reencuadernado por cambio de tamaño) conserva su respuesta; si no, la instruccion */
     if (tocados.has(clave)) { texto.textContent = textoDeRespuesta(categoria, dice_); dice.dataset.estado = 'hecho'; }
     else if (ef.instruccion) dice.dataset.listo = '';
@@ -321,10 +315,32 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
     if (!bien) return false;
     tocados.add(clave);
     api.colocar();
+    clearTimeout(falla); falla = 0;
     if (api.sinSitio) return true;
     texto.textContent = textoDeRespuesta(categoria, dice_);
     if (dice.dataset.estado === 'hecho') { delete dice.dataset.estado; void dice.offsetWidth; }
     dice.dataset.estado = 'hecho';
+    return true;
+  };
+
+  /* No se pudo copiar: la linea de la instruccion lo dice `ms` (3 s) y luego vuelve lo que habia (la instruccion, o la respuesta de una
+     copia anterior). Devuelve false, sin tocar nada, si no hay linea donde decirlo (instruccion apagada o solo cabia debajo): quien llama
+     usa entonces el aviso de siempre. Un exito antes de que acabe cancela el regreso. */
+  let falla = 0;
+  const volver = () => {
+    clearTimeout(falla); falla = 0;
+    if (dice.dataset.estado !== 'falla') return;
+    if (tocados.has(clave)) { texto.textContent = textoDeRespuesta(categoria, dice_); dice.dataset.estado = 'hecho'; }
+    else { texto.textContent = textoDeInstruccion(categoria, hayRaton(), dice_); delete dice.dataset.estado; if (!ef.instruccion) delete dice.dataset.listo; }
+  };
+  api.fallar = (ms = FALLA_MS) => {
+    api.colocar();
+    if (api.sinSitio || !dice.isConnected || !(ef.instruccion || tocados.has(clave))) return false;
+    clearTimeout(falla);
+    texto.textContent = String(dice_('efFalla'));
+    dice.dataset.estado = 'falla';
+    dice.dataset.listo = '';
+    falla = setTimeout(volver, ms);
     return true;
   };
 
@@ -339,6 +355,7 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
   };
 
   api.parar = () => {
+    clearTimeout(falla); falla = 0;
     for (const x of pulsos) { try { x.crece.cancel(); x.luz.cancel(); } catch { /* ya no estaba */ } x.pulso.remove(); }
     pulsos.clear();
   };
@@ -355,7 +372,9 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
 
   /* El tren de los anillos y la llegada de la hoja los lleva el reloj comun */
   if (controlResalte) {
-    const conAnillos = ef.anillos && !tocados.has(clave) && !!geo;
+    /* Los anillos salen en CADA llegada de la hoja, se haya tocado el boton o no (decision de Juanjo: «siempre»): si salen o no, y si
+       el equipo pide menos movimiento, lo decide el reloj comun al llegar la hoja (resalteLector.anillar), no quien arma el boton. */
+    const conAnillos = ef.anillos && !!geo;
     controlResalte.agregarBoton({
       pg, lugar: { x: Lc.x, y: Lc.y }, p, clave,
       alLlegar: () => api.colocar(),

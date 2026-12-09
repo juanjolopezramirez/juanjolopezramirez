@@ -5,7 +5,7 @@
      enlace   https://juanjolopezramirez.com/ir/#u=<direccion https>&b=<aspecto>
 
    <aspecto> es base64url del JSON en UTF-8:
-     { e, f, c, s, lh, rr, n, x, i, l, fu, fs, pf, k, bw, bc, bl, o, q, ef }
+     { e, f, c, s, lh, rr, n, x, i, l, fu, fs, pf, k, bw, bc, bl, o, q, ef, ai }
        e   estilo: 'relleno' | 'contorno' | 'texto' | 'pildora' | 'duolingo' | 'base' (el boton de siempre, sin aspecto)
        f   relleno · c letra · s escalon de abajo (el borde «Duolingo») · bc borde · pf el papel detras (todos #rrggbb)
        lh  alto del escalon · rr radio de las esquinas (1 = pildora) · fs tamaño de la letra · bw ancho del borde:
@@ -15,6 +15,7 @@
        o   opacidad, de 20 a 100
        q   «p» si el boton copia un PROMPT · ef los efectos que pidio el libro para su categoria, de 0 a 3 (lector/efectoBoton.js);
            sin `ef` el boton es de antes y el lector no le pone nada nuevo
+       ai  1 si el Taller dejo un renglon de aire debajo del boton para su instruccion (solo con `ef` y la instruccion encendida)
    Lo que no se conoce se tira; lo que no cumple su regla, tambien. Puro: sin pagina, sin red. Todo lo que llega es hostil. */
 import { BASE_COPIA, esEnlaceCopia, enlaceDeCopia, textoDeCopia } from './copiaEnPdf.js';
 import { limpiarSello } from './efectoBoton.js';
@@ -92,7 +93,7 @@ function deBase64Url(s) {
 }
 
 /* El aspecto escrito para el enlace (siempre en el mismo orden: el mismo boton da el mismo enlace), o null */
-const ORDEN = ['e', 'f', 'c', 's', 'lh', 'rr', 'n', 'x', 'i', 'l', 'fu', 'fs', 'pf', 'k', 'bw', 'bc', 'bl', 'o', 'q', 'ef'];
+const ORDEN = ['e', 'f', 'c', 's', 'lh', 'rr', 'n', 'x', 'i', 'l', 'fu', 'fs', 'pf', 'k', 'bw', 'bc', 'bl', 'o', 'q', 'ef', 'ai'];
 export function codigoDeAspecto(aspecto) {
   const a = limpiarAspectoBoton(aspecto);
   if (!a) return null;

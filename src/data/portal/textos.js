@@ -319,6 +319,22 @@ export const PORTAL_TEXTOS = {
         avisoCopiado: 'Mensaje copiado', avisoEnlace: 'Enlace abierto', avisoFalla: 'No se pudo copiar',
         avisoCasos: { copiado: 'Cuando copia', enlace: 'Cuando abre un enlace', falla: 'Cuando no puede' },
         avisoFondo: 'Fondo', avisoTinta: 'Letra', avisoLugar: 'Dónde sale', avisoArriba: 'Arriba', avisoAbajo: 'Abajo', avisoSegundos: 'Segundos', avisoProbar: 'Probar', avisoGuardado: 'Aviso guardado.', avisoSoloLeer: 'Aquí solo se puede mirar. Se cambia donde se escribe el libro.',
+        /* «Efectos…» de «Ver como libro»: cómo avisa cada botón que se puede tocar (panel/dev/taller/EfectosBotones.js). efLector = los mismos textos del lector */
+        efAbrir: 'Efectos…', efAyuda: 'Cómo avisan los botones que se pueden tocar', efVentana: 'Efectos de los botones',
+        efSobre: 'Así avisa cada botón que se puede tocar. Es para todo el libro. Se ve en el lector al sacar el PDF otra vez.',
+        efCategorias: { texto: 'Copiar un texto', prompt: 'Copiar un prompt', web: 'Abrir una página web' },
+        efBotonDe: { texto: 'Copiar la oración', prompt: 'Estudiar Juan 15', web: 'Ver el mapa' },
+        efInstruccion: 'Instrucción', efInstruccionAyuda: 'Dice qué hace el botón. Si el botón es muy ancho, deja un renglón de aire debajo.',
+        efOndas: 'Ondas y brillo', efOndasAyuda: 'Dos anillos de oro avisan cada vez que llega la página. Y un brillo suave queda alrededor del botón.',
+        efMuestra: 'Así se ve', efClaro: 'Papel claro', efOscuro: 'Papel oscuro', efProbar: 'Toca o haz clic en la muestra para ver cómo responde.',
+        efOtraVez: 'Ver otra vez', efQuieto: 'Tu equipo pide menos movimiento: aquí y en el lector no salen las ondas.',
+        efGuardar: 'Guardar', efGuardado: 'Efectos guardados. Se ven en el lector al sacar el PDF otra vez.', efNoGuardo: 'No se pudo guardar. Inténtalo otra vez.',
+        efSoloLeer: 'Aquí solo se puede mirar. Se cambia donde se escribe el libro.', efSinLibro: 'Abre un libro primero.',
+        efCopiaPrompt: 'copia un prompt',
+        efLector: {
+          efHaz: 'Haz clic', efToca: 'Toca', efTexto: '{v} para copiar', efPrompt: '{v} para copiar el prompt', efWeb: '{v} para abrir la página web',
+          efTextoDespues: 'Ya puedes pegarlo', efPromptDespues: 'Pégalo en tu chat', efWebDespues: 'Se abrió en otra pestaña'
+        },
         lomoMenu: 'Lomo', lomoTexto: 'Texto del lomo', lomoTextoAuto: 'El título del libro', lomoColor: 'Color del lomo', lomoTinta: 'Letra del lomo', lomoGrosor: 'Grueso (mm)', lomoGrosorAuto: 'Auto',
         lomoTapaDelante: 'Tapa de adelante', lomoTapaDetras: 'Tapa de atrás', lomoAyuda: 'Así se ve en «Ver como libro».', lomoMuestra: 'Cómo se ve el lomo',
         lomoImagen: 'Imagen del lomo', lomoImagenPoner: 'Poner una imagen…', lomoImagenCambiar: 'Cambiar la imagen…', lomoImagenQuitar: 'Quitar la imagen',
