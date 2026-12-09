@@ -144,7 +144,7 @@ await ok('armar.js: acepta la nota de verdad y rechaza la falsa, la rota y la la
   assert.ok(valorSeguro('a', 'href', 'https://fraterni.co/x'), 'un enlace normal sigue');
   assert.equal(valorSeguro('span', 'href', bueno), false, 'solo en <a>');
 });
-await ok('la hoja entera (aHoja): las notas llevan el idioma del libro y el boton «Duolingo» va por /ir/ con su aspecto', () => {
+await ok('la hoja entera (aHoja): las notas llevan el idioma del libro y todo boton de enlace va por /ir/ con su aspecto', () => {
   const capitulo = { contenido: doc(
     parrafo(texto('Ahavá', [marcaDef()]), texto(' — '), texto('Salmo 139', [marcaCita({ r: 'PSA.139', x: 'Salmo 139' })])),
     { type: 'boton', attrs: { texto: 'Ver', accion: 'enlace', enlace: 'https://fraterni.co/x', fondo: '#58cc02', aspecto: A.conEstilo(null, 'duolingo') } },
@@ -166,7 +166,12 @@ await ok('la hoja entera (aHoja): las notas llevan el idioma del libro y el boto
   assert.equal(copia.texto, 'Hola mundo');
   assert.equal(copia.aspecto.k, 'Copied', 'el «Copiado» en el idioma del libro');
   assert.equal(copia.aspecto.x, 'Copiar');
-  assert.equal(enlaces[2], 'https://fraterni.co/y', 'un boton que no es «Duolingo» va directo, como siempre');
+  assert.equal(copia.aspecto.ef, 0, 'un libro de ahora sella los efectos de los botones (lo recomendado)');
+  const web = B.irDeEnlace(enlaces[2]);
+  assert.ok(web, 'un boton de enlace que no es «Duolingo» tambien va por /ir/ (decision 3 del plan de efectos de los botones)');
+  assert.equal(web.url, 'https://fraterni.co/y');
+  assert.equal(web.aspecto.e, 'base');
+  assert.equal(web.aspecto.ef, 0);
   for (const href of enlaces) assert.ok(hrefDeHoja(href), href);
   assert.ok(h.css.includes('.libro .nota { color: inherit; text-decoration: underline dotted 1px;'));
 });
@@ -415,14 +420,14 @@ await ok('al sacar el PDF, la letra se ESCRIBE: la elegida, o Bricolage Grotesqu
   assert.equal(N.notaDeEnlace(buscar(sueltos, (x) => x.tag === 'a' && /nota--cita/.test(x.clase)).attrs.href).fv, undefined);
 });
 await ok('ConfigPagina guarda la letra del libro (solo de la lista) y la devuelve en aDatos', () => {
-  const vacias = { letraVersos: '', colores: { cita: { claro: ['', ''], oscuro: ['', ''] }, definicion: { claro: ['', ''], oscuro: ['', ''] } }, entrada: '', bucle: '', tituloRef: '', tituloDef: '', pesos: '', resalte: '' };
+  const vacias = { letraVersos: '', colores: { cita: { claro: ['', ''], oscuro: ['', ''] }, definicion: { claro: ['', ''], oscuro: ['', ''] } }, entrada: '', bucle: '', tituloRef: '', tituloDef: '', pesos: '', resalte: '', botones: '' };
   assert.deepEqual(new ConfigPagina({}).notas, vacias);
   assert.deepEqual(new ConfigPagina({}).aDatos().notas, vacias);
   assert.equal(new ConfigPagina({ notas: { letraVersos: 'lora' } }).aDatos().notas.letraVersos, 'lora');
   for (const v of ['Lora', 'x', '__proto__', 3, null]) assert.equal(new ConfigPagina({ notas: { letraVersos: v } }).notas.letraVersos, '', String(v));
   assert.equal(new ConfigPagina({ notas: 'estonia' }).notas.letraVersos, '');
   /* lo de mas no entra */
-  assert.deepEqual(Object.keys(new ConfigPagina({ notas: { letraVersos: 'lora', otra: 1 } }).aDatos().notas), ['letraVersos', 'colores', 'entrada', 'bucle', 'tituloRef', 'tituloDef', 'pesos', 'resalte']);
+  assert.deepEqual(Object.keys(new ConfigPagina({ notas: { letraVersos: 'lora', otra: 1 } }).aDatos().notas), ['letraVersos', 'colores', 'entrada', 'bucle', 'tituloRef', 'tituloDef', 'pesos', 'resalte', 'botones']);
 });
 await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (como lo cuenta jsonb::text)', () => {
   /* Postgres escribe jsonb con «, » y «: »: se mide igual */
@@ -444,7 +449,7 @@ await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (
     papel: '#123456', letras: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [fuente(i), '#123456'])), titulos: { t1: '#123456', t2: '#123456', t3: '#123456' },
     colores: Array.from({ length: 20 }, (_, i) => '#1234' + String(i % 100).padStart(2, '0')),
     cuerpo: { fuente: fuente(1), tamanoPt: 11.5, interlinea: 1.55 }, capital: { estilo: 'sencilla', fuente: fuente(2), lineas: 3, separaMm: 1.5 }, cita: { fuente: fuente(3), tamanoPt: 100, sangriaMm: 4.7, cursiva: false },
-    notas: { letraVersos: 'bricolage-grotesque', colores: { cita: { claro: ['#123456', '#123456'], oscuro: ['#123456', '#123456'] }, definicion: { claro: ['#123456', '#123456'], oscuro: ['#123456', '#123456'] } }, entrada: 'aparece', bucle: 'respira', tituloRef: 'bricolage-grotesque', tituloDef: 'bricolage-grotesque', pesos: '9999', resalte: 'zr30pa04' }
+    notas: { letraVersos: 'bricolage-grotesque', colores: { cita: { claro: ['#123456', '#123456'], oscuro: ['#123456', '#123456'] }, definicion: { claro: ['#123456', '#123456'], oscuro: ['#123456', '#123456'] } }, entrada: 'aparece', bucle: 'respira', tituloRef: 'bricolage-grotesque', tituloDef: 'bricolage-grotesque', pesos: '9999', resalte: 'zr30pa04', botones: '3333' }
   }).aDatos();
   assert.equal(Object.keys(peor.letras).length, 40, 'el tope de letras se cumplio');
   assert.equal(peor.lomo.imagen.ruta.length, 200, 'la imagen del lomo (ruta de 200 letras) entra en el peor caso');
@@ -456,6 +461,7 @@ await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (
   assert.deepEqual(peor.apertura, { tapaMs: 3000 }, 'la apertura (etapa 3) entra en el peor caso');
   assert.equal(peor.renglones.length, 30, 'los renglones (etapa 5) entran en el peor caso');
   assert.equal(notas.resalte, 'zr30pa04', 'el resaltado (etapa 7) entra en el peor caso: 8 letras');
+  assert.equal(notas.botones, '3333', 'los efectos de los botones (E1) entran en el peor caso: cuatro cifras');
   const total = bytes(peor), sinNotas = bytes(sin);
   console.log(`      (peor caso: ${total} de ${PAGINA_BYTES_MAX} bytes; las notas, ${total - sinNotas})`);
   assert.ok(total <= PAGINA_BYTES_MAX, `peor caso: ${total} bytes`);

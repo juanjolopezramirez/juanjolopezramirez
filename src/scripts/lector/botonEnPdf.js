@@ -5,7 +5,7 @@
      enlace   https://juanjolopezramirez.com/ir/#u=<direccion https>&b=<aspecto>
 
    <aspecto> es base64url del JSON en UTF-8:
-     { e, f, c, s, lh, rr, n, x, i, l, fu, fs, pf, k, bw, bc, bl, o }
+     { e, f, c, s, lh, rr, n, x, i, l, fu, fs, pf, k, bw, bc, bl, o, q, ef }
        e   estilo: 'relleno' | 'contorno' | 'texto' | 'pildora' | 'duolingo' | 'base' (el boton de siempre, sin aspecto)
        f   relleno · c letra · s escalon de abajo (el borde «Duolingo») · bc borde · pf el papel detras (todos #rrggbb)
        lh  alto del escalon · rr radio de las esquinas (1 = pildora) · fs tamaño de la letra · bw ancho del borde:
@@ -13,8 +13,11 @@
        n   negrita (1) · x lo que dice (120) · i el icono de la lista (su nombre) · l el lado del icono: izq | der | solo
        fu  la letra (su nombre, como en Google Fonts) · k lo que dice al copiar («Copiado», 40) · bl linea del borde
        o   opacidad, de 20 a 100
+       q   «p» si el boton copia un PROMPT · ef los efectos que pidio el libro para su categoria, de 0 a 3 (lector/efectoBoton.js);
+           sin `ef` el boton es de antes y el lector no le pone nada nuevo
    Lo que no se conoce se tira; lo que no cumple su regla, tambien. Puro: sin pagina, sin red. Todo lo que llega es hostil. */
 import { BASE_COPIA, esEnlaceCopia, enlaceDeCopia, textoDeCopia } from './copiaEnPdf.js';
+import { limpiarSello } from './efectoBoton.js';
 
 export const ORIGEN_BOTON = 'https://juanjolopezramirez.com';
 export const BASE_IR = ORIGEN_BOTON + '/ir/#u=';
@@ -68,6 +71,7 @@ export function limpiarAspectoBoton(x) {
   if (typeof x.fu === 'string' && FUENTE.test(x.fu) && x.fu.length <= TOPES.fu) a.fu = x.fu;
   if (LINEAS_BOTON.includes(x.bl)) a.bl = x.bl;
   if (Number.isInteger(x.o) && x.o >= 20 && x.o < 100) a.o = x.o;
+  Object.assign(a, limpiarSello(x));
   return a;
 }
 
@@ -88,7 +92,7 @@ function deBase64Url(s) {
 }
 
 /* El aspecto escrito para el enlace (siempre en el mismo orden: el mismo boton da el mismo enlace), o null */
-const ORDEN = ['e', 'f', 'c', 's', 'lh', 'rr', 'n', 'x', 'i', 'l', 'fu', 'fs', 'pf', 'k', 'bw', 'bc', 'bl', 'o'];
+const ORDEN = ['e', 'f', 'c', 's', 'lh', 'rr', 'n', 'x', 'i', 'l', 'fu', 'fs', 'pf', 'k', 'bw', 'bc', 'bl', 'o', 'q', 'ef'];
 export function codigoDeAspecto(aspecto) {
   const a = limpiarAspectoBoton(aspecto);
   if (!a) return null;

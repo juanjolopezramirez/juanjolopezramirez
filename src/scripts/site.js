@@ -24,6 +24,7 @@ import { pestanaElegida, pestanasQueHay } from './lector/pestanasIndice.js';
    carrusel (scripts/estanteria.js) se baja con import() solo donde hay estanteria. */
 import { estanteria } from './estanteria-puente.js';
 import { armarGemelo, botonDeEnlace, caraDibujable, crearPulsador, fuenteDeBoton, GEMELOS_MAX, pareceBoton, rotuloCopiado } from './lector/gemeloBoton.js';
+import { nombreDeBoton } from './lector/efectoBoton.js';
 import { almacenDisponible, claveRecursos, claveValida, crearMarcadores, decirHoja, nombreDeHoja, opcionesDeMarca, rotuloDeCinta } from './lector/marcadores.js';
 import { datosParaCompartir, enlacesParaCompartir, textoParaCompartir } from './lector/compartir.js';
 import { tapaMsDe, limpiarApertura } from './lector/apertura.js';
@@ -1754,17 +1755,14 @@ function initBook() {
   const flipBox = el('flip');
   const copias = new WeakMap();   // boton de copiar de una hoja → el texto que copia (lector/copiaEnPdf.js)
   const gemelos = new WeakMap();  // gemelo de una hoja → su boton ({ tipo, texto | url, aspecto })
+  const efectos = new WeakMap();  // boton de una hoja (gemelo o enlace de siempre) con efectos → su mano (lector/efectoBotonLector.js)
   /* LOS GEMELOS DE LOS BOTONES (lector/gemeloBoton.js). Su nombre para quien no ve: el de copiar dice lo que dice el boton
      (o «Copiar mensaje»); el de ir, ademas, a que dominio lleva y que se abre en otra pestaña. Los huecos se llenan con una
      funcion, y primero el del dominio: un «{u}» o un «$&» escrito en el boton se queda como texto. */
-  const etiquetaDeBoton = (b) => {
-    const x = b.aspecto && b.aspecto.x ? b.aspecto.x : '';
-    if (b.tipo === 'copia') return x || tl('copiarMsg');
-    let host = '';
-    try { host = new URL(b.url).hostname; } catch (err) { host = ''; }
-    const plantilla = (x ? tl('irBoton') : tl('irBotonSolo')).replace('{u}', () => host);
-    return x ? plantilla.replace('{t}', () => x) : plantilla;
-  };
+  const etiquetaDeBoton = (b) => nombreDeBoton(b, tl);
+  /* Un boton de ahora (su enlace trae `ef`, lector/efectoBoton.js) dice lo que hace aunque su texto no lo diga («Copiar: …»,
+     «Copiar prompt: …»); uno de antes se llama como siempre. */
+  const conEfecto = (b) => !!b && !!b.aspecto && b.aspecto.ef !== undefined;
   /* El gemelo de un boton con aspecto, con la cara recortada de la MISMA imagen de su pagina. null si su caja no sirve:
      entonces queda el boton de siempre. La letra de «Copiado» se apunta en `letras` solo si el gemelo salio: sale de la
      lista fija de las notas (FUENTES_NOTA) y la pide hojaNota.ponerFuente, la misma que usan las notas (una hoja por letra). */
@@ -1785,6 +1783,12 @@ function initBook() {
   let fbGen = 0;
   /* El resaltado de las notas de este libro (lector/resalteLector.js): las animaciones de sus paginas. Se para al cerrar y al armar de nuevo. */
   let controlResalte = null;
+  /* Los efectos de los botones de ESTE libro (lector/efectoBotonLector.js): sus manos, el modulo y lo que paso en esta visita
+     (los anillos que ya salieron y los botones ya tocados no se repiten al reencuadernar; un libro nuevo empieza de cero) */
+  const efectosVivos = new Set();
+  let moduloEfecto = null;
+  let memoriaEfectos = { anillos: new Set(), tocados: new Set() };
+  const soltarEfectos = () => { for (const a of efectosVivos) a.parar(); efectosVivos.clear(); };
   let heavy = false;     // la hoja que gira ahora es de carton
   /* Cuanto tarda en girar: la hoja, casi lo que tarda en caer la
      grabacion; el carton, lo que tarda la grabacion lenta de las tapas. */
@@ -2258,6 +2262,8 @@ function initBook() {
   function closeFlip() {
     fbGen++;
     if (controlResalte) { controlResalte.parar(); controlResalte = null; }
+    soltarEfectos();
+    moduloEfecto = null;
     /* Un viaje de «Abrir en…» que esperaba en la tapa no sigue con el libro cerrado */
     if (destinoEnCurso) { const x = destinoEnCurso; destinoEnCurso = null; x.cancelar(); }
     /* Al cerrar el libro se olvida de donde se salto, y lo que giraba se corta */
@@ -2322,10 +2328,21 @@ function initBook() {
     const conAspecto = Array.isArray(texts) && texts.some((x) => x && Array.isArray(x.links) && x.links.some((L) => L && typeof L.href === 'string' && L.href.includes('&b=') && pareceBoton(L.href, { origenes: ORIGENES_NOTA })));
     const leerNota = conNotas || conAspecto ? await import('./lector/notaEnPdf.js').catch(() => null) : null;
     /* Como se MARCA cada nota en la pagina (etapa 7): solo si el libro trae notas; sin ello se ven como siempre */
-    const leerResalte = conNotas && leerNota ? await import('./lector/resalteLector.js').catch(() => null) : null;
+    /* Los EFECTOS de los botones (etapa E2, lector/efectoBotonLector.js): solo si algun boton lleva `ef`; un libro de antes no baja nada */
+    const efectoDe = (href) => {
+      if (!href.includes('&b=') || !pareceBoton(href, { origenes: ORIGENES_NOTA })) return false;
+      const b = botonDeEnlace(href, { origenes: ORIGENES_NOTA });
+      return conEfecto(b);
+    };
+    const conEfectos = Array.isArray(texts) && texts.some((x) => x && Array.isArray(x.links) && x.links.some((L) => L && typeof L.href === 'string' && efectoDe(L.href)));
+    const leerEfecto = conEfectos ? await import('./lector/efectoBotonLector.js').catch(() => null) : null;
+    const leerResalte = (conNotas && leerNota) || leerEfecto ? await import('./lector/resalteLector.js').catch(() => null) : null;
     if (gen !== fbGen) return;
     if (controlResalte) { controlResalte.parar(); controlResalte = null; }
-    if (leerResalte) controlResalte = new leerResalte.ControlResalte();
+    soltarEfectos();
+    moduloEfecto = leerResalte ? leerEfecto : null;
+    if (boot) memoriaEfectos = { anillos: new Set(), tocados: new Set() };
+    if (leerResalte) controlResalte = new leerResalte.ControlResalte({ memoria: memoriaEfectos.anillos });
     const altoPag = flipSize(info.ratio).ph;
     if (boot) {
       hojasLibro = Array.isArray(texts) ? texts : [];
@@ -2379,12 +2396,25 @@ function initBook() {
       /* Los enlaces del PDF siguen siendo enlaces: los del indice pasan a
          su pagina, los de fuera abren en otra pestaña. */
       let gemelosAqui = 0;              // tope por pagina (GEMELOS_MAX): los demas quedan como los de siempre
-      ((texts[i] && texts[i].links) || []).forEach((L) => {
+      const efectosAqui = [];           // los botones de esta pagina con efectos: al final se afina su zona de toque
+      ((texts[i] && texts[i].links) || []).forEach((L, j) => {
         /* Una NOTA (lector/notaEnPdf.js): una palabra con su definicion o una cita. Abre su hoja encima del libro. Lo que dice
            ser una nota y no se deja leer como una no se pinta (ni como enlace). */
         const pareceNota = !!L.href && L.href.includes('/nota/') && (!leerNota || leerNota.pareceEnlaceNota(L.href, { origenes: ORIGENES_NOTA }));
         const nota = pareceNota && leerNota ? leerNota.notaDeEnlace(L.href, { origenes: ORIGENES_NOTA }) : null;
         if (pareceNota && !nota) return;
+        /* Los efectos de un boton con `ef` (lector/efectoBotonLector.js): instruccion al lado, anillos, pulso y respuesta, sobre el
+           boton de verdad (el gemelo o el enlace de siempre). Un boton de antes no los recibe. */
+        const conEfectosEn = (control, boton) => {
+          if (!moduloEfecto || !controlResalte || !conEfecto(boton) || efectosVivos.size >= moduloEfecto.EFECTOS_MAX) return;
+          const ef = moduloEfecto.leerEfecto(boton);
+          const mano = ef ? moduloEfecto.armarEfecto(d, {
+            pg, control, ef, aspecto: boton.aspecto, L, pw: hint, ph: altoPag, clave: i + ':' + j, memoria: memoriaEfectos, tl, p: i, controlResalte,
+            conRaton: () => matchMedia('(hover: hover) and (pointer: fine)').matches, quieto: () => quiet.matches
+          }) : null;
+          if (!mano) return;
+          efectosVivos.add(mano); efectos.set(control, mano); efectosAqui.push(mano);
+        };
         /* Un BOTON del PDF (lector/gemeloBoton.js): copiar (con su aspecto `&b=` o el de siempre) o ir a una direccion por
            /ir/. Lo que dice ser un boton y no lo es no se pinta (ni como enlace): queda la imagen, quieta. */
         const dice = !!L.href && !nota && pareceBoton(L.href, { origenes: ORIGENES_NOTA });
@@ -2397,6 +2427,7 @@ function initBook() {
           gemelosAqui++;
           if (boton.tipo === 'copia') { gemelo.dataset.flipCopia = '1'; copias.set(gemelo, boton.texto); }
           pg.appendChild(gemelo);
+          conEfectosEn(gemelo, boton);
           return;
         }
         if (boton && boton.tipo === 'ir') {
@@ -2405,6 +2436,7 @@ function initBook() {
           a.setAttribute('aria-label', etiquetaDeBoton(boton));
           Object.assign(a.style, { left: L.x * 100 + '%', top: L.y * 100 + '%', width: L.w * 100 + '%', height: L.h * 100 + '%' });
           pg.appendChild(a);
+          conEfectosEn(a, boton);
           return;
         }
         /* Un boton de COPIAR de siempre (lector/copiaEnPdf.js): copia su texto, no abre nada */
@@ -2418,13 +2450,19 @@ function initBook() {
         else if (L.href) { a.href = L.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; }
         else { a.type = 'button'; a.dataset.flipTo = String(L.page); }
         a.setAttribute('aria-label', nota ? tl(nota.k === 'd' ? 'definicion' : 'cita').replace('{t}', () => leerNota.tituloDeNota(nota, lectorLang))
-          : copia ? tl('copiarMsg') : L.href || tl('paginaDe').replace('{n}', L.page + 1).replace('{t}', n));
+          : copia ? (conEfecto(boton) ? etiquetaDeBoton(boton) : tl('copiarMsg')) : L.href || tl('paginaDe').replace('{n}', L.page + 1).replace('{t}', n));
         Object.assign(a.style, { left: L.x * 100 + '%', top: L.y * 100 + '%', width: L.w * 100 + '%', height: L.h * 100 + '%' });
         pg.appendChild(a);
+        if (copia) conEfectosEn(a, boton);
         /* El estilo de la nota (resaltado): el sello en el boton y sus capas, sobre la imagen y despues del boton. Una nota de antes
            (sin sello) se queda con el punteado de siempre. */
         if (nota && leerResalte) leerResalte.armarResalte(controlResalte, { doc: d, a, nota, pg, lugar: L, altoPagina: altoPag, p: i, indice: i * 31 + pg.childElementCount });
       });
+      /* La zona de toque de cada boton con efectos llega a 24 x 24 px, sin chocar con los demas enlaces de la pagina */
+      if (efectosAqui.length) {
+        const cajas = ((texts[i] && texts[i].links) || []).filter((x) => x && typeof x === 'object').map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h }));
+        for (const mano of efectosAqui) mano.ajustarToque(cajas);
+      }
       imgs.push(img);
       els.push(pg);
     }
@@ -2686,20 +2724,35 @@ function initBook() {
   let copiadoTimer = 0;
   /* El pulsador de los gemelos (lector/gemeloBoton.js): se hunden, dicen «Copiado» y vuelven. Con «menos movimiento» no bajan. */
   const pulsador = crearPulsador({ quieto: () => quiet.matches });
+  /* Lo que oye quien no ve, UNA vez por accion. Si es la misma frase otra vez (volver a tocar), se borra primero y se pone un momento
+     despues: si no, la zona de estado no la repite. */
+  let anunciarTimer = 0;
+  const anunciar = (texto) => {
+    clearTimeout(anunciarTimer);
+    copiarEstado.textContent = '';
+    anunciarTimer = setTimeout(() => { copiarEstado.textContent = texto; }, 50);
+  };
   const avisarCopia = (bien, boton) => {
-    if (!bien || !boton || !boton.isConnected) { decir(tl(bien ? 'msgCopiado' : 'msgNo'), bien ? 1900 : 4200); return; }
+    /* Un boton con efectos: la instruccion de al lado se va y queda su respuesta; y quien no ve oye lo que paso, UNA vez
+       («Texto copiado», «Prompt copiado»), por la zona de estado de siempre. Uno de antes dice «Mensaje copiado». */
+    const mano = boton ? efectos.get(boton) : null;
+    if (mano) mano.responder(bien);
+    const dicho = mano && moduloEfecto ? moduloEfecto.anuncioDe(mano.categoria, tl) : tl('msgCopiado');
+    /* Un boton de antes lo pone de golpe, como siempre; uno con efectos, con el borrado previo de `anunciar` */
+    const estado = (t) => { if (mano) anunciar(t); else copiarEstado.textContent = t; };
+    if (!bien || !boton || !boton.isConnected) { if (bien) decir(dicho, 1900); else decir(tl('msgNo'), 4200); return; }
     /* Un gemelo con sitio para la palabra: su propia cara dice «Copiado» (o lo que escribio el autor) y vuelve sola */
     const gb = gemelos.get(boton);
     if (gb && caraDibujable(gb.aspecto)) {
       flipBox.querySelectorAll('.flip__copiado').forEach((x) => x.remove());
       clearTimeout(copiadoTimer);
-      copiarEstado.textContent = tl('msgCopiado');
-      pulsador.copiado(boton, rotuloCopiado(gb.aspecto, lectorLang), gb.aspecto.x, () => { copiarEstado.textContent = ''; });
+      estado(dicho);
+      pulsador.copiado(boton, rotuloCopiado(gb.aspecto, lectorLang), gb.aspecto.x, () => { clearTimeout(anunciarTimer); copiarEstado.textContent = ''; });
       return;
     }
     pulsador.reponer();
     flipBox.querySelectorAll('.flip__copiado').forEach((x) => x.remove());
-    const sello = h('span', 'flip__copiado', tl('copiado'));
+    const sello = h('span', 'flip__copiado', mano && mano.categoria === 'prompt' ? tl('copiadoPrompt') : tl('copiado'));
     sello.setAttribute('aria-hidden', 'true');
     sello.style.left = parseFloat(boton.style.left) + parseFloat(boton.style.width) / 2 + '%';
     sello.style.top = boton.style.top;
@@ -2713,9 +2766,17 @@ function initBook() {
       sello.style.left = (x / caja.width) * 100 + '%';
       if (b.top - caja.top < r.height + 10) { sello.style.top = ((b.bottom - caja.top) / caja.height) * 100 + '%'; sello.dataset.abajo = ''; }
     }
-    copiarEstado.textContent = tl('msgCopiado');
+    estado(dicho);
     clearTimeout(copiadoTimer);
-    copiadoTimer = setTimeout(() => { sello.remove(); copiarEstado.textContent = ''; }, 1600);
+    copiadoTimer = setTimeout(() => { sello.remove(); clearTimeout(anunciarTimer); copiarEstado.textContent = ''; }, 1600);
+  };
+  /* Abrir una pagina web con efectos: la respuesta junto al boton, y UN aviso para quien no ve («Se abrió en otra pestaña») */
+  let irTimer = 0;
+  const responderIr = (mano) => {
+    if (!mano.responder(true) || !moduloEfecto) return;
+    anunciar(moduloEfecto.anuncioDe(mano.categoria, tl));
+    clearTimeout(irTimer);
+    irTimer = setTimeout(() => { clearTimeout(anunciarTimer); copiarEstado.textContent = ''; }, 3000);
   };
   const copiarMensaje = async (texto, boton) => {
     let bien = false;
@@ -3187,6 +3248,9 @@ function initBook() {
     if (nt && notas.has(nt)) abrirNota(notas.get(nt), nt);
     const cp = e.target.closest('[data-flip-copia]');
     if (cp && copias.has(cp)) copiarMensaje(copias.get(cp), cp);
+    /* Un boton de pagina web con efectos: se abrio en otra pestaña, y la flecha sale y vuelve */
+    const ir = e.target.closest('[data-eb-cat="web"]');
+    if (ir && efectos.has(ir)) responderIr(efectos.get(ir));
     const cm = e.target.closest('[data-flip-marca]');
     if (cm && !toqueACiegas(e, cm)) alternarPagina(Number(cm.dataset.flipMarca));
   });
@@ -3195,6 +3259,11 @@ function initBook() {
      pantallas sin raton). El teclado (detail 0) y el raton siguen marcando; la cinta marcada, que se ve, se quita con el dedo. */
   let tipoDeToque = '';
   flipBox.addEventListener('pointerdown', (e) => { tipoDeToque = e.pointerType || ''; }, true);
+  /* Tocar la hoja, pulsar una tecla o llegar con el foco a un boton calla los anillos de los botones que estan saliendo (solo ellos) */
+  const callarAnillos = () => { if (controlResalte) controlResalte.pararAnillos(); };
+  flipBox.addEventListener('pointerdown', callarAnillos, true);
+  flipBox.addEventListener('keydown', callarAnillos, true);
+  flipBox.addEventListener('focusin', (e) => { if (e.target && e.target.closest && e.target.closest('a, button')) callarAnillos(); });
 
   /* EL GEMELO SE HUNDE (lector/gemeloBoton.js): al bajar el dedo o el raton, o con Enter o Espacio, la cara baja lo que mide
      su escalon (el papel tapa el escalon impreso); al soltar, vuelve. Con «menos movimiento» no baja: solo cambia lo que dice.

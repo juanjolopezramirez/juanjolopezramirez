@@ -15,6 +15,7 @@ import { AUTOR_MAX, limpiarLados, textoCabezaPropio } from './CabezaLibro.js';
 import { limpiarNumeracion } from './Numeracion.js';
 import { fuenteValida, colorNota, entradaValida, bucleValido } from '../../lector/notaEnPdf.js';
 import { limpiarResalte } from '../../lector/resalteNota.js';
+import { limpiar as limpiarBotones } from '../../lector/efectoBoton.js';
 import { esOscuro } from '../../lector/colorNota.js';
 
 /* La base guarda `pagina` con un tope de 8000 bytes (supabase/012_taller.sql): lo que se agregue aqui debe caber
@@ -206,7 +207,11 @@ export class ConfigPagina {
       pesos: typeof nt.pesos === 'string' && /^[0-9]{4}$/.test(nt.pesos) && nt.pesos !== '0000' ? nt.pesos : '',
       /* Como se MARCA cada clase de nota en la pagina (lector/resalteNota.js): ocho letras, estilo + tono + segundos de las citas
          y de las definiciones. '' = lo de siempre (citas «Resaltador» amarillo, definiciones «Líneas»); lo malo, tambien */
-      resalte: limpiarResalte(nt.resalte)
+      resalte: limpiarResalte(nt.resalte),
+      /* Como avisan los botones del libro que se les puede dar clic (lector/efectoBoton.js): cuatro cifras de 0 a 3, una por categoria
+         (copiar texto, copiar prompt, abrir pagina web, ir a una pagina); cada una suma 1 si se apaga la instruccion y 2 si se apagan los
+         anillos. '' = lo recomendado (las dos cosas encendidas); lo malo, tambien */
+      botones: limpiarBotones(nt.botones)
     };
     /* Si el papel del libro es oscuro: lo sabe el estilo de las notas (el lector mezcla el resaltado distinto de noche). Se saca
        del papel cada vez que se arma la pagina, y no se guarda ni se cuenta (no es enumerable). */

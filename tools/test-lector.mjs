@@ -1647,7 +1647,9 @@ console.log('los botones «Duolingo» del PDF: el gemelo que se hunde y dice «C
     /* la imagen de la pagina se escucha una sola vez */
     assert.match(g, /img\.addEventListener\('load', igualar, \{ once: true \}\)/);
     /* el nombre del /ir/: primero el dominio, con funciones */
-    assert.match(g, /\.replace\('\{u\}', \(\) => host\);\s*return x \? plantilla\.replace\('\{t\}', \(\) => x\) : plantilla;/);
+    /* (la cuenta del nombre vive en lector/efectoBoton.js, nombreDeBoton: la pasa por aqui y la prueba test-efecto-boton-lector.mjs) */
+    assert.match(g, /const etiquetaDeBoton = \(b\) => nombreDeBoton\(b, tl\);/);
+    assert.match(leer('src/scripts/lector/efectoBoton.js'), /\.replace\('\{u\}', \(\) => host\);\s*return x \? lleno\(plantilla, x\) : plantilla;/);
     /* las notas llegan solo si hay un boton de verdad con aspecto, no cualquier enlace con «&b=» */
     assert.match(site, /L\.href\.includes\('&b='\) && pareceBoton\(L\.href, \{ origenes: ORIGENES_NOTA \}\)/);
     /* tope de gemelos por pagina */

@@ -4,6 +4,7 @@
 import { enlaceSeguro, texto } from '../../comun.js';
 import { enlaceDeCopia } from '../../../lector/copiaEnPdf.js';
 import { enlaceDeCopiaConAspecto, enlaceDeIr } from '../../../lector/botonEnPdf.js';
+import { categoriaDeBoton, sello } from '../../../lector/efectoBoton.js';
 import { colorValido } from '../marcas.js';
 import { tintaPara } from '../colores.js';
 import { alineacion, el, txt } from './ayuda.js';
@@ -24,8 +25,9 @@ const OCULTOS = new RegExp('[\\u0000-\\u0008\\u000B-\\u001F\\u007F-\\u009F\\u200
 
 export const enlaceDeBoton = (v) => (enlaceSeguro(v) && v.startsWith('https://') ? v : '');
 
+/* `que` dice que se copia: un 'texto' (lo de siempre) o un 'prompt'. Solo cuenta al copiar; un boton de antes no lo trae y copia texto. */
 export const datosDeBoton = (a) => ({
-  texto: texto(a.texto, TEXTO_MAX), accion: a.accion === 'copiar' ? 'copiar' : 'enlace', enlace: enlaceDeBoton(a.enlace),
+  texto: texto(a.texto, TEXTO_MAX), accion: a.accion === 'copiar' ? 'copiar' : 'enlace', que: a.que === 'prompt' ? 'prompt' : 'texto', enlace: enlaceDeBoton(a.enlace),
   copia: typeof a.copia === 'string' ? a.copia.replace(OCULTOS, '').slice(0, COPIA_MAX) : '', fondo: colorValido(a.fondo), color: colorValido(a.color),
   icono: limpiarIcono(a.icono), lado: LADOS.includes(a.lado) ? a.lado : 'izq', aspecto: limpiarAspecto(a.aspecto)
 });
@@ -69,6 +71,7 @@ const PT_POR_MM = 72 / 25.4, PT_POR_PX = 0.75;
 const RADIO_BASE_EM = 0.45;                          // .libro .boton { border-radius: .45em } (hoja.js)
 const LETRA_BASE_EM = 0.95;                          // .libro .boton { font-size: .95em }
 const COPIADO = { es: 'Copiado', en: 'Copied' };
+const PROMPT_COPIADO = { es: 'Prompt copiado', en: 'Prompt copied' };
 export function aspectoParaEnlace(o, estilo = {}) {
   const c = contexto, p = c && c.paginaMm;
   const altoPt = p && Number(p.altoMm) > 0 ? Number(p.altoMm) * PT_POR_MM : 0;
@@ -92,14 +95,18 @@ export function aspectoParaEnlace(o, estilo = {}) {
   x.fs = tamPt / altoPt;
   const papel = colorValido(c.papel);
   if (papel) x.pf = papel;
-  if (o.accion === 'copiar') x.k = COPIADO[c.idioma === 'en' ? 'en' : 'es'];
+  if (o.accion === 'copiar') x.k = (o.que === 'prompt' ? PROMPT_COPIADO : COPIADO)[c.idioma === 'en' ? 'en' : 'es'];
   if (a && a.borde > 0) { x.bw = (a.borde * PT_POR_PX) / altoPt; if (a.bordeColor) x.bc = a.bordeColor; x.bl = a.linea; }
   if (a && a.opacidad < 100) x.o = a.opacidad;
+  /* Los efectos (lector/efectoBoton.js): `q` si copia un prompt y `ef` con lo que el libro pidio para su categoria. Con `c.botones`
+     sin definir (quien arma nodos sin un libro) no hay `ef`: el boton sale como siempre. */
+  Object.assign(x, sello(categoriaDeBoton(o), c.botones));
   return x;
 }
-/* Un boton «Duolingo» que abre un enlace va por /ir/ (botonEnPdf.js): asi se hunde de verdad en el lector, y en otro visor de PDF
-   la pagina dice a donde lleva antes de ir. Los demas botones de enlace van directo, como siempre. */
-export const vaPorIr = (o) => !!(o.aspecto && o.aspecto.estilo === 'duolingo');
+/* Todo boton que abre un enlace, dentro de un libro, va por /ir/ (botonEnPdf.js; decision de Juanjo, 2026-12-08): asi el lector lo
+   reconoce como boton (se hunde, avisa y dice «Se abrio en otra pestaña»), y en otro visor de PDF la pagina dice a donde lleva antes
+   de ir. Antes solo el «Duolingo» iba asi y los demas iban directos. Fuera de un libro (sin hoja, no hay aspecto) y en la web, directo. */
+export const vaPorIr = (o) => o.accion === 'enlace' && !!o.enlace;
 
 export function piezaDeBoton(o, claseBase, estilo, web) {
   const e = { ...estiloDeBoton(o), ...estilo }, hijos = hijosDeBoton(o), clase = claseBase + claseDeBoton(o);

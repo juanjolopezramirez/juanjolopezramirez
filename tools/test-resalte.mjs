@@ -580,9 +580,10 @@ await ok('el lector: sello al boton de la nota, capas aparte, solo transform y o
   const cuerpo = (nombre) => { const i = site.indexOf(`function ${nombre}(`); assert.ok(i > 0, nombre); let d = 0, j = site.indexOf('{', i); const ini = j; for (; j < site.length; j++) { if (site[j] === '{') d++; else if (site[j] === '}' && --d === 0) break; } return site.slice(ini, j); };
   const cierra = cuerpo('closeFlip'), arma = cuerpo('buildFlip');
   assert.match(cierra, /if \(controlResalte\) \{ controlResalte\.parar\(\); controlResalte = null; \}/, 'al cerrar el libro se para el control');
-  assert.match(arma, /if \(controlResalte\) \{ controlResalte\.parar\(\); controlResalte = null; \}\s*\n\s*if \(leerResalte\) controlResalte = new leerResalte\.ControlResalte\(\);/, 'al armar, el de antes se para y se crea uno nuevo');
-  assert.ok(arma.indexOf('new leerResalte.ControlResalte()') < arma.indexOf('leerResalte.armarResalte(controlResalte'), 'el control existe antes de armar las notas');
-  assert.match(arma, /conNotas && leerNota \? await import\('\.\/lector\/resalteLector\.js'\)/, 'solo se pide si el libro trae notas');
+  assert.match(arma, /if \(controlResalte\) \{ controlResalte\.parar\(\); controlResalte = null; \}\s*\n\s*soltarEfectos\(\);/, 'al armar, el de antes se para (y los efectos de los botones, tambien)');
+  assert.match(arma, /if \(leerResalte\) controlResalte = new leerResalte\.ControlResalte\(\{ memoria: memoriaEfectos\.anillos \}\);/, 'y se crea uno nuevo, con la memoria de la visita');
+  assert.ok(arma.indexOf('new leerResalte.ControlResalte(') < arma.indexOf('leerResalte.armarResalte(controlResalte'), 'el control existe antes de armar las notas');
+  assert.match(arma, /\(conNotas && leerNota\) \|\| leerEfecto \? await import\('\.\/lector\/resalteLector\.js'\)/, 'solo se pide si el libro trae notas o botones con efectos');
   assert.match(arma, /armarResalte\(controlResalte, \{ doc: d, a, nota, pg, lugar: L, altoPagina: altoPag, p: i/);
   assert.match(js, /IntersectionObserver/);
   assert.match(js, /visibilitychange/);

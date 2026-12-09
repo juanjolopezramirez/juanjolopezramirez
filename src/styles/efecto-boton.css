@@ -1,0 +1,122 @@
+/* ==========================================================================
+   LOS EFECTOS DE LOS BOTONES DEL LIBRO EN EL LECTOR (etapa E2 de pendientes/efectos-botones/plan-2026-12-08.md)
+
+   Como avisa un boton del libro que se le puede dar clic y que hace. Lo arma el lector (lector/efectoBotonLector.js) junto a cada
+   boton cuyo enlace trae `ef` (lector/efectoBoton.js); un boton de antes (sin `ef`) se ve y se comporta como siempre. El
+   prototipo aprobado: pendientes/efectos-botones/prototipo.html.
+
+   - El boton impreso es parte de la IMAGEN de la hoja (el PDF): todo va ENCIMA, en cajas aparte y sin mover nada.
+       .flip__eb         la caja de la cara del boton (y su escalon): lleva el pulso (recortado a la forma de la cara) y los anillos
+       .flip__eb-dice    la instruccion de al lado («Haz clic para copiar»), que despues del toque es la respuesta
+     La caja no recibe toques. La instruccion si (hace lo mismo que el boton) y por eso es un `button` oculto para quien no ve y
+     fuera del Tab: la libreria de las hojas solo deja pasar el toque que cae en un `a` o un `button`.
+   - El color sigue al PAPEL de la hoja, no al tema del lector (la hoja es una imagen con el papel que eligio el autor). El lector
+     elige el color de la letra y del oro contra ese papel (con contraste) y lo pone en `--eb-dice`, `--eb-oro` y `--eb-pulso`; los
+     de aqui abajo son los de antes de saberlo: papel claro, y papel oscuro con `data-oscuro`.
+   - Solo `opacity` y `transform` se mueven. La caja de un boton nunca cambia de medida ni de lugar.
+   - «Menos movimiento»: ni anillos ni pulso (la cara se tine un instante al tocar); la instruccion se queda y la respuesta aparece sin
+     dibujarse.
+   - Colores forzados (alto contraste): la instruccion y su respuesta sobre una placa del sistema, el foco en `Highlight` y sin capas
+     de color.
+   ========================================================================== */
+
+/* ---- Los colores: papel claro (dia) y papel oscuro (noche) ---- */
+.flip__eb { --eb-oro: #9A6A1F; --eb-pulso: #16231A; }
+.flip__eb[data-oscuro] { --eb-oro: #E0B778; --eb-pulso: #F1EFE9; }
+.flip__eb-dice { --eb-dice: #5A665E; }                 /* 5,6 a 1 sobre el papel claro de siempre */
+.flip__eb-dice[data-oscuro] { --eb-dice: #B4BDB0; }
+
+/* ---- La caja de la cara: encima de la imagen, debajo de los enlaces (capa 1), sin recibir toques ---- */
+.flip__eb { position: absolute; z-index: 0; pointer-events: none; font-size: 16px; line-height: 1; }
+.flip__eb > * { position: absolute; display: block; pointer-events: none; }
+.eb-cara { left: 0; top: 0; width: 100%; height: calc(var(--eb-cara, 1) * 100%); overflow: hidden; border-radius: var(--eb-radio, 0px); }
+.eb-anillos { inset: 0; overflow: visible; }
+
+/* Dos anillos de oro con la forma del boton: nacen encogidos, crecen sobre todo hacia los lados y se apagan (opacity y transform). */
+.eb-anillo {
+  position: absolute; box-sizing: border-box; pointer-events: none;
+  border: 1.75px solid var(--eb-oro);
+  opacity: 0; will-change: transform, opacity;
+}
+/* «Menos movimiento»: en vez del pulso, la cara se tine un instante (solo opacidad) */
+.eb-tinte { position: absolute; inset: 0; pointer-events: none; background: var(--eb-pulso, currentColor); opacity: 0; }
+/* El pulso del toque: una luz que nace donde cae el dedo, dentro de la cara */
+.eb-pulso {
+  position: absolute; border-radius: 50%; pointer-events: none;
+  background: var(--eb-pulso, currentColor); opacity: 0; transform: scale(0);
+}
+
+/* ---- La instruccion: letra pequeña al lado del boton, en el mismo renglon ----
+   Su tamaño (`--eb-fs`) lo pone el lector segun el ancho de la hoja (12 a 13,5 px). No se ve hasta que llega la hoja (`data-listo`:
+   hasta entonces no se sabe cuanto mide ni de que lado cabe). */
+.flip__eb-dice {
+  position: absolute; z-index: 1;
+  display: inline-flex; align-items: center; gap: .4em;
+  margin: 0; padding: 0; border: 0; border-radius: 3px; background: none;
+  font: 500 var(--eb-fs, 12px)/1.15 var(--sans, system-ui, sans-serif); letter-spacing: .005em;
+  color: var(--eb-dice); text-align: left; text-indent: 0; white-space: nowrap;
+  cursor: pointer; -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  opacity: 0; visibility: hidden;
+  transition: opacity .3s cubic-bezier(.16, 1, .3, 1), visibility 0s linear .3s;
+}
+/* Sus hijos no reciben toques: la libreria de las hojas mira el elemento donde cae el toque (no su `button` mas cercano), y un `span`
+   suyo la haria empezar a doblar la hoja. El toque cae en el `button` mismo (como en el gemelo, base.css). */
+.flip__eb-dice > * { pointer-events: none; }
+.flip__eb-dice[data-listo], .flip__eb-dice[data-estado="hecho"] { opacity: 1; visibility: visible; transition-delay: 0s; }
+/* La respuesta se queda en su lugar (y tocarla vuelve a copiar). Su zona de toque llega a 24 px de alto sin cambiar el renglon: el ::before
+   la agranda (como el del boton, abajo). */
+.flip__eb-dice::before { content: ""; position: absolute; left: -4px; right: -4px; top: min(0px, calc(50% - 12px)); bottom: min(0px, calc(50% - 12px)); }
+.flip__eb-dice[data-sobre] .eb-t { text-decoration: underline; text-underline-offset: .2em; }
+@media (hover: hover) { .flip__eb-dice:hover .eb-t { text-decoration: underline; text-underline-offset: .2em; } }
+.flip__eb-dice:focus-visible { outline: 2px solid var(--eb-dice); outline-offset: 2px; }
+
+/* Donde cae (lugarDeInstruccion): a la derecha, a la izquierda, o debajo. En dos renglones, su ancho maximo lo pone el lector. */
+.flip__eb-dice[data-lado="der"], .flip__eb-dice[data-lado="izq"] { translate: 0 -50%; }
+.flip__eb-dice[data-lado="izq"] { text-align: right; }
+.flip__eb-dice[data-envuelve], .flip__eb-dice[data-lado="abajo"] { width: max-content; white-space: normal; text-wrap: balance; line-height: 1.12; }
+.flip__eb-dice[data-lado="abajo"] { line-height: 1.1; }
+.flip__eb-dice[data-lado="abajo"][data-alinea="centro"] { translate: -50% 0; text-align: center; }
+.flip__eb-dice[data-lado="abajo"][data-alinea="der"] { text-align: right; }
+
+/* El dibujo: la flecha que sale (pagina web) y, en la respuesta de copiar, la marca que se dibuja */
+.eb-ok, .eb-sale { display: none; flex: none; width: 1.1em; height: 1.1em; overflow: visible; }
+.flip__eb-dice[data-cat="web"] .eb-sale { display: block; width: .95em; height: .95em; }
+.flip__eb-dice[data-envuelve]:not([data-estado]) .eb-sale { display: none; }
+.flip__eb-dice[data-estado="hecho"]:not([data-cat="web"]) .eb-ok { display: block; }
+.flip__eb-dice[data-estado="hecho"] .eb-ok path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: eb-trazo .24s cubic-bezier(.16, 1, .3, 1) .06s forwards; }
+.flip__eb-dice[data-estado="hecho"][data-cat="web"] .eb-sale { animation: eb-sale .42s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes eb-trazo { to { stroke-dashoffset: 0; } }
+/* La flecha sale hacia la esquina, y vuelve de la otra */
+@keyframes eb-sale { 40% { translate: .3em -.3em; opacity: 0; } 41% { translate: -.2em .2em; opacity: 0; } 100% { translate: 0 0; opacity: 1; } }
+
+/* ---- El boton de verdad (el gemelo, o el enlace de siempre) ----
+   Su zona de toque se agranda hasta 24 x 24 px con las variables que pone el lector (zonaDeToque: sin chocar con otro enlace); el
+   ::before es el truco de las notas (resalte.css). El gemelo ya tiene su anillo de foco (base.css); el de siempre recibe uno que se
+   ve sobre papel claro y sobre papel oscuro: oscuro con un filo claro. */
+[data-eb]::before {
+  content: ""; position: absolute;
+  top: calc(-1 * var(--eb-t, 0px)); right: calc(-1 * var(--eb-r, 0px)); bottom: calc(-1 * var(--eb-b, 0px)); left: calc(-1 * var(--eb-l, 0px));
+}
+[data-eb]:not(.flip__boton):focus-visible { outline: 2px solid #16231A; outline-offset: 2px; box-shadow: 0 0 0 4px #F1EFE9; }
+/* El boton con el foco queda por encima de la instruccion de al lado: su anillo nunca se tapa */
+[data-eb]:focus-visible { z-index: 2; }
+
+/* ---- «Menos movimiento»: sin anillos ni pulso; la instruccion se queda y la respuesta aparece sin dibujarse ---- */
+@media (prefers-reduced-motion: reduce) {
+  .eb-anillo, .eb-pulso { display: none; }
+  .flip__eb-dice { transition: none; }
+  .flip__eb-dice[data-estado] .eb-sale { animation: none; }
+  .flip__eb-dice[data-estado] .eb-ok path { animation: none; stroke-dashoffset: 0; }
+}
+
+/* ---- Colores forzados (alto contraste) ----
+   La instruccion y su respuesta van sobre una placa del sistema (la flecha y la marca, en el mismo color); el boton no lleva un
+   contorno en reposo (el dibujo ya lo tiene) y su foco es el de siempre, grueso y en `Highlight`. No hay capas de color. */
+@media (forced-colors: active) {
+  .eb-anillo, .eb-pulso, .eb-tinte { display: none; }
+  .flip__eb-dice { forced-color-adjust: none; color: CanvasText; background: Canvas; padding: .1em .35em; border-radius: 3px; }
+  .flip__eb-dice:focus-visible { outline-color: Highlight; }
+  .flip__boton:focus-visible::after { outline: 3px solid Highlight; outline-offset: 2px; box-shadow: none; }
+  [data-eb]:not(.flip__boton):focus-visible { outline: 3px solid Highlight; outline-offset: 2px; box-shadow: none; }
+}

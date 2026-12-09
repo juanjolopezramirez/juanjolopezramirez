@@ -207,8 +207,11 @@ function aArbol(n, salida, o) {
 
 /* `salida` es 'pdf' o 'web'. Se vuelve a limpiar: esto no depende de que alguien haya limpiado antes.
    `o.idioma` (el del libro) va en cada nota, y `o.notas.letraVersos` en cada cita; `o.paginaMm`, `o.cuerpo` y `o.papelCapitulo` dicen a los botones como se ven
-   (tipos/boton.js: su aspecto viaja en su enlace). */
+   y `o.notas.botones` que efectos tienen (tipos/boton.js: su aspecto viaja en su enlace). */
 export function aNodos(contenido, salida, o = {}) {
-  const ctx = o.paginaMm ? { paginaMm: o.paginaMm, cuerpo: o.cuerpo, papel: o.papelCapitulo, idioma: o.idioma } : null;
+  /* `botones`: lo que el libro eligio para sus botones (notas.botones, lector/efectoBoton.js). Sin `o.notas` queda sin definir: no se
+     inventa un efecto para quien no arma un libro. */
+  const botones = o.notas && typeof o.notas === 'object' ? (typeof o.notas.botones === 'string' ? o.notas.botones : '') : undefined;
+  const ctx = o.paginaMm ? { paginaMm: o.paginaMm, cuerpo: o.cuerpo, papel: o.papelCapitulo, idioma: o.idioma, botones } : null;
   return conContextoBoton(ctx, () => limpiarContenido(contenido).contenido.doc.content.map((n) => aArbol(n, salida, o)).filter(Boolean));
 }

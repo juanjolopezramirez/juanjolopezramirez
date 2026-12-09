@@ -10,7 +10,7 @@ import { botonIncompleto, claseDeBoton, claseSuelto, datos, estiloDeBoton, hijos
 import { armar, ponerEstilo } from '../../../../../contenido/taller/armar.js';
 import { acotarSuelto, estiloSuelto } from '../../../../../contenido/taller/aspectoBoton.js';
 
-const ATRIBUTOS = { texto: '', accion: 'enlace', enlace: '', copia: '', fondo: '', color: '', alinear: '', icono: null, lado: 'izq', aspecto: null, suelto: null };
+const ATRIBUTOS = { texto: '', accion: 'enlace', que: 'texto', enlace: '', copia: '', fondo: '', color: '', alinear: '', icono: null, lado: 'izq', aspecto: null, suelto: null };
 const MM = 25.4 / 96;
 const UMBRAL_PX = 3;
 
