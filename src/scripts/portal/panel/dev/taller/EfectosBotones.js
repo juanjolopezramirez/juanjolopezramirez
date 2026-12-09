@@ -4,7 +4,7 @@
      - «Instrucción»: la frase que dice qué hace («Haz clic para copiar»). Si el botón es muy ancho, el PDF le deja un renglón de aire debajo.
      - «Ondas y brillo»: dos anillos de oro que salen CADA vez que llega la página, y un brillo dorado quieto y suave alrededor del botón (un solo
        interruptor para las dos cosas).
-   Los dos nacen encendidos (es lo recomendado). Lo demás (el texto de la frase, que se vaya al tocar, la respuesta) no se elige.
+   Los dos nacen encendidos. Por categoría se puede elegir cómo se ven las dos ondas, una señal en bucle y una caja para la instrucción.
    Se guarda como `ConfigPagina.notas.botones`: cuatro cifras 0-3, una por clase (lector/efectoBoton.js). «Ir a una página» (etapa E5) todavía no se ofrece.
 
    LA MUESTRA ES LA DEL LECTOR: sobre un papel claro y uno oscuro se arma un botón dibujado y, encima, lo que arma el lector de verdad
@@ -13,7 +13,7 @@
 
    VistaLibro.js la abre desde un botón «Efectos…» que pone por código junto a «Aviso…», le da lo que el libro tiene (`leer`) y guarda por
    el camino de siempre (`alGuardar`). Todo se arma nodo por nodo; lo escrito entra como texto, nunca como HTML. */
-import { cadenaDeInterruptores, deLibro, interruptores } from '../../../../lector/efectoBoton.js';
+import { ACENTOS_BOTON, BUCLE_SEGUNDOS, ONDA_MS, cadenaDeInterruptores, codificarOndas, decodificarOndas, deLibro, interruptores, limpiarOndasDeLibro } from '../../../../lector/efectoBoton.js';
 import { armarEfecto } from '../../../../lector/efectoBotonLector.js';
 import { ControlResalte } from '../../../../lector/resalteLector.js';
 
@@ -40,9 +40,10 @@ const conRaton = () => typeof matchMedia === 'function' && matchMedia('(hover: h
 
 export class EfectosBotones {
   /* `leer()`: lo que el libro abierto tiene en `notas.botones` (string) o null si no hay libro. `puede()`: si se puede cambiar (no en el telefono).
-     `alGuardar(cadena)`: lo guarda (devuelve o promete true). `alDecir(t)`: lo dice el visor. `alCerrar()`: después de cerrar. */
-  constructor({ tx, padre = document.body, leer, puede = () => true, alGuardar, alDecir = () => {}, alCerrar = () => {} }) {
-    Object.assign(this, { tx, leer, puede, alGuardar, alDecir, alCerrar });
+     `leerOndas()`: ajustes actuales. `alGuardar(cadena, ondasBoton)`: devuelve o promete true al guardar.
+     `alDecir(t)`: lo dice el visor. `alCerrar()`: después de cerrar. */
+  constructor({ tx, padre = document.body, leer, leerOndas = () => null, puede = () => true, alGuardar, alDecir = () => {}, alCerrar = () => {} }) {
+    Object.assign(this, { tx, leer, leerOndas, puede, alGuardar, alDecir, alCerrar });
     this.n = ++cuenta;
     this.estado = {};
     this.base = '';
@@ -59,6 +60,7 @@ export class EfectosBotones {
     const f = h('form', { clase: 'tal-nota__caja', novalidate: true });
     this.soloLeer = h('p', { clase: 'tal-ayuda', texto: tx.efSoloLeer, hidden: true });
     this.interruptores = {};
+    this.ajustes = {};
     this.papeles = {};
     /* Una sola cabeza para toda la tabla: el titulo de cada interruptor y su ayuda, escritos UNA vez (los dos interruptores de cada clase la
        citan con aria-describedby). Cada fila es una clase: su nombre, los dos interruptores y la muestra sobre los dos papeles. */
@@ -88,13 +90,15 @@ export class EfectosBotones {
       return h('div', { clase: 'tal-eb__cat', role: 'group', 'aria-labelledby': this.id(`n-${c}`), 'data-cat': c }, [
         h('span', { clase: 'tal-eb__nombre', id: this.id(`n-${c}`), texto: tx.efCategorias[c] }),
         sw('instruccion', tx.efInstruccion), sw('anillos', tx.efOndas),
-        muestras
+        muestras, this.armarAjustes(c)
       ]);
     });
     this.quieto = h('p', { clase: 'tal-ayuda', texto: tx.efQuieto, hidden: true });
     this.error = h('p', { clase: 'tal-nota__error', role: 'alert' });
     const otraVez = h('button', { clase: 'tal-btn', type: 'button', texto: tx.efOtraVez });
     otraVez.addEventListener('click', () => this.pintarTodo());
+    const pausa = h('button', { clase: 'tal-btn', type: 'button', texto: tx.efPausa, 'aria-pressed': String(padre.hasAttribute('data-eb-pausa')) });
+    pausa.addEventListener('click', () => pausa.setAttribute('aria-pressed', String(padre.toggleAttribute('data-eb-pausa'))));
     const cancelar = h('button', { clase: 'tal-btn', type: 'button', texto: tx.cancelar });
     cancelar.addEventListener('click', () => d.close());
     this.botonGuardar = h('button', { clase: 'tal-btn tal-btn--fuerte', type: 'submit', texto: tx.efGuardar });
@@ -102,7 +106,7 @@ export class EfectosBotones {
       h('div', { clase: 'tal-nota__cabeza' }, [this.titulo = h('h2', { clase: 'tal-ajustes__titulo', id: this.id('t'), tabindex: '-1', texto: tx.efVentana }), h('p', { clase: 'tal-nota__sobre', id: this.id('sobre'), texto: tx.efSobre })]),
       this.soloLeer, cabeza, ...filas,
       h('p', { clase: 'tal-ayuda', 'aria-hidden': 'true', texto: tx.efProbar }), this.quieto, this.error,
-      h('div', { clase: 'tal-nota__botones' }, [otraVez, cancelar, this.botonGuardar])
+      h('div', { clase: 'tal-nota__botones' }, [otraVez, pausa, cancelar, this.botonGuardar])
     );
     d.append(f);
     padre.append(d);
@@ -112,15 +116,77 @@ export class EfectosBotones {
     d.addEventListener('close', () => { this.parar(); for (const papel of Object.values(this.papeles)) papel.replaceChildren(); this.alCerrar(); });
   }
 
+  armarAjustes(c) {
+    const tx = this.tx;
+    const rotulo = (texto, campo) => h('label', {}, [h('span', { texto }), campo]);
+    const detalles = h('details', { clase: 'tal-eb__ajustes' }, [
+      h('summary', { texto: tx.efPersonalizar, 'aria-label': `${tx.efPersonalizar} · ${tx.efCategorias[c]}` }),
+      h('p', { clase: 'tal-ayuda', texto: tx.efPersonalizarAyuda })
+    ]);
+    const ondas = [1, 2].map((numero) => {
+      const ms = h('input', { type: 'number', min: ONDA_MS.min / 1000, max: ONDA_MS.max / 1000, step: .001, required: true });
+      const auto = h('input', { type: 'checkbox' });
+      const color = h('input', { type: 'color' });
+      detalles.append(h('fieldset', {}, [
+        h('legend', { texto: `${tx.efOnda} ${numero}` }),
+        rotulo(tx.efDuracion, ms), rotulo(tx.efColorAuto, auto), rotulo(tx.efColor, color)
+      ]));
+      auto.addEventListener('change', () => { color.disabled = auto.checked; });
+      ms.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ms.blur(); } });
+      return { ms, auto, color };
+    });
+    const ayuda = h('span', { id: this.id(`acento-${c}`), clase: 'tal-eb__acento-ayuda', 'aria-live': 'polite' });
+    const acento = h('select', { 'aria-describedby': ayuda.id }, ACENTOS_BOTON.map((v) => h('option', { value: v, texto: tx.efAcentos[v][0] })));
+    const intervalo = h('input', { type: 'number', min: BUCLE_SEGUNDOS.min, max: BUCLE_SEGUNDOS.max, step: 1, required: true, 'aria-describedby': this.id(`intervalo-${c}`) });
+    intervalo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); intervalo.blur(); } });
+    const caja = h('input', { type: 'checkbox', 'aria-describedby': this.id(`caja-${c}`) });
+    detalles.append(
+      h('div', { clase: 'tal-eb__extras' }, [rotulo(tx.efAcento, acento), ayuda]),
+      h('div', { clase: 'tal-eb__extras' }, [rotulo(tx.efIntervalo, intervalo), h('span', { id: this.id(`intervalo-${c}`), texto: tx.efIntervaloAyuda })]),
+      h('div', { clase: 'tal-eb__extras' }, [rotulo(tx.efCaja, caja), h('span', { id: this.id(`caja-${c}`), texto: tx.efCajaAyuda })])
+    );
+    acento.addEventListener('change', () => {
+      ayuda.textContent = tx.efAcentos[acento.value][1];
+      intervalo.disabled = !acento.value;
+    });
+    detalles.addEventListener('change', () => this.pintar(c));
+    this.ajustes[c] = { ondas, acento, intervalo, caja, ayuda, detalles };
+    return detalles;
+  }
+
+  codigoDeAjustes(c) {
+    const { ondas, acento, intervalo, caja } = this.ajustes[c];
+    return codificarOndas(ondas.map(({ ms, auto, color }) => ({
+      ms: Math.round(ms.valueAsNumber * 1000),
+      color: auto.checked ? '' : color.value
+    })), acento.value, caja.checked, intervalo.valueAsNumber);
+  }
+
   /* ---- Abrir: lo que el libro tiene hoy ---- */
   abrir() {
+    if (this.guardando) return;
     let botones = null;
     try { botones = this.leer(); } catch (e) { botones = null; }
     if (typeof botones !== 'string') { this.alDecir(this.tx.efSinLibro); return; }
     this.base = botones;
+    this.baseOndas = limpiarOndasDeLibro(this.leerOndas());
     const e = deLibro(botones), puede = this.puede() === true;
     for (const c of CATEGORIAS_VENTANA) {
       this.estado[c] = interruptores(e[c]);
+      const ajuste = this.ajustes[c], { ondas, acento, caja, segundos } = decodificarOndas(this.baseOndas[c]);
+      ajuste.ondas.forEach(({ ms, auto, color }, i) => {
+        ms.value = ondas[i].ms / 1000;
+        auto.checked = !ondas[i].color;
+        color.value = ondas[i].color || '#9a6a1f';
+        ms.disabled = auto.disabled = !puede;
+        color.disabled = !puede || auto.checked;
+      });
+      ajuste.acento.value = acento;
+      ajuste.intervalo.value = segundos;
+      ajuste.intervalo.disabled = !puede || !acento;
+      ajuste.ayuda.textContent = this.tx.efAcentos[acento][1];
+      ajuste.caja.checked = caja;
+      ajuste.acento.disabled = ajuste.caja.disabled = !puede;
       for (const clave of ['instruccion', 'anillos']) {
         const caja = this.interruptores[`${c}-${clave}`];
         caja.checked = this.estado[c][clave];
@@ -173,7 +239,7 @@ export class EfectosBotones {
         const control_ = h('button', { clase: 'tal-eb__control', type: 'button', tabindex: '-1', 'aria-hidden': 'true' });
         Object.assign(control_.style, { left: `${L.x * 100}%`, top: `${L.y * 100}%`, width: `${L.w * 100}%`, height: `${L.h * 100}%` });
         papel.append(control_);
-        const aspecto = { e: 'relleno', f: BOTON[t].f, c: BOTON[t].c, pf: PAPEL[t], fs: 10.5 / P.height, rr: 0.45 * 10.5 / P.height };
+        const aspecto = { e: 'relleno', f: BOTON[t].f, c: BOTON[t].c, pf: PAPEL[t], fs: 10.5 / P.height, rr: 0.45 * 10.5 / P.height, ob: this.codigoDeAjustes(c) };
         const mano = armarEfecto(document, {
           pg: papel, control: control_, ef, aspecto, L, pw: P.width, ph: P.height, clave: `${c}:${t}`, memoria,
           tl: (k) => this.tx.efLector[k] || '', conRaton, quieto, controlResalte: control, p: i
@@ -186,17 +252,33 @@ export class EfectosBotones {
     });
   }
 
-  /* ---- Guardar: la cadena del libro, por el camino de siempre ---- */
+  /* ---- Guardar los interruptores y ajustes del libro juntos ---- */
   async guardar() {
     if (this.guardando || !this.puede()) return;
     const cadena = cadenaDeInterruptores(this.estado, this.base);
+    const ondasBoton = { ...this.baseOndas };
+    for (const c of CATEGORIAS_VENTANA) {
+      const { ondas, intervalo, detalles } = this.ajustes[c];
+      const invalido = [...ondas.map(({ ms }) => ms), intervalo].find((campo) => !campo.validity.valid);
+      if (invalido) {
+        detalles.open = true;
+        invalido.reportValidity();
+        return;
+      }
+      const codigo = this.codigoDeAjustes(c);
+      if (codigo) ondasBoton[c] = codigo;
+      else delete ondasBoton[c];
+    }
     /* Sin cambios no hay nada que guardar: solo se cierra (no se toca el libro) */
-    if (cadena === this.base) { if (this.dialogo.open) this.dialogo.close(); return; }
+    if (cadena === this.base && CATEGORIAS_VENTANA.every((c) => ondasBoton[c] === this.baseOndas[c])) {
+      if (this.dialogo.open) this.dialogo.close();
+      return;
+    }
     let bien = false;
     this.guardando = true;
     this.botonGuardar.disabled = true;
     this.error.textContent = '';
-    try { bien = (await this.alGuardar(cadena)) === true; } catch (e) { bien = false; }
+    try { bien = (await this.alGuardar(cadena, ondasBoton)) === true; } catch (e) { bien = false; }
     this.guardando = false;
     this.botonGuardar.disabled = false;
     if (!bien) { this.error.textContent = this.tx.efNoGuardo; return; }

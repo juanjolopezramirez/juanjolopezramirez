@@ -599,6 +599,12 @@ await ok('el aspecto con «ai» cabe en su tope (700 letras) y se lee de vuelta;
   console.log(`      (el peor aspecto con «ai»: ${c.length} de ${B.ASPECTO_MAX})`);
   assert.ok(c.length <= B.ASPECTO_MAX - 70, `${c.length} letras: sin margen`);
   assert.equal(B.aspectoDeCodigo(c).ai, 1);
+  const largo = { ...peor, x: '\u6F22'.repeat(24) + 'W'.repeat(96), ob: '2000:ffffff,2000:111111,d,15' };
+  const conOndas = B.codigoDeAspecto(largo);
+  assert.ok(conOndas.length > B.ASPECTO_MAX);
+  assert.deepEqual(B.aspectoDeCodigo(conOndas), B.limpiarAspectoBoton(largo));
+  assert.equal(B.copiaDeEnlace(B.enlaceDeCopiaConAspecto('Hola', largo)).aspecto.ob, largo.ob);
+  assert.equal(B.irDeEnlace(B.enlaceDeIr('https://example.com/', largo)).aspecto.ob, largo.ob);
 });
 await ok('lo que llega con «ai» mal puesto se tira y el boton sigue siendo el de siempre', () => {
   for (const extra of [{ ai: 2 }, { ai: '1' }, { ai: true }, { ai: null }, { ai: [1] }, { ai: 1, ef: 1 }, { ai: 1, ef: 9 }, { ai: 1 }]) {
@@ -616,6 +622,31 @@ await ok('la regla es pura: sin pagina, sin red, sin HTML escrito', () => {
   const f = leer('src/scripts/lector/efectoBoton.js');
   assert.ok(!/\b(document|window|fetch|localStorage|sessionStorage|innerHTML|XMLHttpRequest|eval)\b/.test(f.replace(/\/\*[\s\S]*?\*\//g, '')), 'toca la pagina');
   assert.ok(!/^import /m.test(f), 'no depende de nada');
+});
+
+await ok('personaliza dos ondas y el contorno, del libro al enlace', () => {
+  const ondas = [{ ms: 450, color: '#AaB123' }, { ms: 1600, color: '#2080fe' }];
+  const ajuste = E.codificarOndas(ondas, 'contorno', true, 12);
+  const cfg = new ConfigPagina({ notas: { ondasBoton: { texto: ajuste, ajeno: ajuste } } }).aDatos();
+  assert.deepEqual(cfg.notas.ondasBoton, { texto: ajuste });
+  const nodo = nodoDe({ ...ANCHO, accion: 'copiar', que: 'texto', copia: 'Hola' }, { ...hoja, notas: cfg.notas });
+  assert.equal(aspectoDe(nodo.attrs.href).ob, ajuste);
+  const aspecto = E.sello('texto', '', cfg.notas.ondasBoton);
+  const href = B.enlaceDeCopiaConAspecto('Hola', aspecto);
+  const leido = B.copiaDeEnlace(href).aspecto;
+  assert.deepEqual(E.decodificarOndas(leido.ob), {
+    ondas: [{ ms: 450, color: '#aab123' }, ondas[1]],
+    acento: 'contorno', caja: true, segundos: 12
+  });
+  assert.equal(E.limpiarSello({ ef: 0, ob: '450:javascript,1600:2080fe,1' }).ob, undefined);
+  assert.equal(E.limpiarSello({ ob: ajuste }).ob, undefined);
+  assert.equal(E.codificarOndas([{ ms: 1150 }, { ms: 1150 }], '', false), '');
+  for (const acento of E.ACENTOS_BOTON) {
+    assert.deepEqual(E.decodificarOndas(E.codificarOndas(ondas, acento, true)), {
+      ondas: [{ ms: 450, color: '#aab123' }, ondas[1]], acento, caja: true, segundos: 6
+    });
+  }
+  assert.equal(E.limpiarSello({ ef: 0, ob: '450:aab123,1600:2080fe,9,99' }).ob, undefined);
 });
 
 console.log(`\n${n} bien${mal ? `, ${mal} MAL` : ''}`);

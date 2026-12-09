@@ -1112,5 +1112,39 @@ await ok('al salir una hoja de la vista se cancelan en el acto los anillos que i
   c.parar();
 });
 
+await ok('las ondas personalizadas usan su duración y color; la marca se desactiva al salir la hoja', () => {
+  const w = ventana(), reloj = new ControlResalte({ ventana: w });
+  const aspecto = { ...ASP, ef: 0, ob: '450:aab123,1600:2080fe,9,12' };
+  const { pg, api } = ARMA(falso(), { aspecto, controlResalte: reloj });
+  const marca = api.caja.querySelector('.eb-acento');
+  assert.equal(marca.dataset.estilo, 'contorno');
+  assert.equal(marca.pr['--eb-cada'], '12s');
+  assert.equal(api.dice.dataset.caja, '');
+  w.cb([{ isIntersecting: true, target: pg }]);
+  assert.equal(marca.dataset.activa, '');
+  const boton = reloj.botones[0];
+  assert.deepEqual([boton.anillo(0).style.borderColor, boton.anillo(1).style.borderColor], ['#aab123', '#2080fe']);
+  w.cb([{ isIntersecting: false, target: pg }]);
+  assert.equal(marca.dataset.activa, undefined);
+  reloj.parar();
+});
+
+await ok('las ondas personalizadas salen en orden y respetan el presupuesto del pliego', () => {
+  const w = ventana(), reloj = new ControlResalte({ ventana: w }), pg = { id: 'p' }, registro = [];
+  for (let i = 0; i < 10; i++) {
+    reloj.agregarBoton({ ...boton(String(i), { pg, y: i / 10, registro }), duraciones: [250, 2000] });
+  }
+  reloj.anillar(pg, { k: 0, max: 10, paso: 420, base: reloj.inicioDe(pg) });
+  const ondas = registro.filter(({ a }) => a.kf[0]?.transform);
+  assert.ok(ondas.length > 0 && ondas.length < 20);
+  for (let i = 0; i < ondas.length; i += 2) {
+    const [uno, dos] = ondas.slice(i, i + 2).map(({ a }) => a.op);
+    assert.equal(dos.delay - uno.delay, 210);
+    assert.deepEqual([uno.duration, dos.duration], [250, 2000]);
+    assert.ok(dos.delay + dos.duration <= ondas[0].a.op.delay + 4700);
+  }
+  reloj.parar();
+});
+
 console.log(`\n${n} bien${mal ? `, ${mal} MAL` : ''}`);
 process.exit(mal ? 1 : 0);

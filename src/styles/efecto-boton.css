@@ -37,6 +37,49 @@
    hoja esta a la vista; el oro se elige contra el papel de la hoja (--eb-oro). Solo lo de afuera de la cara se ve (un box-shadow no pinta
    dentro de su caja). No es un borde: tenue y difuso. No se esconde con «menos movimiento» (no se mueve); si en colores forzados y al imprimir. */
 .eb-halo { left: 0; top: 0; width: 100%; height: calc(var(--eb-cara, 1) * 100%); border-radius: var(--eb-radio, 0px); box-shadow: 0 0 10px 1px var(--eb-oro); opacity: .42; }
+.eb-acento {
+  left: 0; top: 0; width: 100%; height: calc(var(--eb-cara, 1) * 100%);
+  box-sizing: border-box;
+}
+.eb-acento[data-estilo="contorno"] {
+  border-radius: var(--eb-radio, 0px);
+  outline: 1px solid var(--eb-acento); outline-offset: 2px;
+}
+.eb-acento[data-estilo="riel"]::before {
+  content: ""; position: absolute; inset: 18% auto 18% -5px; width: 2px;
+  border-radius: 2px; background: var(--eb-acento);
+}
+.eb-acento[data-estilo="esquinas"] {
+  --marca: linear-gradient(var(--eb-acento), var(--eb-acento));
+  inset: -3px auto auto -3px; width: calc(100% + 6px); height: calc(var(--eb-cara, 1) * 100% + 6px);
+  background:
+    var(--marca) left top / 7px 1px,
+    var(--marca) left top / 1px 7px,
+    var(--marca) right bottom / 7px 1px,
+    var(--marca) right bottom / 1px 7px;
+  background-repeat: no-repeat;
+}
+.eb-acento[data-estilo="diagonal"] {
+  border-radius: var(--eb-radio, 0px);
+  background: linear-gradient(135deg, transparent 58%, color-mix(in srgb, var(--eb-pulso) 16%, transparent) 59%, transparent 88%);
+}
+.eb-acento[data-estilo="borde-doble"] {
+  border-radius: var(--eb-radio, 0px);
+  outline: 1px solid var(--eb-acento); outline-offset: 3px;
+  box-shadow: 0 0 0 1px var(--eb-acento);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .eb-acento[data-activa] { animation: eb-marcar var(--eb-cada, 6s) ease-in-out infinite; }
+  .eb-acento[data-activa][data-estilo="riel"] { --eb-desplaza: -2px; }
+  .eb-acento[data-activa][data-estilo="esquinas"] { --eb-escala: 1.05; }
+  .eb-acento[data-activa][data-estilo="diagonal"] { --eb-opacidad: .2; }
+  .eb-acento[data-activa][data-estilo="borde-doble"] { --eb-escala: 1.035; }
+  [data-eb-pausa] .eb-acento[data-activa] { animation: none; }
+}
+@keyframes eb-marcar {
+  0%, 100% { opacity: .72; transform: none; }
+  38%, 56% { opacity: var(--eb-opacidad, 1); transform: translateX(var(--eb-desplaza, 0px)) scale(var(--eb-escala, 1)); }
+}
 /* En un papel de color (crema, salmon, pizarra: el lector pone `data-papel-medio`) el brillo base casi no se ve: dos capas, una cerca y una
    ancha y difusa (un resplandor, no un borde), un poco mas marcado, nunca mas de .65. En pizarra el oro es el claro (--eb-brillo). */
 .flip__eb[data-papel-medio] .eb-halo { box-shadow: 0 0 6px 2px var(--eb-brillo, var(--eb-oro)), 0 0 16px 3px var(--eb-brillo, var(--eb-oro)); opacity: .62; }
@@ -72,6 +115,10 @@
 /* Sus hijos no reciben toques: la libreria de las hojas mira el elemento donde cae el toque (no su `button` mas cercano), y un `span`
    suyo la haria empezar a doblar la hoja. El toque cae en el `button` mismo (como en el gemelo, base.css). */
 .flip__eb-dice > * { pointer-events: none; }
+.flip__eb-dice[data-caja] {
+  background: var(--eb-caja-papel);
+  box-shadow: 0 0 0 2px var(--eb-caja-papel), 0 0 0 3px color-mix(in srgb, var(--eb-dice) 45%, transparent);
+}
 .flip__eb-dice[data-listo], .flip__eb-dice[data-estado="hecho"] { opacity: 1; visibility: visible; transition-delay: 0s; }
 /* La respuesta se queda en su lugar (y tocarla vuelve a copiar). Su zona de toque llega a 24 px de alto sin cambiar el renglon: el ::before
    la agranda (como el del boton, abajo). */
@@ -123,9 +170,10 @@
    La instruccion y su respuesta van sobre una placa del sistema (la flecha y la marca, en el mismo color); el boton no lleva un
    contorno en reposo (el dibujo ya lo tiene) y su foco es el de siempre, grueso y en `Highlight`. No hay capas de color. */
 @media (forced-colors: active) {
-  .eb-halo, .eb-anillo, .eb-pulso, .eb-tinte { display: none; }
+  .eb-halo, .eb-anillo, .eb-pulso, .eb-tinte, .eb-acento { display: none; }
   .flip__eb-dice { forced-color-adjust: none; color: CanvasText; background: Canvas; padding: .1em .35em; border-radius: 3px; }
   .flip__eb-dice:focus-visible { outline-color: Highlight; }
+  .flip__eb-dice[data-caja] { background: Canvas; box-shadow: 0 0 0 1px CanvasText; }
   .flip__boton:focus-visible::after { outline: 3px solid Highlight; outline-offset: 2px; box-shadow: none; }
   [data-eb]:not(.flip__boton):focus-visible { outline: 3px solid Highlight; outline-offset: 2px; box-shadow: none; }
 }
@@ -134,4 +182,4 @@
 @media (prefers-contrast: more) { .eb-halo { display: none; } }
 
 /* Es del lector: no se imprime */
-@media print { .eb-halo { display: none; } }
+@media print { .eb-halo, .eb-acento { display: none; } }

@@ -212,6 +212,6 @@ export function aNodos(contenido, salida, o = {}) {
   /* `botones`: lo que el libro eligio para sus botones (notas.botones, lector/efectoBoton.js). Sin `o.notas` queda sin definir: no se
      inventa un efecto para quien no arma un libro. */
   const botones = o.notas && typeof o.notas === 'object' ? (typeof o.notas.botones === 'string' ? o.notas.botones : '') : undefined;
-  const ctx = o.paginaMm ? { paginaMm: o.paginaMm, cuerpo: o.cuerpo, papel: o.papelCapitulo, idioma: o.idioma, botones } : null;
+  const ctx = o.paginaMm ? { paginaMm: o.paginaMm, cuerpo: o.cuerpo, papel: o.papelCapitulo, idioma: o.idioma, botones, ondasBoton: o.notas?.ondasBoton } : null;
   return conContextoBoton(ctx, () => limpiarContenido(contenido).contenido.doc.content.map((n) => aArbol(n, salida, o)).filter(Boolean));
 }

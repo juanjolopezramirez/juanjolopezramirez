@@ -147,7 +147,8 @@ export class VistaLibro {
     this.bEfectos.addEventListener('click', () => this.abrirEfectos());
     this.efectos = new EfectosBotones({
       tx, padre: caja, leer: () => { const c = this.config(); return c && c.notas && typeof c.notas.botones === 'string' ? c.notas.botones : null; },
-      puede: () => this.libroDe.puedeCambiar(), alGuardar: (botones) => this.guardarEfectos(botones), alDecir: (t) => this.avisar('copiado', t)
+      leerOndas: () => this.config()?.notas?.ondasBoton,
+      puede: () => this.libroDe.puedeCambiar(), alGuardar: (botones, ondasBoton) => this.guardarEfectos(botones, ondasBoton), alDecir: (t) => this.avisar('copiado', t)
     });
     this.pintarPref();
 
@@ -1067,7 +1068,7 @@ export class VistaLibro {
         if (!(r.width > 0 && r.height > 0)) return;
         const L = { x: (r.left - R.left) / R.width, y: (r.top - R.top) / R.height, w: r.width / R.width, h: r.height / R.height };
         const radio = (parseFloat(cs.borderTopLeftRadius) || 0) * this.esc;
-        const aspecto = { e: 'relleno', pf: papel, c: hexDe(cs.color), fs: ((parseFloat(cs.fontSize) || 12) * this.esc) / R.height, rr: radio >= r.height / 2 - 0.5 ? 1 : Math.min(0.9, radio / R.height) };
+        const aspecto = { e: 'relleno', pf: papel, c: hexDe(cs.color), fs: ((parseFloat(cs.fontSize) || 12) * this.esc) / R.height, rr: radio >= r.height / 2 - 0.5 ? 1 : Math.min(0.9, radio / R.height), ob: ctx.ondasBoton?.[cat] };
         const ef = { categoria: cat, instruccion: interruptores(e[cat]).instruccion, anillos: interruptores(e[cat]).anillos && !quieto, brillo: interruptores(e[cat]).anillos, aire: aireDeBoton(d, ctx) > 0 };
         /* El boton de verdad de esta hoja es el de la copia (inerte): el que recibe el toque de la instruccion es este, que hace lo mismo */
         const control = crear('button');
@@ -1107,10 +1108,10 @@ export class VistaLibro {
 
   /* Guarda lo que eligio el autor por el camino de siempre (el libro entero se vuelve a guardar), vuelve a vestir las copias y avisa a la mesa: el
      aire bajo los botones anchos cambia sus renglones (la mesa y el PDF cortan igual) */
-  guardarEfectos(botones) {
+  guardarEfectos(botones, ondasBoton) {
     const cfg = this.config();
     if (!cfg || !this.libroDe.puedeCambiar()) return false;
-    const bien = this.libroDe.cambiar({ notas: { ...cfg.notas, botones } }) === true;
+    const bien = this.libroDe.cambiar({ notas: { ...cfg.notas, botones, ondasBoton } }) === true;
     if (!bien) return false;
     this.memoriaEf.clear();
     this.respEf.tocados.clear();

@@ -90,7 +90,7 @@ export function aireDeBoton(o, c = contexto, estilo = {}) {
 }
 /* Lo que arma el libro para sus botones, desde la configuracion de la hoja (ConfigPagina): la mesa y «Ver como libro» pasan lo mismo que hoja.js */
 export const contextoDeConfig = (cfg) => (cfg && typeof cfg === 'object'
-  ? { paginaMm: { anchoMm: cfg.anchoMm, altoMm: cfg.altoMm, margenes: cfg.margenes }, cuerpo: cfg.cuerpo, botones: cfg.notas && typeof cfg.notas.botones === 'string' ? cfg.notas.botones : '' }
+  ? { paginaMm: { anchoMm: cfg.anchoMm, altoMm: cfg.altoMm, margenes: cfg.margenes }, cuerpo: cfg.cuerpo, botones: cfg.notas && typeof cfg.notas.botones === 'string' ? cfg.notas.botones : '', ondasBoton: cfg.notas?.ondasBoton }
   : null);
 /* Se dice cuando cambia algo que mueve el aire (la ventana «Efectos…»): la mesa vuelve a dibujar sus botones en linea */
 export const EVENTO_AIRE = 'taller:aire-de-botones';
@@ -127,7 +127,7 @@ export function aspectoParaEnlace(o, estilo = {}, { aire = false } = {}) {
   if (a && a.opacidad < 100) x.o = a.opacidad;
   /* Los efectos (lector/efectoBoton.js): `q` si copia un prompt y `ef` con lo que el libro pidio para su categoria. Con `c.botones`
      sin definir (quien arma nodos sin un libro) no hay `ef`: el boton sale como siempre. */
-  Object.assign(x, sello(categoriaDeBoton(o), c.botones));
+  Object.assign(x, sello(categoriaDeBoton(o), c.botones, c.ondasBoton));
   /* `ai`: el Taller dejo un renglon de aire debajo de este boton (estiloDeAire): el lector dibuja ahi la instruccion si no cabe al lado */
   if (aire && x.ef !== undefined && (x.ef & SIN_INSTRUCCION) === 0) x.ai = 1;
   return x;

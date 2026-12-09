@@ -191,9 +191,10 @@ await ok('CSS: la muestra usa los dos papeles del lector (claro y oscuro) y los 
 console.log('la ventana, segunda ronda (revision de codigo, a11y e /impeccable)');
 await ok('«Guardar» sin cambios solo cierra: no toca el libro (la cadena igual a la de antes no llama a alGuardar)', () => {
   const g = ventana.slice(ventana.indexOf('async guardar()'));
-  const igual = g.indexOf('cadena === this.base'), llama = g.indexOf('this.alGuardar(cadena)');
+  const igual = g.indexOf('cadena === this.base'), llama = g.indexOf('this.alGuardar(cadena, ondasBoton)');
   assert.ok(igual > 0 && llama > igual, 'la comparacion va ANTES de guardar');
-  assert.match(g.slice(igual, llama), /dialogo\.close\(\); return;/);
+  assert.match(g.slice(igual, llama), /ondasBoton\[c\] === this\.baseOndas\[c\]/);
+  assert.match(g.slice(igual, llama), /dialogo\.close\(\);\s+return;/);
 });
 await ok('Enter en un interruptor lo cambia con preventDefault (no envia el formulario); Guardar es solo del boton', () => {
   assert.ok(ventana.includes("caja.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!caja.disabled) caja.click(); } });"));

@@ -88,9 +88,9 @@ export class ControlResalte {
   /* Un boton del libro (efectoBotonLector.armarEfecto): `pg` la hoja que lo lleva, `lugar` {x, y} su caja (el orden de lectura), `p`
      el numero de la pagina, `clave` lo que lo identifica en la visita, `alLlegar()` (coloca su instruccion), `anillo()` (un anillo
      nuevo, ya en la pagina; null si el boton no tiene anillos) y `escala` {sx, sy} de donde nace cada anillo */
-  agregarBoton({ pg, lugar, p = 0, clave = '', alLlegar = null, anillo = null, escala = null }) {
+  agregarBoton({ pg, lugar, p = 0, clave = '', alLlegar = null, alSalir = null, anillo = null, escala = null, duraciones = null }) {
     if (this.parado || !pg) return;
-    this.botones.push({ pg, lugar: { x: Number(lugar && lugar.x) || 0, y: Number(lugar && lugar.y) || 0 }, p: Number.isFinite(p) ? p : 0, clave: String(clave), alLlegar, anillo, escala });
+    this.botones.push({ pg, lugar: { x: Number(lugar && lugar.x) || 0, y: Number(lugar && lugar.y) || 0 }, p: Number.isFinite(p) ? p : 0, clave: String(clave), alLlegar, alSalir, anillo, escala, duraciones });
     if (this.observador) this.observador.observe(pg);
     /* Sin observador nadie dice cuando llega la hoja: la instruccion se coloca ya (la hoja puede no estar a la vista) */
     else if (typeof alLlegar === 'function') alLlegar();
@@ -135,7 +135,10 @@ export class ControlResalte {
   salio(pg) {
     this.visibles.delete(pg);
     this.botonesEn.delete(pg);
-    for (const b of this.botones) if (b.pg === pg) this.memoria.delete(b.clave);
+    for (const b of this.botones) if (b.pg === pg) {
+      this.memoria.delete(b.clave);
+      b.alSalir?.();
+    }
     /* Los anillos de esa hoja que iban en camino se cancelan y se retiran (los de la otra hoja del pliego siguen) */
     for (const v of [...this.anillosVivos]) {
       if (v.pg !== pg) continue;
@@ -205,17 +208,20 @@ export class ControlResalte {
       .sort((a, b) => (a.lugar.y - b.lugar.y) || (a.lugar.x - b.lugar.x));
     const inicio = this.inicioDe(pg);
     /* Ningun anillo arranca despues de `tope`: el ultimo acaba a mas tardar `ANILLOS_PLIEGO_MS` despues del primer arranque del pliego */
-    const tope = (typeof lote.base === 'number' ? lote.base : inicio) + ANILLOS_PLIEGO_MS - ANILLO_MS;
+    const fin = (typeof lote.base === 'number' ? lote.base : inicio) + ANILLOS_PLIEGO_MS;
     for (const b of mios) {
       this.memoria.add(b.clave);
       /* Los que no caben en el tren quedan apuntados (ya no se invita en esta visita) pero no suenan */
       if (lote.k >= lote.max) continue;
       const arranque = inicio + lote.k++ * lote.paso;
+      const personalizada = b.duraciones?.some((ms) => ms !== ANILLO_MS);
+      if (personalizada && arranque + Math.max(b.duraciones[0], 210 + b.duraciones[1]) > fin) continue;
       for (let i = 0; i < 2; i++) {
-        const retraso = Math.min(arranque + i * 210, tope);
-        const el = b.anillo();
+        const duration = b.duraciones?.[i] ?? ANILLO_MS;
+        const retraso = personalizada ? arranque + i * 210 : Math.min(arranque + i * 210, fin - duration);
+        const el = b.anillo(i);
         if (!el || typeof el.animate !== 'function') continue;
-        const t = { duration: ANILLO_MS, delay: retraso, fill: 'both' };
+        const t = { duration, delay: retraso, fill: 'both' };
         const crece = el.animate([{ transform: `scale(${b.escala.sx}, ${b.escala.sy})` }, { transform: 'scale(1, 1)' }], { ...t, easing: SALE });
         /* Sube enseguida y se apaga pronto: en lo mas alto el anillo no se queda sobre la instruccion de al lado */
         const luz = el.animate([{ opacity: 0 }, { opacity: i ? 0.55 : 0.9, offset: 0.08 }, { opacity: i ? 0.15 : 0.3, offset: 0.4 }, { opacity: 0 }], { ...t, easing: 'ease-out' });

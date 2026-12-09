@@ -5415,6 +5415,7 @@ button.lector__idioma-actual:hover, .lector__idioma-actual[aria-expanded="true"]
 .lector__icono { padding: 0; }
 .lector__puntos { stroke-width: 3; }
 .book__ruta-btn[data-book-zoom][aria-pressed="true"],
+.book__ruta-btn[data-lector-pausa-efectos][aria-pressed="true"],
 .book__ruta-btn[data-lector-lomo][aria-pressed="true"] { background: var(--l-tinta); color: var(--l-sobre); }
 [aria-pressed="true"] > svg .book__zoom-plus { display: none; }
 .lector__son[aria-pressed="true"] .book__sound-off, .lector__son[aria-pressed="false"] .book__sound-on,

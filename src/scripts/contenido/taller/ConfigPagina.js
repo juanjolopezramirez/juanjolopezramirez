@@ -15,7 +15,7 @@ import { AUTOR_MAX, limpiarLados, textoCabezaPropio } from './CabezaLibro.js';
 import { limpiarNumeracion } from './Numeracion.js';
 import { fuenteValida, colorNota, entradaValida, bucleValido } from '../../lector/notaEnPdf.js';
 import { limpiarResalte } from '../../lector/resalteNota.js';
-import { limpiar as limpiarBotones } from '../../lector/efectoBoton.js';
+import { limpiar as limpiarBotones, limpiarOndasDeLibro } from '../../lector/efectoBoton.js';
 import { esOscuro } from '../../lector/colorNota.js';
 
 /* La base guarda `pagina` con un tope de 8000 bytes (supabase/012_taller.sql): lo que se agregue aqui debe caber
@@ -213,6 +213,8 @@ export class ConfigPagina {
          anillos. '' = lo recomendado (las dos cosas encendidas); lo malo, tambien */
       botones: limpiarBotones(nt.botones)
     };
+    const ondasBoton = limpiarOndasDeLibro(nt.ondasBoton);
+    if (Object.keys(ondasBoton).length) this.notas.ondasBoton = ondasBoton;
     /* Si el papel del libro es oscuro: lo sabe el estilo de las notas (el lector mezcla el resaltado distinto de noche). Se saca
        del papel cada vez que se arma la pagina, y no se guarda ni se cuenta (no es enumerable). */
     Object.defineProperty(this.notas, 'oscuro', { value: !!this.papel && esOscuro(this.papel), enumerable: false });

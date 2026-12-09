@@ -9,8 +9,8 @@
        la respuesta («Copiado», «Prompt copiado», «Se abrio en otra pestaña»).
      - Dos anillos de oro, CADA vez que llega la pagina (tambien al volver a leerla), en orden de lectura, y un brillo dorado QUIETO y muy
        suave alrededor del boton mientras la pagina esta a la vista. Con «menos movimiento» no hay anillos, y la instruccion y el brillo se quedan.
-     Eso es lo RECOMENDADO. Lo unico que el autor puede cambiar (ventana «Efectos…» del Taller, etapa E3) es, por categoria, apagar la
-     instruccion y apagar las ondas (los anillos y el brillo, que van juntos). Por eso aqui solo hay dos interruptores por categoria (`interruptores`, `cadenaDeInterruptores`).
+     Eso es lo RECOMENDADO. La ventana «Efectos…» permite apagar la instruccion o «Ondas y brillo», personalizar las dos ondas,
+     elegir una señal en bucle y enmarcar la instruccion. Los dos interruptores originales conservan su formato.
 
    LAS CATEGORIAS, en este orden: texto (copiar un texto) · prompt (copiar un prompt) · web (abrir una pagina web) · pagina (ir a una
    pagina del libro: etapa E5, reservada; aqui solo tiene su sitio, ningun boton la usa todavia).
@@ -27,7 +27,8 @@
          quien arma nodos sin libro): el lector lo ve como siempre, sin instruccion ni anillos.
      ai  1 si el Taller dejo un renglon de AIRE debajo del boton, para que el lector dibuje ahi la instruccion cuando no cabe al lado
          (etapa E3; ver «El aire bajo un boton muy ancho»). Sin `ai`, un boton que solo deja sitio debajo no lleva instruccion.
-   Todo lo que llega se trata como hostil: una `q` que no sea «p» o un `ef` que no sea un entero de 0 a 3 se tira. */
+     ob  ajustes opcionales de su categoría, guardados en `ConfigPagina.notas.ondasBoton`.
+   Todo lo que llega se valida antes de dibujar. */
 
 export const CATEGORIAS = Object.freeze(['texto', 'prompt', 'web', 'pagina']);
 export const SIN_INSTRUCCION = 1;
@@ -67,6 +68,58 @@ export function aCadena(efectos) {
 }
 export const limpiar = (cadena) => aCadena(deLibro(cadena));
 
+/* Ajustes opcionales: ms:rrggbb,ms:rrggbb,estilo[,segundos]. El estilo añade 8 para la caja de instrucción. */
+export const ONDA_MS = Object.freeze({ min: 250, max: 2000, normal: 1150 });
+export const BUCLE_SEGUNDOS = Object.freeze({ min: 3, max: 15, normal: 6 });
+export const ACENTOS_BOTON = Object.freeze(['', 'contorno', 'riel', 'esquinas', 'diagonal', 'borde-doble']);
+export const ONDAS_CODIGO_MAX = 28;
+const HEX_ONDA = /^#[0-9a-f]{6}$/i;
+const CODIGO_ONDAS = /^(\d{0,4}):([0-9a-f]{0,6}),(\d{0,4}):([0-9a-f]{0,6}),([0-58-9a-d])(?:,(\d{1,2}))?$/i;
+const msValido = (ms) => Number.isInteger(ms) && ms >= ONDA_MS.min && ms <= ONDA_MS.max;
+const bucleValido = (s) => Number.isInteger(s) && s >= BUCLE_SEGUNDOS.min && s <= BUCLE_SEGUNDOS.max;
+
+export function codificarOndas(ondas, acento, caja, segundos) {
+  const partes = [0, 1].map((i) => {
+    const { ms, color } = ondas?.[i] ?? {};
+    return `${msValido(ms) && ms !== ONDA_MS.normal ? ms : ''}:${typeof color === 'string' && HEX_ONDA.test(color) ? color.slice(1).toLowerCase() : ''}`;
+  });
+  const tipo = Math.max(0, ACENTOS_BOTON.indexOf(acento));
+  const estilo = tipo + (caja === true ? 8 : 0);
+  const intervalo = tipo && bucleValido(segundos) && segundos !== BUCLE_SEGUNDOS.normal ? `,${segundos}` : '';
+  return partes.every((s) => s === ':') && !estilo ? '' : `${partes.join(',')},${estilo.toString(16)}${intervalo}`;
+}
+
+export function decodificarOndas(codigo) {
+  const m = typeof codigo === 'string' && codigo.length <= ONDAS_CODIGO_MAX ? CODIGO_ONDAS.exec(codigo) : null;
+  const valido = m && m[0] === codigo && [m[1], m[3]].every((s) => !s || msValido(Number(s)))
+    && [m[2], m[4]].every((s) => !s || s.length === 6) && (!m[6] || bucleValido(Number(m[6])));
+  const estilo = valido ? parseInt(m[5], 16) : 0;
+  return {
+    ondas: [1, 3].map((i) => ({
+      ms: valido && m[i] ? Number(m[i]) : ONDA_MS.normal,
+      color: valido && m[i + 1] ? `#${m[i + 1].toLowerCase()}` : ''
+    })),
+    acento: ACENTOS_BOTON[estilo & 7],
+    caja: Boolean(estilo & 8),
+    segundos: (estilo & 7) && m?.[6] ? Number(m[6]) : BUCLE_SEGUNDOS.normal
+  };
+}
+
+function limpiarOndas(codigo) {
+  const { ondas, acento, caja, segundos } = decodificarOndas(codigo);
+  return codificarOndas(ondas, acento, caja, segundos);
+}
+
+export function limpiarOndasDeLibro(x) {
+  const ajustes = {};
+  if (!objeto(x)) return ajustes;
+  for (const cat of CATEGORIAS) {
+    const codigo = propia(x, cat) ? limpiarOndas(x[cat]) : '';
+    if (codigo) ajustes[cat] = codigo;
+  }
+  return ajustes;
+}
+
 /* ---- Lo que se sella en cada enlace ---- */
 /* Por categoria: { q?, ef }. Una copia nueva cada vez (nadie comparte lo que otro puede cambiar). */
 export function sellos(cadena) {
@@ -75,10 +128,12 @@ export function sellos(cadena) {
 }
 /* El sello de UNA categoria. Con `cadena` undefined (quien arma nodos sin un libro) no hay `ef`: no se sabe que quiere el libro, y
    el boton sale como siempre; solo el prompt dice que es prompt. Una categoria que no existe no lleva sello. */
-export function sello(categoria, cadena) {
+export function sello(categoria, cadena, ondasBoton) {
   if (typeof categoria !== 'string' || !CATEGORIAS.includes(categoria)) return {};
   if (cadena === undefined) return categoria === 'prompt' ? { q: 'p' } : {};
-  return sellos(cadena)[categoria];
+  const s = sellos(cadena)[categoria];
+  const ob = limpiarOndasDeLibro(ondasBoton)[categoria];
+  return ob ? { ...s, ob } : s;
 }
 
 /* Lo que de verdad vale de lo que trae un enlace (botonEnPdf.limpiarAspectoBoton): { q?, ef? }. Solo lo propio, nunca lo heredado. */
@@ -87,6 +142,10 @@ export function limpiarSello(x) {
   if (!objeto(x)) return s;
   if (propia(x, 'q') && x.q === 'p') s.q = 'p';
   if (propia(x, 'ef') && cifra(x.ef)) s.ef = x.ef;
+  if (s.ef !== undefined && propia(x, 'ob')) {
+    const ob = limpiarOndas(x.ob);
+    if (ob) s.ob = ob;
+  }
   /* `ai`: el Taller dejo aire debajo del boton (ver «El aire»). Solo cuenta con un `ef` bueno y con la instruccion encendida: sin ella no hay para quien. */
   if (propia(x, 'ai') && x.ai === 1 && s.ef !== undefined && (s.ef & SIN_INSTRUCCION) === 0) s.ai = 1;
   return s;

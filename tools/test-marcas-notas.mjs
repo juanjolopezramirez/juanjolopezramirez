@@ -466,6 +466,12 @@ await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (
   console.log(`      (peor caso: ${total} de ${PAGINA_BYTES_MAX} bytes; las notas, ${total - sinNotas})`);
   assert.ok(total <= PAGINA_BYTES_MAX, `peor caso: ${total} bytes`);
   assert.ok(total - sinNotas <= 400, `las notas pesan ${total - sinNotas} bytes`);
+  const codigo = '2000:aabbcc,1999:112233,d,15';
+  const conOndas = new ConfigPagina({
+    ...peor, notas: { ...notas, ondasBoton: { texto: codigo, prompt: codigo, web: codigo, pagina: codigo } }
+  }).aDatos();
+  assert.equal(Object.keys(conOndas.notas.ondasBoton).length, 4);
+  assert.ok(bytes(conOndas) <= PAGINA_BYTES_MAX, `peor caso con ondas: ${bytes(conOndas)} bytes`);
   assert.match(readFileSync(path.join(raiz, 'supabase/012_taller.sql'), 'utf8'), /octet_length\(pagina::text\) <= 8000/, 'el tope de la base sigue siendo 8000');
 });
 

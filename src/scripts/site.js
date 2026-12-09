@@ -1753,6 +1753,20 @@ function initBook() {
   }
 
   const flipBox = el('flip');
+  const pausaEfectosBtn = lz('[data-lector-pausa-efectos]');
+  const pintarPausaEfectos = () => {
+    pausaEfectosBtn.hidden = !flipBox.querySelector('.eb-acento') || quiet.matches;
+    const pausa = flipBox.hasAttribute('data-eb-pausa');
+    pausaEfectosBtn.setAttribute('aria-pressed', String(pausa));
+    pausaEfectosBtn.setAttribute('aria-label', tl('efPausa'));
+    pausaEfectosBtn.title = tl('efPausa');
+  };
+  const alternarPausaEfectos = () => {
+    flipBox.toggleAttribute('data-eb-pausa');
+    pintarPausaEfectos();
+  };
+  pausaEfectosBtn.addEventListener('click', alternarPausaEfectos);
+  quiet.addEventListener('change', pintarPausaEfectos);
   const copias = new WeakMap();   // boton de copiar de una hoja → el texto que copia (lector/copiaEnPdf.js)
   const gemelos = new WeakMap();  // gemelo de una hoja → su boton ({ tipo, texto | url, aspecto })
   const efectos = new WeakMap();  // boton de una hoja (gemelo o enlace de siempre) con efectos → su mano (lector/efectoBotonLector.js)
@@ -1788,7 +1802,11 @@ function initBook() {
   const efectosVivos = new Set();
   let moduloEfecto = null;
   let memoriaEfectos = { anillos: new Set(), tocados: new Set() };
-  const soltarEfectos = () => { for (const a of efectosVivos) a.parar(); efectosVivos.clear(); };
+  const soltarEfectos = () => {
+    for (const a of efectosVivos) a.parar();
+    efectosVivos.clear();
+    pausaEfectosBtn.hidden = true;
+  };
   let heavy = false;     // la hoja que gira ahora es de carton
   /* Cuanto tarda en girar: la hoja, casi lo que tarda en caer la
      grabacion; el carton, lo que tarda la grabacion lenta de las tapas. */
@@ -2572,6 +2590,7 @@ function initBook() {
       startZIndex: 1,
     });
     fb.loadFromHTML(els);
+    pintarPausaEfectos();
     /* Con `showCover` la libreria pone rigida la primera pagina (y la ultima si
        son pares) aunque no lo pidamos: en una revista se le devuelve el papel.
        Si no se pudiera, la revista gira con la tapa rigida y sin cartones. */
@@ -3845,6 +3864,7 @@ function initBook() {
     /* «Ver el lomo» (solo tapa dura): la hoja se cierra para que se vea el libro ladearse; el foco vuelve a «Más» */
     if (!lomoBtn.hidden) filas.push(fila(lomoBtn.querySelector('svg'), tl('lomo'), () => { cerrarHoja(); ponerLomo(!verLomo); }, verLomo));
     filas.push(fila(son && son.querySelector('svg'), tl('sonido'), () => { cambiarSonido(); pintarMas(); }, soundOn));
+    if (!pausaEfectosBtn.hidden) filas.push(fila(pausaEfectosBtn.querySelector('svg'), tl('efPausa'), () => { alternarPausaEfectos(); pintarMas(); }, flipBox.hasAttribute('data-eb-pausa')));
     if (!copiarMuelle.hidden) {
       const dibujo = copiarMuelle.querySelector(copiado ? '.lector__compartir-hecho svg' : '.lector__compartir-sin');
       /* `desde`: la fila, para que el metodo viejo de copiar (una caja de texto) le devuelva el foco a ella */

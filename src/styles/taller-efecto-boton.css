@@ -66,6 +66,19 @@
 /* En la muestra las capas del lector no necesitan zona de toque propia */
 .tal-eb .tal-eb__papel [data-eb]::before { content: none; }
 
+.tal-eb .tal-eb__ajustes { grid-column: 1 / -1; min-width: 0; }
+.tal-eb__ajustes summary { cursor: pointer; min-height: 24px; }
+.tal-eb__ajustes fieldset {
+  display: inline-flex; flex-wrap: wrap; gap: .45rem .8rem;
+  box-sizing: border-box; min-width: 0; max-width: 100%; margin: .25rem .5rem .5rem 0;
+  padding: .45rem .65rem; border: 1px solid currentColor; border-radius: .4rem;
+}
+.tal-eb__ajustes label { display: inline-flex; align-items: center; gap: .4rem; min-height: 24px; }
+.tal-eb__extras { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .65rem; margin-bottom: .4rem; }
+.tal-eb__extras > span { font-size: .85em; }
+.tal-eb__ajustes input, .tal-eb__ajustes select { min-height: 24px; font: inherit; }
+.tal-eb__ajustes input[type="number"] { width: 5em; }
+
 /* ---- Ventana angosta (hasta 320 px sin desplazarse de lado): la cabeza va arriba en una columna, cada clase en bloque, y los interruptores vuelven a mostrar su nombre ---- */
 @media (max-width: 60rem) {
   .tal-eb { --eb-cols: minmax(0, 1fr); }

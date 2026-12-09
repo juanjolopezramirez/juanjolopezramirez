@@ -29,7 +29,7 @@
    `style`: la CSP del sitio no los deja) y todo lo que llega del enlace es hostil. «Ir a una página» es la etapa E5: aqui no tiene
    palabras ni capas. */
 import { geometriaGemelo } from './gemeloBoton.js';
-import { capasDe, categoriaDeEnlace, conAire, deSello, lugarDeInstruccion, tamanoDeInstruccion } from './efectoBoton.js';
+import { capasDe, categoriaDeEnlace, conAire, decodificarOndas, deSello, lugarDeInstruccion, tamanoDeInstruccion } from './efectoBoton.js';
 
 /* La letra y el lugar de la instruccion son de la regla (efectoBoton.js): el Taller hace la misma cuenta al dejar aire bajo un boton
    muy ancho. Aqui se vuelven a ofrecer porque asi las pidio siempre este modulo. */
@@ -85,6 +85,7 @@ const BRILLO_CLARO = '#f0d29a';
 /* El primero de cada familia que llega al contraste pedido, del mas suave al mas fuerte; el ultimo (negro o blanco) es el tope */
 const TEXTOS = { oscuro: ['#5a665e', '#3d4a42', '#16231a', '#000000'], claro: ['#b4bdb0', '#d6dbd2', '#f1efe9', '#ffffff'] };
 const ORO = { oscuro: ['#9a6a1f', '#6f4a10', '#3d2808', '#000000'], claro: ['#e0b778', '#f0d29a', '#fff4dc', '#ffffff'] };
+const AZUL = { oscuro: ['#25569d', '#132947', '#000000'], claro: ['#9bd4ff', '#ddf2ff', '#ffffff'] };
 function elegir(familias, pf, minimo) {
   const p = papel(pf);
   const mejor = (lista) => contraste(lista[lista.length - 1], p);
@@ -208,13 +209,25 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
   caja.style.setProperty('--eb-pulso', c);
   const cara = nodo(doc, 'span', 'eb-cara');
   const anillos = nodo(doc, 'span', 'eb-anillos');
+  const { ondas, acento, caja: cajaDeTexto, segundos } = decodificarOndas(aspecto.ob);
+  const marca = acento ? nodo(doc, 'span', 'eb-acento') : null;
   /* El BRILLO: un halo dorado quieto y muy suave con la forma de la cara, mientras la hoja esta a la vista (sin animacion: nada que parar).
      Va por debajo de todo y no depende de los anillos: con «menos movimiento» se queda. */
   if (ef.brillo === true) caja.append(nodo(doc, 'span', 'eb-halo'));
+  if (marca) {
+    marca.dataset.estilo = acento;
+    marca.style.setProperty('--eb-cada', `${segundos}s`);
+    marca.style.setProperty('--eb-acento', elegir(AZUL, aspecto.pf, 4.2));
+    caja.append(marca);
+  }
   caja.append(cara, anillos);
 
   /* La instruccion: un boton que ni se oye ni se llega a el con Tab (el de verdad es el otro), pero que el dedo y el raton alcanzan */
   const dice = nodo(doc, 'button', 'flip__eb-dice');
+  if (cajaDeTexto) {
+    dice.dataset.caja = '';
+    dice.style.setProperty('--eb-caja-papel', papel(aspecto.pf));
+  }
   dice.setAttribute('type', 'button');
   dice.setAttribute('aria-hidden', 'true');
   dice.setAttribute('tabindex', '-1');
@@ -355,6 +368,7 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
   };
 
   api.parar = () => {
+    if (marca) delete marca.dataset.activa;
     clearTimeout(falla); falla = 0;
     for (const x of pulsos) { try { x.crece.cancel(); x.luz.cancel(); } catch { /* ya no estaba */ } x.pulso.remove(); }
     pulsos.clear();
@@ -377,12 +391,18 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
     const conAnillos = ef.anillos && !!geo;
     controlResalte.agregarBoton({
       pg, lugar: { x: Lc.x, y: Lc.y }, p, clave,
-      alLlegar: () => api.colocar(),
-      anillo: conAnillos ? () => {
+      alLlegar: () => {
+        api.colocar();
+        if (marca) marca.dataset.activa = '';
+      },
+      alSalir: marca ? () => { delete marca.dataset.activa; } : null,
+      duraciones: conAnillos ? ondas.map(({ ms }) => ms) : null,
+      anillo: conAnillos ? (i = 0) => {
         const a = nodo(doc, 'span', 'eb-anillo');
         a.style.left = `${-geo.D}px`; a.style.top = `${-geo.Dy}px`;
         a.style.width = `${redondo(geo.w + 2 * geo.D, 1)}px`; a.style.height = `${redondo(geo.h + 2 * geo.Dy, 1)}px`;
         a.style.borderRadius = `${redondo(geo.r + geo.Dy, 1)}px`;
+        if (ondas[i].color) a.style.borderColor = ondas[i].color;
         anillos.appendChild(a);
         return a;
       } : null,

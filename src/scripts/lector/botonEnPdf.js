@@ -18,11 +18,12 @@
        ai  1 si el Taller dejo un renglon de aire debajo del boton para su instruccion (solo con `ef` y la instruccion encendida)
    Lo que no se conoce se tira; lo que no cumple su regla, tambien. Puro: sin pagina, sin red. Todo lo que llega es hostil. */
 import { BASE_COPIA, esEnlaceCopia, enlaceDeCopia, textoDeCopia } from './copiaEnPdf.js';
-import { limpiarSello } from './efectoBoton.js';
+import { ONDAS_CODIGO_MAX, limpiarSello } from './efectoBoton.js';
 
 export const ORIGEN_BOTON = 'https://juanjolopezramirez.com';
 export const BASE_IR = ORIGEN_BOTON + '/ir/#u=';
 export const ASPECTO_MAX = 700;            // letras del aspecto ya codificado
+const ASPECTO_CON_ONDAS_MAX = ASPECTO_MAX + Math.ceil((ONDAS_CODIGO_MAX + 8) * 4 / 3);
 export const IR_URL_MAX = 2000;            // la direccion de destino
 export const HREF_IR_MAX = 8000;
 export const ESTILOS_BOTON = Object.freeze(['base', 'relleno', 'contorno', 'texto', 'pildora', 'duolingo']);
@@ -93,24 +94,34 @@ function deBase64Url(s) {
 }
 
 /* El aspecto escrito para el enlace (siempre en el mismo orden: el mismo boton da el mismo enlace), o null */
-const ORDEN = ['e', 'f', 'c', 's', 'lh', 'rr', 'n', 'x', 'i', 'l', 'fu', 'fs', 'pf', 'k', 'bw', 'bc', 'bl', 'o', 'q', 'ef', 'ai'];
+const ORDEN = ['e', 'f', 'c', 's', 'lh', 'rr', 'n', 'x', 'i', 'l', 'fu', 'fs', 'pf', 'k', 'bw', 'bc', 'bl', 'o', 'q', 'ef', 'ai', 'ob'];
 export function codigoDeAspecto(aspecto) {
   const a = limpiarAspectoBoton(aspecto);
   if (!a) return null;
   const plano = {};
   for (const k of ORDEN) if (a[k] !== undefined) plano[k] = a[k];
-  const s = aBase64Url(new TextEncoder().encode(JSON.stringify(plano)));
-  return s.length <= ASPECTO_MAX ? s : null;
+  const { ob, ...base } = plano;
+  const sinOndas = codificarAspecto(base);
+  if (sinOndas.length > ASPECTO_MAX) return null;
+  return ob ? codificarAspecto(plano) : sinOndas;
 }
+
+const codificarAspecto = (datos) => aBase64Url(new TextEncoder().encode(JSON.stringify(datos)));
 
 /* El aspecto que trae un codigo, limpio, o null */
 export function aspectoDeCodigo(codigo) {
-  if (typeof codigo !== 'string' || codigo.length > ASPECTO_MAX) return null;
+  if (typeof codigo !== 'string' || codigo.length > ASPECTO_CON_ONDAS_MAX) return null;
   const bytes = deBase64Url(codigo);
   if (!bytes) return null;
   let datos;
   try { datos = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { return null; }
-  return limpiarAspectoBoton(datos);
+  const aspecto = limpiarAspectoBoton(datos);
+  if (codigo.length > ASPECTO_MAX) {
+    if (!aspecto?.ob) return null;
+    const { ob, ...base } = datos;
+    if (codificarAspecto(base).length > ASPECTO_MAX) return null;
+  }
+  return aspecto;
 }
 
 /* Parte «a&b=c» en { antes, b } (b = null si no viene). Solo UNA «&b=» y al final. */
