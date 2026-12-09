@@ -68,13 +68,28 @@
   outline: 1px solid var(--eb-acento); outline-offset: 3px;
   box-shadow: 0 0 0 1px var(--eb-acento);
 }
+.eb-acento[data-estilo="barrido"],
+.eb-acento[data-estilo="halo"] { border-radius: var(--eb-radio, 0px); }
+.eb-acento[data-estilo="barrido"] { outline: 1px solid var(--eb-acento); outline-offset: 2px; }
+.eb-acento[data-estilo="halo"] { box-shadow: 0 0 10px 2px var(--eb-acento); opacity: .34; }
 @media (prefers-reduced-motion: no-preference) {
   .eb-acento[data-activa] { animation: eb-marcar var(--eb-cada, 6s) ease-in-out infinite; }
   .eb-acento[data-activa][data-estilo="riel"] { --eb-desplaza: -2px; }
   .eb-acento[data-activa][data-estilo="esquinas"] { --eb-escala: 1.05; }
   .eb-acento[data-activa][data-estilo="diagonal"] { --eb-opacidad: .2; }
   .eb-acento[data-activa][data-estilo="borde-doble"] { --eb-escala: 1.035; }
+  .eb-acento[data-activa][data-estilo="barrido"] { animation-name: eb-barrido; }
+  .eb-acento[data-activa][data-estilo="halo"] { animation-name: eb-halo-gradual; }
   [data-eb-pausa] .eb-acento[data-activa] { animation: none; }
+}
+@keyframes eb-barrido {
+  0%, 100% { clip-path: inset(-4px); opacity: .4; }
+  10% { clip-path: inset(-4px 90% -4px -4px); opacity: .8; }
+  55% { clip-path: inset(-4px); opacity: 1; }
+}
+@keyframes eb-halo-gradual {
+  0%, 100% { opacity: .22; transform: scale(1); }
+  42% { opacity: .62; transform: scale(1.045); }
 }
 @keyframes eb-marcar {
   0%, 100% { opacity: .72; transform: none; }
@@ -117,7 +132,8 @@
 .flip__eb-dice > * { pointer-events: none; }
 .flip__eb-dice[data-caja] {
   background: var(--eb-caja-papel);
-  box-shadow: 0 0 0 2px var(--eb-caja-papel), 0 0 0 3px color-mix(in srgb, var(--eb-dice) 45%, transparent);
+  border-radius: 5px;
+  box-shadow: 0 0 0 4px var(--eb-caja-papel), 0 0 0 5px color-mix(in srgb, var(--eb-dice) 45%, transparent);
 }
 .flip__eb-dice[data-listo], .flip__eb-dice[data-estado="hecho"] { opacity: 1; visibility: visible; transition-delay: 0s; }
 /* La respuesta se queda en su lugar (y tocarla vuelve a copiar). Su zona de toque llega a 24 px de alto sin cambiar el renglon: el ::before
@@ -137,10 +153,12 @@
 
 /* El dibujo: la flecha que sale (pagina web) y, en la respuesta de copiar, la marca que se dibuja */
 .eb-ok, .eb-sale { display: none; flex: none; width: 1.1em; height: 1.1em; overflow: visible; }
+.flip__eb-dice[data-cat="libro"] .eb-sale,
 .flip__eb-dice[data-cat="web"] .eb-sale { display: block; width: .95em; height: .95em; }
 .flip__eb-dice[data-envuelve]:not([data-estado]) .eb-sale { display: none; }
-.flip__eb-dice[data-estado="hecho"]:not([data-cat="web"]) .eb-ok { display: block; }
+.flip__eb-dice[data-estado="hecho"]:not([data-cat="web"], [data-cat="libro"]) .eb-ok { display: block; }
 .flip__eb-dice[data-estado="hecho"] .eb-ok path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: eb-trazo .24s cubic-bezier(.16, 1, .3, 1) .06s forwards; }
+.flip__eb-dice[data-estado="hecho"][data-cat="libro"] .eb-sale,
 .flip__eb-dice[data-estado="hecho"][data-cat="web"] .eb-sale { animation: eb-sale .42s cubic-bezier(.16, 1, .3, 1) both; }
 @keyframes eb-trazo { to { stroke-dashoffset: 0; } }
 /* La flecha sale hacia la esquina, y vuelve de la otra */

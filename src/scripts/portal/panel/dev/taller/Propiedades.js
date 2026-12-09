@@ -6,7 +6,9 @@
    los valores nuevos, asi nada parpadea ni pierde el foco. Se reemplaza cuando cambia lo elegido. */
 import { SelectorColor } from './SelectorColor.js';
 import { icono } from './iconos.js';
-import { enlaceDeBoton, COPIA_MAX, TEXTO_MAX } from '../../../../contenido/taller/tipos/boton.js';
+import { enlaceDeBoton, enlacePublicoDeLibro, COPIA_MAX, TEXTO_MAX } from '../../../../contenido/taller/tipos/boton.js';
+import { ORIGEN_BOTON, PAGINA_BOTON_MAX, paginaValidaDeBoton } from '../../../../lector/botonEnPdf.js';
+import { LIBROS } from '../../../../../data/biblioteca.js';
 import { REFERENCIA_MAX, TEXTO_MAX as PASAJE_MAX } from '../../../../contenido/taller/tipos/pasaje.js';
 import { SUBETAPA_MAX } from '../../../../contenido/taller/tipos/subetapa.js';
 import { RENGLON_BASE, formatoLineas, leerRenglones, lineaValida } from '../../../../contenido/taller/Renglones.js';
@@ -251,7 +253,7 @@ export class Propiedades {
 
   deObjeto(v, o) {
     const tx = this.tx, p = this.mesa.config(), l = this.lienzo;
-    l.append(crear('h2', '', { imagen: tx.objImagen, texto: tx.objCuadro, zona: tx.objZona, nota: tx.objNota, boton: tx.objBoton, figura: tx.objFigura }[o.tipo]));
+    l.append(crear('h2', '', { imagen: tx.objImagen, texto: tx.objCuadro, zona: tx.objZona, nota: tx.objNota, boton: tx.objBoton, figura: tx.objFigura, dibujo: tx.objDibujo }[o.tipo]));
     if (v.recortando) {
       const lados = crear('div', 'tal-pares');
       for (const k of ['l', 't', 'r', 'b']) lados.append(this.par(tx.recorteLados[k], Math.round(o.crop[k] * 1000) / 10, (n) => v.cambiarRecorte(k, n / 100)));
@@ -263,6 +265,7 @@ export class Propiedades {
     if (o.tipo === 'zona') l.append(this.par(tx.nombreZona, o.nombre, (t) => v.cambiar({ nombre: t }), 'text'));
     if (o.tipo === 'nota') camposDeAreaNota(this, o, v);
     if (o.tipo === 'figura') this.camposDeFigura(o, v);
+    if (o.tipo === 'dibujo') this.camposDeDibujo(o, v);
     if (o.tipo === 'imagen') l.append(this.par(tx.alt, o.alt, (t) => v.cambiar({ alt: t }), 'text'), this.par(tx.adorno, o.decorativa, (s) => v.cambiar({ decorativa: s }), 'checkbox'));
     const g = crear('div', 'tal-medidas');
     const en = (k, eje) => (n) => v.cambiar({ [k]: (n / this.mesa.config()[eje]) * 100 });
@@ -316,6 +319,14 @@ export class Propiedades {
     l.append(a);
     if (plano) l.append(this.par(tx.figCuadricula, o.cuadricula, (s) => v.cambiar({ cuadricula: s }), 'checkbox'), crear('p', 'tal-ayuda', tx.figEjesAyuda));
     l.append(this.par(tx.figQueMuestra, o.alt, (t) => v.cambiar({ alt: t }), 'text', ALT_MAX), crear('p', 'tal-ayuda', tx.figProporcionAyuda));
+  }
+
+  /* Un dibujo a lapiz: cuantos trazos lleva, que muestra (para quien no lo ve) y seguir dibujando en el */
+  camposDeDibujo(o, v) {
+    const tx = this.tx, l = this.lienzo, n = o.trazos.length;
+    l.append(crear('p', '', n === 1 ? tx.dibujoUnTrazo : tx.dibujoTrazos.replace('{n}', String(n))));
+    l.append(this.par(tx.dibujoQueMuestra, o.alt, (t) => v.cambiar({ alt: t }), 'text', ALT_MAX), crear('p', 'tal-ayuda', tx.dibujoAyudaPanel));
+    l.append(this.accion(tx.dibujoSeguir, () => this.mesa.dibujo.elegir('lapiz'), 'tal-btn--fuerte'));
   }
 
   dePagina(v) {
@@ -427,13 +438,45 @@ export class Propiedades {
   camposDeBoton(o, cambiar, vivo = () => o) {
     const tx = this.tx, l = this.lienzo;
     l.append(this.par(tx.botonTexto, o.texto, (t) => cambiar({ texto: t }), 'text', TEXTO_MAX));
-    l.append(this.segmento([['enlace', tx.botonEnlace], ['copiar', tx.botonCopiar]], o.accion, (k) => cambiar({ accion: k })));
-    if (o.accion === 'enlace') {
-      const c = this.par(tx.botonLink, o.enlace, (t) => { if (enlaceDeBoton(t) || !t) cambiar({ enlace: t }); else { i.setAttribute('aria-invalid', 'true'); this.mesa.decir(tx.botonLinkMal); } }, 'text');
+    const accion = crear('label', 'tal-par'), selector = crear('select', 'tal-ctl');
+    selector.setAttribute('aria-label', tx.botonAccion);
+    for (const [valor, rotulo] of [['enlace', tx.botonEnlace], ['copiar', tx.botonCopiar], ['pagina', tx.botonPagina], ['libro', tx.botonLibro]]) {
+      const opcion = crear('option', '', rotulo);
+      opcion.value = valor;
+      selector.append(opcion);
+    }
+    selector.value = o.accion;
+    selector.addEventListener('change', () => cambiar({ accion: selector.value }));
+    accion.append(crear('span', '', tx.botonAccion), selector);
+    l.append(accion);
+    if (o.accion === 'enlace' || o.accion === 'libro') {
+      const libro = o.accion === 'libro';
+      const validar = libro ? enlacePublicoDeLibro : enlaceDeBoton;
+      const c = this.par(libro ? tx.botonLibroLink : tx.botonLink, o.enlace, (t) => {
+        const url = validar(t);
+        if (url || !t) cambiar({ enlace: url });
+        else { i.setAttribute('aria-invalid', 'true'); this.mesa.decir(libro ? tx.botonLibroLinkMal : tx.botonLinkMal); }
+      }, 'text');
       const i = c.querySelector('input');
       i.placeholder = 'https://';
+      if (libro) {
+        const catalogo = crear('label', 'tal-par'), elegir = crear('select', 'tal-ctl');
+        elegir.setAttribute('aria-label', tx.botonLibroCatalogo);
+        const manual = crear('option', '', tx.botonLibroManual);
+        manual.value = '';
+        elegir.append(manual);
+        for (const b of LIBROS) {
+          const op = crear('option', '', b.titulo?.es || Object.values(b.titulo || {})[0] || b.id);
+          op.value = `${ORIGEN_BOTON}/${b.id}`;
+          elegir.append(op);
+        }
+        elegir.value = [...elegir.options].some((op) => op.value === o.enlace) ? o.enlace : '';
+        elegir.addEventListener('change', () => { if (elegir.value) cambiar({ enlace: elegir.value }); else i.focus(); });
+        catalogo.append(crear('span', '', tx.botonLibroCatalogo), elegir);
+        l.append(catalogo);
+      }
       l.append(c);
-    } else {
+    } else if (o.accion === 'copiar') {
       const c = crear('label', 'tal-par'), t = crear('textarea');
       t.value = o.copia;
       t.rows = 3;
@@ -445,6 +488,20 @@ export class Propiedades {
         try { await navigator.clipboard.writeText(t.value); this.mesa.decir(tx.botonCopiado); } catch (e) { this.mesa.decir(tx.botonNoCopio); }
       }));
       l.append(c, pie);
+    }
+    if (o.accion === 'pagina' || o.accion === 'libro') {
+      const campo = crear('label', 'tal-par'), pagina = crear('input', 'tal-ctl');
+      pagina.type = 'number';
+      pagina.min = '1';
+      pagina.max = String(PAGINA_BOTON_MAX);
+      pagina.value = o.pagina ?? '';
+      pagina.addEventListener('change', () => {
+        if (pagina.value && !paginaValidaDeBoton(pagina.valueAsNumber)) { pagina.reportValidity(); return; }
+        cambiar({ pagina: paginaValidaDeBoton(pagina.valueAsNumber) });
+      });
+      campo.append(crear('span', '', o.accion === 'pagina' ? tx.botonPaginaFisica : tx.botonPaginaOpcional), pagina);
+      l.append(campo);
+      l.append(crear('p', 'tal-ayuda', o.accion === 'pagina' ? tx.botonPaginaAyuda : tx.botonLibroPaginaAyuda));
     }
     const dos = crear('div', 'tal-pares');
     dos.append(this.color(tx.colorFondoBoton, o.fondo, (c) => cambiar({ fondo: c })), this.color(tx.colorLetra, o.color, (c) => cambiar({ color: c })));

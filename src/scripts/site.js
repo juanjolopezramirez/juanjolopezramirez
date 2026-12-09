@@ -2428,7 +2428,7 @@ function initBook() {
           const ef = moduloEfecto.leerEfecto(boton);
           const mano = ef ? moduloEfecto.armarEfecto(d, {
             pg, control, ef, aspecto: boton.aspecto, L, pw: hint, ph: altoPag, clave: i + ':' + j, memoria: memoriaEfectos, tl, p: i, controlResalte,
-            conRaton: () => matchMedia('(hover: hover) and (pointer: fine)').matches, quieto: () => quiet.matches
+            conRaton: () => matchMedia('(hover: hover) and (pointer: fine)').matches, quieto: () => quiet.matches, destino: boton.pagina
           }) : null;
           if (!mano) return;
           efectosVivos.add(mano); efectos.set(control, mano); efectosAqui.push(mano);
@@ -2438,6 +2438,21 @@ function initBook() {
         const dice = !!L.href && !nota && pareceBoton(L.href, { origenes: ORIGENES_NOTA });
         const boton = dice ? botonDeEnlace(L.href, { origenes: ORIGENES_NOTA }) : null;
         if (dice && !boton) return;
+        if (boton?.tipo === 'pagina') {
+          if (boton.pagina > n) return;
+          const a = boton.aspecto && gemelosAqui < GEMELOS_MAX ? gemeloDe(boton, L, img, leerNota, letras) : null;
+          const control = a || h('button', 'flip__link');
+          if (a) gemelosAqui++;
+          else {
+            control.type = 'button';
+            control.setAttribute('aria-label', etiquetaDeBoton(boton));
+            Object.assign(control.style, { left: L.x * 100 + '%', top: L.y * 100 + '%', width: L.w * 100 + '%', height: L.h * 100 + '%' });
+          }
+          control.dataset.flipTo = String(boton.pagina - 1);
+          pg.appendChild(control);
+          conEfectosEn(control, boton);
+          return;
+        }
         /* Con aspecto, un GEMELO encima del boton impreso: se hunde al pulsarlo y, el de copiar, dice «Copiado». Un /ir/ sin
            aspecto es un enlace directo a su direccion (la pagina /ir/ es para los otros visores de PDF). */
         const gemelo = boton && boton.aspecto && gemelosAqui < GEMELOS_MAX ? gemeloDe(boton, L, img, leerNota, letras) : null;
@@ -3270,13 +3285,16 @@ function initBook() {
 
   flipBox.addEventListener('click', (e) => {
     const go = e.target.closest('[data-flip-to]');
-    if (go) goTo(Number(go.dataset.flipTo));
+    if (go) {
+      efectos.get(go)?.responder(true);
+      goTo(Number(go.dataset.flipTo));
+    }
     const nt = e.target.closest('[data-flip-nota]');
     if (nt && notas.has(nt)) abrirNota(notas.get(nt), nt);
     const cp = e.target.closest('[data-flip-copia]');
     if (cp && copias.has(cp)) copiarMensaje(copias.get(cp), cp);
     /* Un boton de pagina web con efectos: se abrio en otra pestaña, y la flecha sale y vuelve */
-    const ir = e.target.closest('[data-eb-cat="web"]');
+    const ir = e.target.closest('[data-eb-cat="web"], [data-eb-cat="libro"]');
     if (ir && efectos.has(ir)) responderIr(efectos.get(ir));
     const cm = e.target.closest('[data-flip-marca]');
     if (cm && !toqueACiegas(e, cm)) alternarPagina(Number(cm.dataset.flipMarca));

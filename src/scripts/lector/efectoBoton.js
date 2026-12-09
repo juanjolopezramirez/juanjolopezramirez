@@ -12,8 +12,7 @@
      Eso es lo RECOMENDADO. La ventana «Efectos…» permite apagar la instruccion o «Ondas y brillo», personalizar las dos ondas,
      elegir una señal en bucle y enmarcar la instruccion. Los dos interruptores originales conservan su formato.
 
-   LAS CATEGORIAS, en este orden: texto (copiar un texto) · prompt (copiar un prompt) · web (abrir una pagina web) · pagina (ir a una
-   pagina del libro: etapa E5, reservada; aqui solo tiene su sitio, ningun boton la usa todavia).
+   LAS CATEGORIAS, en este orden: texto · prompt · web (enlaces y otros libros) · pagina (salto dentro de este libro).
 
    EL LIBRO lo guarda en `ConfigPagina.notas.botones`: cuatro cifras, una por categoria, de 0 a 3. Cada cifra suma 1 si se APAGA la
    instruccion y 2 si se APAGAN los anillos: 0 = lo recomendado (las dos), 1 = sin instruccion, 2 = sin anillos, 3 = ninguna. Asi
@@ -45,7 +44,8 @@ const cifra = (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v
 export function categoriaDeBoton(o) {
   if (!objeto(o) || !propia(o, 'accion')) return '';
   if (o.accion === 'copiar') return propia(o, 'que') && o.que === 'prompt' ? 'prompt' : 'texto';
-  return o.accion === 'enlace' ? 'web' : '';
+  if (o.accion === 'pagina') return 'pagina';
+  return o.accion === 'enlace' || o.accion === 'libro' ? 'web' : '';
 }
 /* Un enlace del PDF: `clase` es 'copiar' o 'ir' (los dos que lee botonEnPdf.js) y `aspecto` lo que trae (o null) */
 export function categoriaDeEnlace(clase, aspecto) {
@@ -71,10 +71,10 @@ export const limpiar = (cadena) => aCadena(deLibro(cadena));
 /* Ajustes opcionales: ms:rrggbb,ms:rrggbb,estilo[,segundos]. El estilo añade 8 para la caja de instrucción. */
 export const ONDA_MS = Object.freeze({ min: 250, max: 2000, normal: 1150 });
 export const BUCLE_SEGUNDOS = Object.freeze({ min: 3, max: 15, normal: 6 });
-export const ACENTOS_BOTON = Object.freeze(['', 'contorno', 'riel', 'esquinas', 'diagonal', 'borde-doble']);
+export const ACENTOS_BOTON = Object.freeze(['', 'contorno', 'riel', 'esquinas', 'diagonal', 'borde-doble', 'barrido', 'halo']);
 export const ONDAS_CODIGO_MAX = 28;
 const HEX_ONDA = /^#[0-9a-f]{6}$/i;
-const CODIGO_ONDAS = /^(\d{0,4}):([0-9a-f]{0,6}),(\d{0,4}):([0-9a-f]{0,6}),([0-58-9a-d])(?:,(\d{1,2}))?$/i;
+const CODIGO_ONDAS = /^(\d{0,4}):([0-9a-f]{0,6}),(\d{0,4}):([0-9a-f]{0,6}),([0-9a-f])(?:,(\d{1,2}))?$/i;
 const msValido = (ms) => Number.isInteger(ms) && ms >= ONDA_MS.min && ms <= ONDA_MS.max;
 const bucleValido = (s) => Number.isInteger(s) && s >= BUCLE_SEGUNDOS.min && s <= BUCLE_SEGUNDOS.max;
 
@@ -140,7 +140,7 @@ export function sello(categoria, cadena, ondasBoton) {
 export function limpiarSello(x) {
   const s = {};
   if (!objeto(x)) return s;
-  if (propia(x, 'q') && x.q === 'p') s.q = 'p';
+  if (propia(x, 'q') && ['p', 'l'].includes(x.q)) s.q = x.q;
   if (propia(x, 'ef') && cifra(x.ef)) s.ef = x.ef;
   if (s.ef !== undefined && propia(x, 'ob')) {
     const ob = limpiarOndas(x.ob);
@@ -212,10 +212,10 @@ export function tamanoDeInstruccion({ pw, ph, fs } = {}) {
    la cara (px); `medirDos(maxAncho)`: lo que mediria de alto en renglones con ese ancho maximo. El orden es el de E0: al lado en un
    renglon · al lado en dos · del otro lado en uno · del otro lado en dos · y solo al final, debajo. Devuelve
    { lado: 'der' | 'izq' | 'abajo', dos, maxAncho, alinea? } (alinea, solo debajo: 'izq' | 'centro' | 'der'). */
-export function lugarDeInstruccion({ pw, caja, fs, ancho, altoCara, medirDos } = {}) {
+export function lugarDeInstruccion({ pw, caja, fs, ancho, altoCara, medirDos, separacion = 0 } = {}) {
   const abajo = { lado: 'abajo', dos: false, maxAncho: null, alinea: 'izq' };
   if (!finito(pw) || !(pw > 0) || !cajaBuena(caja) || !finito(ancho) || !finito(fs) || fs <= 0) return abajo;
-  const hueco = fs * 0.75, seguro = Math.max(8, pw * 0.03);
+  const hueco = fs * 0.75 + separacion, seguro = Math.max(8, pw * 0.03);
   const der = pw * (1 - (caja.x + caja.w)) - seguro, izq = pw * caja.x - seguro;
   /* Dos renglones caben si no pasan mucho del alto de la cara: el boton ocupa su renglon y los de arriba y abajo quedan a salvo */
   const limite = finito(altoCara) && altoCara > 0 ? Math.max(altoCara * 1.2 + 2, altoCara + fs * 0.9) : fs * 2.4;
@@ -246,19 +246,19 @@ export function lugarDeInstruccion({ pw, caja, fs, ancho, altoCara, medirDos } =
    estimacion se queda corta (una letra muy ancha), el boton queda como antes: sin instruccion, nunca peor. Los margenes de la hoja
    (izquierdo y derecho, mm) los trae quien arma el libro en `margenes`; sin ellos se supone el de siempre (18 mm), y entonces un libro de
    margenes mas anchos puede quedarse sin aire (la columna es mas angosta y la cuenta cree que sobra sitio al lado). */
-export const CON_INSTRUCCION = Object.freeze(['texto', 'prompt', 'web']);
+export const CON_INSTRUCCION = Object.freeze(['texto', 'prompt', 'web', 'pagina']);
 export const AIRE_EM = 1.3;                         // un renglon del boton (su interlineado, 1,3 em) mas de lo que ya habia
 export const AIRE_ANCHOS_PX = Object.freeze([360, 620]);   // hojas de referencia: la del telefono y la del escritorio
 export const AIRE_MARGEN_MM = 18;
-const LETRAS_DE_INSTRUCCION = { texto: 20, prompt: 30, web: 33 };   // «Haz clic para copiar el prompt»: la frase mas larga de cada una
+const LETRAS_DE_INSTRUCCION = { texto: 20, prompt: 30, web: 33, pagina: 35 };
 const ANCHO_DE_LETRA = 0.52;                        // lo que mide una letra de la instruccion (sans, peso medio), en em
 const ANCHO_DE_LETRA_BOTON = 0.55;                  // lo que mide una letra del boton (serif), en em
 const MARGEN_BOTON_EM = 0.8;                        // .libro .boton { margin: .8em 0 } (hoja.js)
 
 /* El aire en pt: lo que ya habia (0,8 em) mas uno de AIRE_EM, en pt del boton, con un decimal y sin pasar de 72 (armar.js). 0 si no se entiende. */
-export function aireEnPt(tamPt) {
+export function aireEnPt(tamPt, caja = false) {
   if (!finito(tamPt) || !(tamPt > 0)) return 0;
-  return Math.min(72, redondo((MARGEN_BOTON_EM + AIRE_EM) * tamPt, 1));
+  return Math.min(72, redondo((MARGEN_BOTON_EM + AIRE_EM + (caja ? 0.6 : 0)) * tamPt, 1));
 }
 
 /* Lo que mide un boton y donde cae, estimado: { w, x, em, lineas, ... } en mm, o null si no hay con que contar.
@@ -290,7 +290,7 @@ export function entradaDeLugar(p, pw) {
   const ancho = LETRAS_DE_INSTRUCCION[p.categoria] * ANCHO_DE_LETRA * fs + (p.categoria === 'web' ? fs * 1.1 : 0);
   const altoCara = m.alto * porMm;
   return {
-    pw, fs, ancho, altoCara,
+    pw, fs, ancho: ancho + (p.caja ? 5 : 0), altoCara, separacion: p.caja ? 5 : 0,
     caja: { x: m.x / p.anchoMm, y: 0.5, w: m.w / p.anchoMm, h: altoCara / ph },
     medirDos: (maxAncho) => Math.ceil(ancho / maxAncho) * fs * 1.12
   };
@@ -317,6 +317,7 @@ export function nombreDeBoton(b, tl) {
   const a = objeto(b.aspecto) ? b.aspecto : null;
   const x = a && typeof a.x === 'string' ? a.x : '';
   const nuevo = !!a && propia(a, 'ef') && cifra(a.ef);
+  if (b.tipo === 'pagina') return `${x ? `${x}. ` : ''}${lleno(dice('efNomPagina'), b.pagina)}`;
   if (b.tipo === 'copia') {
     if (!nuevo) return x || dice('copiarMsg');
     if (propia(a, 'q') && a.q === 'p') return x ? (VERBO_PROMPT.test(x) ? x : lleno(dice('efNomPrompt'), x)) : dice('efNomPromptSolo');

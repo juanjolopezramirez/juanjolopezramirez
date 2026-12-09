@@ -37,7 +37,7 @@ function vigilarAire(mesa) {
   }
 }
 
-const ATRIBUTOS = { texto: '', accion: 'enlace', que: 'texto', enlace: '', copia: '', fondo: '', color: '', alinear: '', icono: null, lado: 'izq', aspecto: null, suelto: null };
+const ATRIBUTOS = { texto: '', accion: 'enlace', pagina: null, que: 'texto', enlace: '', copia: '', fondo: '', color: '', alinear: '', icono: null, lado: 'izq', aspecto: null, suelto: null };
 const MM = 25.4 / 96;
 const UMBRAL_PX = 3;
 

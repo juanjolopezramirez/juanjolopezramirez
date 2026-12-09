@@ -22,6 +22,9 @@ import { ONDAS_CODIGO_MAX, limpiarSello } from './efectoBoton.js';
 
 export const ORIGEN_BOTON = 'https://juanjolopezramirez.com';
 export const BASE_IR = ORIGEN_BOTON + '/ir/#u=';
+const BASE_PAGINA = ORIGEN_BOTON + '/ir/#p=';
+export const PAGINA_BOTON_MAX = 9999;
+export const paginaValidaDeBoton = (n) => Number.isInteger(n) && n >= 1 && n <= PAGINA_BOTON_MAX ? n : null;
 export const ASPECTO_MAX = 700;            // letras del aspecto ya codificado
 const ASPECTO_CON_ONDAS_MAX = ASPECTO_MAX + Math.ceil((ONDAS_CODIGO_MAX + 8) * 4 / 3);
 export const IR_URL_MAX = 2000;            // la direccion de destino
@@ -200,15 +203,31 @@ export function irDeEnlace(href, { origenes = [] } = {}) {
 }
 export const esEnlaceIr = (href, opciones) => irDeEnlace(href, opciones) !== null;
 
+const parecePagina = (href) => typeof href === 'string' && href.startsWith(BASE_PAGINA);
+export function enlaceDePaginaBoton(pagina, aspecto) {
+  if (!paginaValidaDeBoton(pagina)) return null;
+  const b = aspecto ? codigoDeAspecto(aspecto) : null;
+  return `${BASE_PAGINA}${pagina}${b ? `&b=${b}` : ''}`;
+}
+export function paginaDeEnlace(href) {
+  if (!parecePagina(href) || href.length > BASE_PAGINA.length + 7 + ASPECTO_CON_ONDAS_MAX) return null;
+  const p = partir(href.slice(BASE_PAGINA.length));
+  if (!p) return null;
+  const pagina = paginaValidaDeBoton(Number(p.antes));
+  if (!pagina || String(pagina) !== p.antes) return null;
+  const aspecto = p.b !== null ? aspectoDeCodigo(p.b) : null;
+  return p.b !== null && !aspecto ? null : { pagina, aspecto };
+}
+
 /* El aspecto de cualquier boton del PDF (copiar o ir), o null */
 export function aspectoDeBoton(href, opciones) {
   const c = copiaDeEnlace(href);
   if (c) return c.aspecto;
-  const i = irDeEnlace(href, opciones);
+  const i = irDeEnlace(href, opciones) || paginaDeEnlace(href);
   return i ? i.aspecto : null;
 }
 
 /* ¿Es un enlace de boton bueno? (copiar con o sin aspecto, o /ir/) */
-export const esEnlaceBoton = (href, opciones) => esEnlaceCopiaBoton(href) || esEnlaceIr(href, opciones);
+export const esEnlaceBoton = (href, opciones) => esEnlaceCopiaBoton(href) || esEnlaceIr(href, opciones) || paginaDeEnlace(href) !== null;
 /* ¿DICE ser un boton? (empieza como uno): lo que dice serlo y no lo es, se tira, no queda como enlace cualquiera */
-export const pareceEnlaceBoton = (href, opciones) => pareceEnlaceCopia(href) || pareceEnlaceIr(href, opciones);
+export const pareceEnlaceBoton = (href, opciones) => pareceEnlaceCopia(href) || pareceEnlaceIr(href, opciones) || parecePagina(href);

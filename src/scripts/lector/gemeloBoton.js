@@ -10,7 +10,7 @@
 
    Todo lo que viene del enlace es hostil: los textos van con textContent, los colores (#rrggbb ya limpios, y se miran otra
    vez) y los numeros con style.setProperty. Nada de HTML escrito a mano. */
-import { copiaDeEnlace, irDeEnlace, pareceEnlaceBoton, pareceEnlaceCopia } from './botonEnPdf.js';
+import { copiaDeEnlace, irDeEnlace, paginaDeEnlace, pareceEnlaceBoton, pareceEnlaceCopia } from './botonEnPdf.js';
 import { textoDeCopia } from './copiaEnPdf.js';
 
 export const COPIADO_MS = 1500;                 // lo que dura «Copiado» en la cara del boton
@@ -41,7 +41,9 @@ export function botonDeEnlace(href, opciones) {
     return t ? { tipo: 'copia', texto: t, aspecto: null } : null;
   }
   const r = irDeEnlace(href, opciones);
-  return r ? { tipo: 'ir', url: r.url, aspecto: r.aspecto } : null;
+  if (r) return { tipo: 'ir', url: r.url, aspecto: r.aspecto };
+  const p = paginaDeEnlace(href);
+  return p ? { tipo: 'pagina', ...p } : null;
 }
 
 /* Las medidas del gemelo. `L`: la caja del enlace en la hoja { x, y, w, h } (fracciones de 0 a 1), que es la CARA del boton
@@ -132,7 +134,7 @@ export function variablesGemelo(g, aspecto) {
    si el gemelo salio: sin caja buena no se pide ninguna letra. */
 export function armarGemelo(doc, { tipo, url, aspecto, L, etiqueta }) {
   const g = geometriaGemelo(L, aspecto);
-  if (!g || (tipo !== 'copia' && tipo !== 'ir')) return null;
+  if (!g || !['copia', 'ir', 'pagina'].includes(tipo)) return null;
   const el = doc.createElement(tipo === 'ir' ? 'a' : 'button');
   el.className = 'flip__link flip__boton';
   el.dataset.flipBoton = tipo;

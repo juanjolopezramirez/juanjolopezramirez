@@ -42,7 +42,7 @@ export const TOQUE_MIN = 24;                // WCAG 2.5.8: el dedo siempre alcan
 export const EFECTOS_MAX = 200;             // botones con efectos por libro: de ahi se quedan como los de siempre
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HEX = /^#[0-9a-f]{6}$/;
-const CON_PALABRAS = ['texto', 'prompt', 'web'];
+const CON_PALABRAS = ['texto', 'prompt', 'web', 'pagina', 'libro'];
 
 const finito = (v) => typeof v === 'number' && Number.isFinite(v);
 const objeto = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -58,10 +58,10 @@ export function leerEfecto(b, { reducido = false } = {}) {
   if (!objeto(b) || !objeto(b.aspecto)) return null;
   const sello = deSello(b.aspecto);
   if (!sello) return null;
-  const categoria = categoriaDeEnlace(b.tipo === 'copia' ? 'copiar' : b.tipo === 'ir' ? 'ir' : '', b.aspecto);
+  const categoria = b.tipo === 'pagina' ? 'pagina' : categoriaDeEnlace(b.tipo === 'copia' ? 'copiar' : b.tipo === 'ir' ? 'ir' : '', b.aspecto);
   if (!categoria) return null;
   const c = capasDe(categoria, sello, { reducido });
-  return { categoria: c.categoria, instruccion: c.instruccion, anillos: c.anillos, brillo: c.brillo, ...(c.instruccion && conAire(b.aspecto) ? { aire: true } : {}) };
+  return { categoria: categoria === 'web' && b.aspecto.q === 'l' ? 'libro' : c.categoria, instruccion: c.instruccion, anillos: c.anillos, brillo: c.brillo, ...(c.instruccion && conAire(b.aspecto) ? { aire: true } : {}) };
 }
 
 /* ---- Los colores, contra el papel de la hoja ---- */
@@ -98,13 +98,14 @@ export const colorDeTexto = (pf) => elegir(TEXTOS, pf, 5.2);
 export const colorDeOro = (pf) => elegir(ORO, pf, 3.2);
 
 /* ---- Las palabras ---- */
-const CLAVE = { texto: 'efTexto', prompt: 'efPrompt', web: 'efWeb' };
-const DESPUES = { texto: 'efTextoDespues', prompt: 'efPromptDespues', web: 'efWebDespues' };
-const ANUNCIO = { texto: 'msgTextoCopiado', prompt: 'msgPromptCopiado', web: 'efWebDespues' };
+const CLAVE = { texto: 'efTexto', prompt: 'efPrompt', web: 'efWeb', pagina: 'efPagina', libro: 'efLibro' };
+const DESPUES = { texto: 'efTextoDespues', prompt: 'efPromptDespues', web: 'efWebDespues', pagina: 'efPaginaDespues', libro: 'efWebDespues' };
+const ANUNCIO = { texto: 'msgTextoCopiado', prompt: 'msgPromptCopiado', web: 'efWebDespues', pagina: 'efPaginaDespues', libro: 'efWebDespues' };
 /* `tl(k)`: los textos del lector (site.js). El hueco «{v}» se llena con una funcion: lo que traiga el texto queda como texto. */
-export function textoDeInstruccion(categoria, conRaton, tl) {
+export function textoDeInstruccion(categoria, conRaton, tl, destino = null) {
   if (!CON_PALABRAS.includes(categoria) || typeof tl !== 'function') return '';
-  return String(tl(CLAVE[categoria])).replace('{v}', () => String(tl(conRaton ? 'efHaz' : 'efToca')));
+  if (categoria === 'pagina' && !destino) return '';
+  return String(tl(CLAVE[categoria])).replace('{v}', () => String(tl(conRaton ? 'efHaz' : 'efToca'))).replace('{n}', () => String(destino ?? ''));
 }
 export const textoDeRespuesta = (categoria, tl) => (CON_PALABRAS.includes(categoria) && typeof tl === 'function' ? String(tl(DESPUES[categoria])) : '');
 /* Lo que oye quien no ve, una vez por accion (la zona de estado de siempre) */
@@ -176,7 +177,7 @@ const pct = (v) => `${redondo(v * 100)}%`;
      tl, conRaton, quieto   los textos, si hay raton, si se pidio menos movimiento
      controlResalte el reloj comun (resalteLector.ControlResalte), o null
    `colocar` mide y pone la instruccion: se llama cuando la hoja llega (la hoja escondida no se puede medir). */
-export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, memoria, tl, conRaton, quieto, controlResalte = null, p = 0 } = {}) {
+export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, memoria, tl, conRaton, quieto, controlResalte = null, p = 0, destino = null } = {}) {
   if (!doc || !pg || !control || !objeto(ef) || !CON_PALABRAS.includes(ef.categoria) || !objeto(aspecto)) return null;
   const g = geometriaGemelo(L, aspecto);
   if (!g || !finito(pw) || !finito(ph) || !(pw > 0) || !(ph > 0)) return null;
@@ -210,6 +211,7 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
   const cara = nodo(doc, 'span', 'eb-cara');
   const anillos = nodo(doc, 'span', 'eb-anillos');
   const { ondas, acento, caja: cajaDeTexto, segundos } = decodificarOndas(aspecto.ob);
+  const separacion = cajaDeTexto ? 5 : 0;
   const marca = acento ? nodo(doc, 'span', 'eb-acento') : null;
   /* El BRILLO: un halo dorado quieto y muy suave con la forma de la cara, mientras la hoja esta a la vista (sin animacion: nada que parar).
      Va por debajo de todo y no depende de los anillos: con «menos movimiento» se queda. */
@@ -238,7 +240,7 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
   const ok = dibujo(doc, 'eb-ok', ['M5 12.5l4.5 4.5L19 7.5']);
   const texto = nodo(doc, 'span', 'eb-t');
   dice.append(ok, texto);
-  if (categoria === 'web') dice.appendChild(dibujo(doc, 'eb-sale', ['M8 16L17 7', 'M9.5 7H17v7.5']));
+  if (categoria === 'web' || categoria === 'libro') dice.appendChild(dibujo(doc, 'eb-sale', ['M8 16L17 7', 'M9.5 7H17v7.5']));
 
   /* El boton de verdad: dice de que tipo es (para el CSS) y su zona de toque se agranda con estas variables (efecto-boton.css) */
   control.dataset.eb = '';
@@ -253,14 +255,14 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
   api.colocar = () => {
     if (colocado || !dice.isConnected) return;
     colocado = true;
-    texto.textContent = textoDeInstruccion(categoria, hayRaton(), dice_);
+    texto.textContent = textoDeInstruccion(categoria, hayRaton(), dice_, destino);
     const medirDos = (mx) => {
       dice.dataset.envuelve = ''; dice.style.maxWidth = `${mx}px`;
       const h = dice.offsetHeight;
       delete dice.dataset.envuelve; dice.style.maxWidth = '';
       return h;
     };
-    const s = lugarDeInstruccion({ pw, caja: Lc, fs, ancho: dice.scrollWidth, altoCara: alto, medirDos });
+    const s = lugarDeInstruccion({ pw, caja: Lc, fs, ancho: dice.scrollWidth + separacion, altoCara: alto, medirDos, separacion });
     /* Solo cabe debajo: ahi pisaria el texto de la hoja (la imagen no dice donde esta), salvo que el Taller haya dejado aire (`ai`). */
     const debajo = s.lado === 'abajo';
     if (debajo && ef.aire !== true) { api.sinSitio = true; dice.remove(); return; }
@@ -269,14 +271,14 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
       /* En el aire que dejo el Taller: pegada al borde de abajo del boton (y de sus anillos), alineada como dijo lugarDeInstruccion */
       dice.dataset.alinea = s.alinea;
       dice.style.maxWidth = `${s.maxAncho}px`;
-      const separa = Math.ceil(Math.max(fs * 0.3, (geo ? geo.Dy : 0) + 1) * 10) / 10;
+      const separa = Math.ceil((Math.max(fs * 0.3, (geo ? geo.Dy : 0) + 1) + separacion) * 10) / 10;
       dice.style.top = `calc(${pct(g.caja.y + g.caja.h)} + ${separa}px)`;
       if (s.alinea === 'centro') dice.style.left = pct(Lc.x + Lc.w / 2);
       else if (s.alinea === 'der') dice.style.right = pct(1 - (Lc.x + Lc.w));
       else dice.style.left = pct(Lc.x);
     } else {
       if (s.dos) { dice.dataset.envuelve = ''; dice.style.maxWidth = `${s.maxAncho}px`; }
-      const hueco = redondo(fs * 0.75, 1);
+      const hueco = redondo(fs * 0.75 + separacion, 1);
       if (s.lado === 'der') dice.style.left = `calc(${pct(Lc.x + Lc.w)} + ${hueco}px)`;
       else dice.style.right = `calc(${pct(1 - Lc.x)} + ${hueco}px)`;
       dice.style.top = pct(Lc.y + Lc.h / 2);
@@ -344,7 +346,7 @@ export function armarEfecto(doc, { pg, control, ef, aspecto, L, pw, ph, clave, m
     clearTimeout(falla); falla = 0;
     if (dice.dataset.estado !== 'falla') return;
     if (tocados.has(clave)) { texto.textContent = textoDeRespuesta(categoria, dice_); dice.dataset.estado = 'hecho'; }
-    else { texto.textContent = textoDeInstruccion(categoria, hayRaton(), dice_); delete dice.dataset.estado; if (!ef.instruccion) delete dice.dataset.listo; }
+    else { texto.textContent = textoDeInstruccion(categoria, hayRaton(), dice_, destino); delete dice.dataset.estado; if (!ef.instruccion) delete dice.dataset.listo; }
   };
   api.fallar = (ms = FALLA_MS) => {
     api.colocar();

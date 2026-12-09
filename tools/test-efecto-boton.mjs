@@ -43,14 +43,16 @@ const aspectoDe = (h) => B.aspectoDeBoton(h);
 const libro = (botones) => new ConfigPagina({ notas: { botones } }).notas;
 
 console.log('la regla pura (efectoBoton.js)');
-await ok('las categorias: texto, prompt y web, y la de ir a una pagina reservada, en ese orden', () => {
+await ok('las categorias guardadas conservan su orden al activar el salto de página', () => {
   assert.deepEqual([...E.CATEGORIAS], ['texto', 'prompt', 'web', 'pagina']);
   assert.ok(Object.isFrozen(E.CATEGORIAS));
   assert.equal(E.categoriaDeBoton({ accion: 'copiar', que: 'texto' }), 'texto');
   assert.equal(E.categoriaDeBoton({ accion: 'copiar' }), 'texto', 'un boton de antes (sin `que`) copia texto');
   assert.equal(E.categoriaDeBoton({ accion: 'copiar', que: 'prompt' }), 'prompt');
   assert.equal(E.categoriaDeBoton({ accion: 'enlace', que: 'prompt' }), 'web', '`que` solo cuenta al copiar');
-  for (const x of [null, undefined, 7, 'copiar', [], {}, { accion: 'pagina' }, { accion: '__proto__' }]) assert.equal(E.categoriaDeBoton(x), '', String(x));
+  assert.equal(E.categoriaDeBoton({ accion: 'pagina' }), 'pagina');
+  assert.equal(E.categoriaDeBoton({ accion: 'libro' }), 'web');
+  for (const x of [null, undefined, 7, 'copiar', [], {}, { accion: '__proto__' }]) assert.equal(E.categoriaDeBoton(x), '', String(x));
   assert.equal(E.categoriaDeEnlace('copiar', { q: 'p' }), 'prompt');
   assert.equal(E.categoriaDeEnlace('copiar', { q: 'x' }), 'texto');
   assert.equal(E.categoriaDeEnlace('copiar', null), 'texto');
@@ -428,7 +430,8 @@ await ok('el umbral es el del lector: pide aire justo cuando, con la medida esti
   assert.ok(E.AIRE_ANCHOS_PX.length >= 2 && E.AIRE_ANCHOS_PX.every((x) => x > 100 && x < 1000));
 });
 await ok('lo que no es una categoria con instruccion, un boton de solo icono o medidas que no sirven: no pide aire (nunca un NaN)', () => {
-  for (const categoria of ['pagina', '', 'otra', '__proto__', null, undefined, 3]) assert.equal(E.necesitaAire({ ...PARAM, letras: 120, categoria }), false, String(categoria));
+  for (const categoria of ['', 'otra', '__proto__', null, undefined, 3]) assert.equal(E.necesitaAire({ ...PARAM, letras: 120, categoria }), false, String(categoria));
+  assert.ok(E.aireEnPt(12, true) > E.aireEnPt(12));
   assert.equal(E.necesitaAire({ ...PARAM, letras: 120, solo: true, icono: true }), false, 'un boton de solo icono es angosto');
   for (const m of [{ anchoMm: 0 }, { anchoMm: NaN }, { altoMm: -1 }, { tamPt: 0 }, { tamPt: NaN }, { tamPt: 'x' }, { letras: NaN }, { letras: -3 }, { alinear: 'abajo' }]) assert.equal(typeof E.necesitaAire({ ...PARAM, ...m }), 'boolean', JSON.stringify(m));
   for (const x of [null, undefined, 5, 'x', []]) assert.equal(E.necesitaAire(x), false, String(x));
@@ -647,6 +650,29 @@ await ok('personaliza dos ondas y el contorno, del libro al enlace', () => {
     });
   }
   assert.equal(E.limpiarSello({ ef: 0, ob: '450:aab123,1600:2080fe,9,99' }).ob, undefined);
+});
+
+await ok('un botón de página conserva el destino físico y los ajustes en el enlace exportado', () => {
+  const nodo = nodoDe({ texto: 'Continuar', accion: 'pagina', pagina: 7 }, { ...hoja, notas: { botones: '0001' } });
+  const enlace = B.paginaDeEnlace(nodo.attrs.href);
+  assert.equal(enlace.pagina, 7);
+  assert.equal(enlace.aspecto.ef, 1);
+  assert.equal(B.paginaDeEnlace(nodo.attrs.href.replace('#p=7', '#p=07')), null);
+  assert.equal(B.paginaDeEnlace(nodo.attrs.href.replace('#p=7', '#p=7\n')), null);
+  assert.equal(B.enlaceDePaginaBoton(0), null);
+  assert.equal(B.enlaceDePaginaBoton(10000), null);
+});
+
+await ok('otro libro conserva su destino en Recursos o en un PDF y solo admite enlaces públicos válidos', () => {
+  const destino = (enlace) => BT.destinoDeBoton({ accion: 'libro', enlace, pagina: 12 });
+  assert.equal(destino('https://juanjolopezramirez.com/ahava?c=cap-1'), 'https://juanjolopezramirez.com/ahava?p=12');
+  assert.equal(destino('https://juanjolopezramirez.com/es/recursos/#ahava&p=2'), 'https://juanjolopezramirez.com/es/recursos/#ahava&p=12');
+  assert.equal(destino('https://example.com/libro.pdf#page=2'), 'https://example.com/libro.pdf#page=12');
+  assert.equal(destino('https://juanjolopezramirez.com/es/vista/#k=privado'), '');
+  assert.equal(destino('https://juanjolopezramirez.com/%GG'), '');
+  const n = nodoDe({ texto: 'Otro libro', accion: 'libro', enlace: 'https://example.com/libro.pdf', pagina: 3 }, { ...hoja, notas: libro('') });
+  assert.equal(B.irDeEnlace(n.attrs.href).aspecto.q, 'l');
+  assert.equal(B.irDeEnlace(n.attrs.href).url, 'https://example.com/libro.pdf#page=3');
 });
 
 console.log(`\n${n} bien${mal ? `, ${mal} MAL` : ''}`);

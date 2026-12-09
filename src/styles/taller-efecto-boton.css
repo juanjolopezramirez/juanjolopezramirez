@@ -7,19 +7,22 @@
    Dos interruptores por clase de boton, cada uno una zona de 44 px de alto (el `input` cubre todo el rotulo); la muestra es un papel
    claro y uno oscuro con un boton dibujado, y encima las capas del lector. Solo `opacity` y `transform` se mueven.
    ========================================================================== */
-/* LA TABLA: una cabeza (el titulo de cada interruptor y su ayuda, UNA vez) y una fila por clase de boton: su nombre, los dos interruptores y la
-   muestra sobre papel claro y oscuro (60 px). A 1280 x 800 entra entera, sin desplazarse. El interruptor encendido es del verde salvia del
-   portal (`--prompt`), no del oro: el oro es del lector y de las ondas. */
-.tal-eb { width: min(62rem, calc(100vw - 2rem)); --eb-cols: 7rem 7rem 7rem minmax(0, 1fr); }
-.tal-eb .tal-eb__cabeza, .tal-eb .tal-eb__cat { display: grid; grid-template-columns: var(--eb-cols); column-gap: .75rem; align-items: center; }
-.tal-eb .tal-eb__cabeza { align-items: start; padding-bottom: .35rem; border-bottom: 1px solid var(--raya); }
-.tal-eb .tal-eb__cat { padding: .45rem 0; border-bottom: 1px solid var(--raya); }
-.tal-eb .tal-eb__cat:last-of-type { border-bottom: 0; }
-.tal-eb .tal-eb__col { display: grid; gap: .15rem; align-content: start; min-width: 0; }
-.tal-eb .tal-eb__titulo { font-size: 13px; font-weight: 600; color: var(--tiza); }
-.tal-eb .tal-eb__ayuda { font-size: 12px; line-height: 1.35; color: var(--tiza-2); }
-.tal-eb .tal-eb__temas { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
-.tal-eb .tal-eb__nombre { font-size: 13px; font-weight: 600; color: var(--tiza); }
+.tal-vista-libro .tal-vl-tope { position: relative; z-index: 1; }
+
+/* Una categoría y un grupo de controles visibles, con la misma muestra en ambos papeles. */
+.tal-eb { width: min(42rem, calc(100vw - 1rem)); }
+.tal-eb .tal-nota__caja { gap: .6rem; }
+.tal-eb .tal-eb__cat:not([hidden]) { display: grid; gap: .75rem; }
+.tal-eb .tal-eb__barra { display: flex; align-items: end; justify-content: space-between; gap: .65rem; flex-wrap: wrap; }
+.tal-eb .tal-eb__tipo { display: grid; gap: .2rem; font-size: .8rem; }
+.tal-eb .tal-eb__pestanas { display: flex; gap: .15rem; border-bottom: 1px solid var(--raya); }
+.tal-eb .tal-eb__pestanas button { padding: .35rem .5rem; min-height: 32px; color: var(--tiza); border: 0; border-bottom: 2px solid transparent; background: transparent; cursor: pointer; font: inherit; font-size: .8rem; }
+.tal-eb .tal-eb__pestanas button[aria-pressed="true"] { border-bottom-color: var(--prompt); color: var(--prompt); }
+.tal-eb .tal-eb__ayuda { margin: 0; font-size: .75rem; line-height: 1.4; color: var(--tiza-2); }
+.tal-eb .tal-eb__control-grupo { margin-bottom: .45rem; }
+.tal-eb .tal-eb__muestra { display: grid; gap: .2rem; min-width: 0; font-size: .75rem; color: var(--tiza-2); }
+.tal-eb .tal-nota__error:empty { display: none; }
+.tal-eb .tal-btn[aria-pressed="true"] { border-color: var(--prompt); color: var(--prompt); }
 
 /* ---- Los dos interruptores ---- */
 .tal-eb .tal-eb__sw {
@@ -39,8 +42,7 @@
 .tal-eb .tal-eb__caja:focus-visible ~ .tal-eb__pieza { outline: 2px solid var(--prompt, #A9C47F); outline-offset: 3px; }
 .tal-eb .tal-eb__caja:disabled { cursor: default; }
 .tal-eb .tal-eb__caja:disabled ~ * { opacity: .55; }
-/* El nombre de cada interruptor es su titulo de la cabeza; aqui solo lo leen los lectores de pantalla (en una ventana angosta, que no tiene cabeza en columnas, se ve) */
-.tal-eb .tal-eb__rotulo { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; font-weight: 600; }
+.tal-eb .tal-eb__rotulo { margin-inline-start: .6rem; font-weight: 600; }
 
 /* ---- La instruccion en el Taller: el portal le pone `color: inherit` y `font: inherit` a todo `button` de la mesa (`.tal-mesa button`, taller.css),
    y eso le quitaria su color (elegido contra el papel de la hoja) y su letra. Aqui se repone lo de efecto-boton.css, con mas peso. ---- */
@@ -51,7 +53,7 @@
 /* ---- La muestra: un papel claro y uno oscuro; el boton dibujado y, encima, las capas del lector ---- */
 .tal-eb .tal-eb__muestras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
 .tal-eb .tal-eb__papel {
-  position: relative; box-sizing: border-box; height: 60px; min-width: 0; overflow: hidden; isolation: isolate; border-radius: 10px;
+  position: relative; box-sizing: border-box; height: 84px; min-width: 0; overflow: hidden; isolation: isolate; border-radius: 10px;
   background: #FBF8F1; box-shadow: inset 0 0 0 1px rgb(35 48 42 / .14);
 }
 .tal-eb .tal-eb__papel[data-tema="oscuro"] { background: #1D2E1F; box-shadow: inset 0 0 0 1px rgb(241 239 233 / .16); }
@@ -66,12 +68,12 @@
 /* En la muestra las capas del lector no necesitan zona de toque propia */
 .tal-eb .tal-eb__papel [data-eb]::before { content: none; }
 
-.tal-eb .tal-eb__ajustes { grid-column: 1 / -1; min-width: 0; }
-.tal-eb__ajustes summary { cursor: pointer; min-height: 24px; }
+.tal-eb .tal-eb__ajustes { min-width: 0; }
+.tal-eb__ondas:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .tal-eb__ajustes fieldset {
-  display: inline-flex; flex-wrap: wrap; gap: .45rem .8rem;
-  box-sizing: border-box; min-width: 0; max-width: 100%; margin: .25rem .5rem .5rem 0;
-  padding: .45rem .65rem; border: 1px solid currentColor; border-radius: .4rem;
+  display: grid; align-content: start; gap: .3rem;
+  box-sizing: border-box; min-width: 0; margin: 0; padding: .35rem 0 0;
+  border: 0; border-top: 1px solid var(--raya);
 }
 .tal-eb__ajustes label { display: inline-flex; align-items: center; gap: .4rem; min-height: 24px; }
 .tal-eb__extras { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .65rem; margin-bottom: .4rem; }
@@ -79,15 +81,23 @@
 .tal-eb__ajustes input, .tal-eb__ajustes select { min-height: 24px; font: inherit; }
 .tal-eb__ajustes input[type="number"] { width: 5em; }
 
-/* ---- Ventana angosta (hasta 320 px sin desplazarse de lado): la cabeza va arriba en una columna, cada clase en bloque, y los interruptores vuelven a mostrar su nombre ---- */
-@media (max-width: 60rem) {
-  .tal-eb { --eb-cols: minmax(0, 1fr); }
-  .tal-eb .tal-eb__cabeza { gap: .5rem; }
-  .tal-eb .tal-eb__esquina, .tal-eb .tal-eb__col--muestra { display: none; }
-  .tal-eb .tal-eb__cat { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); row-gap: .4rem; }
-  .tal-eb .tal-eb__nombre, .tal-eb .tal-eb__muestras { grid-column: 1 / -1; }
-  .tal-eb .tal-eb__muestras { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
-  .tal-eb .tal-eb__rotulo { position: static; width: auto; height: auto; margin: 0 0 0 .65rem; overflow: visible; clip-path: none; white-space: normal; }
+@media (max-width: 32rem) {
+  .tal-vista-libro { grid-template-columns: minmax(0, 1fr); }
+  .tal-vl-gustos { min-width: 0; }
+  .tal-vl-barra { flex-wrap: wrap; }
+  .tal-eb .tal-nota__caja { gap: .45rem; padding: .65rem; }
+  .tal-eb .tal-ajustes__titulo { margin: 0; font-size: 1.1rem; }
+  .tal-eb .tal-eb__cat:not([hidden]) { gap: .45rem; }
+  .tal-eb .tal-nota__botones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; padding-top: .35rem; }
+  .tal-eb .tal-nota__botones button { padding-inline: .2rem; min-height: 36px; }
+  .tal-eb .tal-eb__sw { min-height: 34px; }
+  .tal-eb__ajustes label { flex-wrap: wrap; gap: .15rem .3rem; }
+  .tal-eb .tal-eb__boton { top: 35%; }
+}
+@media (max-width: 32rem) and (max-height: 38rem) {
+  .tal-eb .tal-nota__sobre { display: none; }
+  .tal-eb .tal-eb__papel { height: 70px; }
+  .tal-eb .tal-nota__caja { gap: .35rem; }
 }
 
 /* ---- «Ver como libro» con un libro de UNA sola hoja: la hoja al centro, sin el carton ni la media hoja vacia de su derecha ---- */

@@ -1,13 +1,19 @@
 /* La pagina /ir/ (src/pages/ir.astro): lee la direccion de `#u=…` con la misma regla que el resto (lector/botonEnPdf.js: solo
    https, sin usuario ni clave, con tope), la MUESTRA como texto y deja un enlace para ir. Nunca salta sola. */
-import { BASE_IR, irDeEnlace } from './lector/botonEnPdf.js';
+import { BASE_IR, irDeEnlace, paginaDeEnlace } from './lector/botonEnPdf.js';
 
 const d = document;
 const vacio = d.querySelector('[data-vacio]'), lleno = d.querySelector('[data-lleno]');
 /* La forma de verdad es la del sitio; el hash es lo unico que se lee de esta direccion */
-const leido = irDeEnlace(BASE_IR.replace(/#u=$/, '') + location.hash);
+const href = BASE_IR.replace(/#u=$/, '') + location.hash;
+const leido = irDeEnlace(href);
+const salto = paginaDeEnlace(href);
 
-if (!leido) {
+if (salto) {
+  d.querySelector('h1').textContent = `Hoja ${salto.pagina} · Sheet ${salto.pagina}`;
+  vacio.textContent = `Abre la hoja ${salto.pagina} desde el visor de tu PDF. · Go to sheet ${salto.pagina} using your PDF viewer.`;
+  vacio.hidden = false;
+} else if (!leido) {
   vacio.hidden = false;
 } else {
   const u = new URL(leido.url);

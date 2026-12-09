@@ -39,12 +39,11 @@ await ok('estan todos los textos que usan la ventana y «Ver como libro» (y nin
   const usados = new Set([...(ventana + vista).matchAll(/\btx\.(ef[A-Za-z]+)/g)].map((m) => m[1]));
   assert.ok(usados.size >= 15, `solo ${usados.size} textos usados`);
   for (const k of usados) assert.ok(tx[k] !== undefined && tx[k] !== '', `falta tx.${k}`);
-  for (const k of ['texto', 'prompt', 'web']) { assert.ok(tx.efCategorias[k], k); assert.ok(tx.efBotonDe[k], k); }
-  assert.equal(Object.keys(tx.efCategorias).length, 3, '«ir a una pagina» (E5) todavia no se ofrece');
+  for (const k of ['texto', 'prompt', 'web', 'pagina']) { assert.ok(tx.efCategorias[k], k); assert.ok(tx.efBotonDe[k], k); }
+  assert.equal(Object.keys(tx.efCategorias).length, 4);
 });
 await ok('los textos de la muestra son los del lector (es): lo que se ve aqui es lo que lee quien abre el libro', () => {
-  for (const k of ['efHaz', 'efToca', 'efTexto', 'efPrompt', 'efWeb', 'efTextoDespues', 'efPromptDespues', 'efWebDespues']) assert.equal(tx.efLector[k], UI.es['lector.' + k], k);
-  assert.equal(Object.keys(tx.efLector).length, 8);
+  for (const k of Object.keys(tx.efLector)) assert.equal(tx.efLector[k], UI.es['lector.' + k], k);
 });
 await ok('lenguaje de nino y corto: sin jerga (CSS, pixel, DOM, API) y cada texto cabe en un renglon razonable', () => {
   const textos = Object.entries(tx).filter(([k]) => /^ef[A-Z]/.test(k)).flatMap(([, v]) => (typeof v === 'string' ? [v] : Object.values(v)));
@@ -65,10 +64,10 @@ await ok('usa la regla, el lector y su reloj de verdad: la muestra es el mismo c
   assert.match(ventana, /cadenaDeInterruptores\(/);
   assert.match(ventana, /interruptores\(/);
 });
-await ok('dos interruptores por categoria (Instruccion y Ondas), de verdad interruptores, y solo las tres categorias que existen', () => {
+await ok('dos interruptores por categoría, incluida la navegación en el mismo libro', () => {
   assert.match(ventana, /type: 'checkbox'[^)]*role: 'switch'|role: 'switch'[^)]*type: 'checkbox'/);
   assert.match(ventana, /CATEGORIAS_VENTANA|\['texto', 'prompt', 'web'\]/);
-  assert.ok(!/'pagina'/.test(sinComentarios(ventana)), 'la categoria «ir a una pagina» no se ofrece todavia');
+  assert.match(ventana, /\['texto', 'prompt', 'web', 'pagina'\]/);
   assert.match(ventana, /tx\.efInstruccion/); assert.match(ventana, /tx\.efOndas/);
 });
 await ok('guarda con lo que el libro ya tenia (la cuarta cifra no se pierde) y solo cuando se puede; no escribe en el navegador', () => {
@@ -201,30 +200,29 @@ await ok('Enter en un interruptor lo cambia con preventDefault (no envia el form
   assert.equal((ventana.match(/type: 'submit'/g) || []).length, 1, 'un solo boton de enviar');
 });
 await ok('nombres: cada interruptor se nombra con el texto de su rotulo (aria-labelledby) y se describe con la ayuda de la cabeza, escrita UNA vez', () => {
-  assert.ok(ventana.includes("'aria-labelledby': idRotulo, 'aria-describedby': this.id('ayuda-' + clave)"));
+  assert.ok(ventana.includes("'aria-labelledby': idRotulo, 'aria-describedby': idAyuda"));
   assert.equal((ventana.match(/tx\.efInstruccionAyuda/g) || []).length, 1, 'la ayuda de «Instruccion» se escribe una vez');
   assert.equal((ventana.match(/tx\.efOndasAyuda/g) || []).length, 1, 'la ayuda de «Ondas y brillo» se escribe una vez');
 });
-await ok('la pista de la muestra va oculta a lectores de pantalla (la muestra tambien) y habla de tocar o hacer clic', () => {
-  assert.ok(ventana.includes("'aria-hidden': 'true', texto: tx.efProbar"));
-  assert.match(tx.efProbar, /^Toca o haz clic en la muestra/);
+await ok('la muestra es visual y cambia con la categoría elegida', () => {
   assert.ok(ventana.includes("clase: 'tal-eb__muestras', 'aria-hidden': 'true'"));
+  assert.match(ventana, /this\.vistas\[k\]\.hidden = k !== c/);
+  assert.match(ventana, /this\.secciones\[c\]\[k\]\.hidden = k !== seccion/);
 });
 await ok('solo para mirar (sin permiso): el foco va al titulo de la ventana, que se puede enfocar', () => {
-  assert.ok(ventana.includes("(puede ? this.interruptores['texto-instruccion'] : this.titulo).focus()"));
+  assert.ok(ventana.includes("(puede ? this.categoria : this.titulo).focus()"));
   assert.match(ventana, /this\.titulo = h\('h2'[\s\S]{0,120}tabindex: '-1'/);
 });
-await ok('CSS: una sola cabeza y una fila por clase (muestra de 60 px), el interruptor encendido es del verde salvia del portal y la ayuda mide 12 px', () => {
-  assert.match(css, /\.tal-eb__papel \{[^}]*height: 60px/);
-  assert.ok(css.includes('--eb-cols: 7rem 7rem 7rem minmax(0, 1fr)'));
+await ok('CSS: controles compactos y estado visible en la sección activa', () => {
+  assert.match(css, /\.tal-eb__papel \{[^}]*height: 84px/);
+  assert.match(css, /\.tal-eb__pestanas button\[aria-pressed="true"\]/);
   assert.ok(css.includes('__caja:checked ~ .tal-eb__pieza { background: var(--prompt, #A9C47F)'));
   assert.ok(!/E0B778/i.test(css), 'el oro no es del interruptor');
-  assert.ok(css.includes('.tal-eb__ayuda { font-size: 12px'));
-  assert.ok(!/font-size: 11px/.test(css.slice(0, css.indexOf('Ver como libro'))), 'nada de 11 px en la ventana');
+  assert.match(css, /\.tal-eb__ayuda \{[^}]*font-size: \.75rem/);
 });
-await ok('CSS: a 320 px reflow (las columnas se reparten con minmax(min(…, 100%), 1fr)), sin desplazarse de lado', () => {
-  assert.ok(css.includes('minmax(min(9rem, 100%), 1fr)'));
-  assert.ok(css.includes('minmax(min(14rem, 100%), 1fr)'));
+await ok('CSS: el menú cabe dentro de la ventana y las columnas pueden encogerse', () => {
+  assert.match(css, /width: min\(42rem, calc\(100vw - 1rem\)\)/);
+  assert.ok(css.includes('repeat(2, minmax(0, 1fr))'));
   assert.ok(!/minmax\(1[45]rem, 1fr\)/.test(css), 'ninguna columna con piso fijo mayor que 320 px');
 });
 await ok('«Ver como libro» con un libro de UNA sola hoja la deja al centro (sin media hoja vacia que la corte); con 2 o mas no cambia nada', async () => {

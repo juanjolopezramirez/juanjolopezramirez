@@ -30,7 +30,7 @@
    instruccion cae en el. */
 import { apilarVuelta, barraDePliego, cantoDe, lomoDe, ladoDe, paginaDelContenido, paginasDe, pliegoALaVuelta, pliegoDe, pliegoDeBarra, pliegoVecino, planDeViaje, sacarVuelta, ventana } from './pliegos.js';
 import { SelectorColor } from './SelectorColor.js';
-import { EVENTO_AIRE, aireDeBoton, botonIncompleto, contextoDeConfig, enlaceDeBoton } from '../../../../contenido/taller/tipos/boton.js';
+import { EVENTO_AIRE, aireDeBoton, botonIncompleto, contextoDeConfig, destinoDeBoton } from '../../../../contenido/taller/tipos/boton.js';
 import { CON_INSTRUCCION, categoriaDeBoton, deLibro, interruptores } from '../../../../lector/efectoBoton.js';
 import { armarEfecto, textoDeInstruccion, textoDeRespuesta } from '../../../../lector/efectoBotonLector.js';
 import { ControlResalte } from '../../../../lector/resalteLector.js';
@@ -966,9 +966,19 @@ export class VistaLibro {
 
   /* Lo que hace un boton: abre su enlace (solo https) o copia su texto. Y lo dice. */
   tocarBoton(d) {
-    if (d.accion === 'copiar' && d.copia) this.copiar(d.copia, d);
-    else if (d.accion === 'enlace' && enlaceDeBoton(d.enlace)) this.abrirEnlace(enlaceDeBoton(d.enlace), d);
-    else this.avisar('falla', this.tx.vlBotonVacio);
+    if (botonIncompleto(d)) { this.avisar('falla', this.tx.vlBotonVacio); return; }
+    if (d.accion === 'copiar') this.copiar(d.copia, d);
+    else if (d.accion === 'pagina') {
+      if (d.pagina >= 1 && d.pagina <= this.n) {
+        this.respondio(d);
+        this.irA(d.pagina - 1, d.texto);
+      }
+      else this.avisar('falla', this.tx.botonPaginaMal);
+    } else {
+      const url = destinoDeBoton(d);
+      if (url) this.abrirEnlace(url, d);
+      else this.avisar('falla', this.tx.vlBotonVacio);
+    }
   }
 
   async copiar(texto, d) {
@@ -1019,7 +1029,9 @@ export class VistaLibro {
       /* Lo que dice el lector junto a este boton («Haz clic para copiar»), si el autor no apago su instruccion */
       const cat = categoriaDeBoton(d), dicho = this.instruccionDe(d);
       if (dicho) { const e = crear('span', 'tal-vl-ef', dicho); e.setAttribute('aria-hidden', 'true'); b.append(e); this.tiraEf.set(d, e); }
-      const nombre = `${d.texto || tx.vlBotonSinTexto}: ${d.accion === 'copiar' ? `${cat === 'prompt' ? tx.efCopiaPrompt : tx.vlBotonCopia}${d.copia ? ` «${textoCorto(d.copia)}»` : ''}` : tx.vlBotonEnlace}`;
+      const accion = d.accion === 'copiar' ? `${cat === 'prompt' ? tx.efCopiaPrompt : tx.vlBotonCopia}${d.copia ? ` «${textoCorto(d.copia)}»` : ''}`
+        : d.accion === 'pagina' ? tx.botonIrHoja.replace('{n}', String(d.pagina ?? '')) : d.accion === 'libro' ? tx.botonLibro : tx.vlBotonEnlace;
+      const nombre = `${d.texto || tx.vlBotonSinTexto}: ${accion}`;
       b.title = nombre;
       b.setAttribute('aria-label', nombre);
       b.addEventListener('click', () => this.tocarBoton(d));
@@ -1038,7 +1050,7 @@ export class VistaLibro {
   instruccionDe(d) {
     const cat = categoriaDeBoton(d);
     if (!CON_INSTRUCCION.includes(cat) || botonIncompleto(d) || !this.efectosDe(cat).instruccion) return '';
-    return textoDeInstruccion(cat, !sinRaton(), (k) => this.tx.efLector[k] || '');
+    return textoDeInstruccion(d.accion === 'libro' ? 'libro' : cat, !sinRaton(), (k) => this.tx.efLector[k] || '', d.pagina);
   }
 
   /* Viste las copias de las hojas que se ven (las que ya tienen medida): una vez por hoja y por cambio de efectos. Una hoja que aun no se ve
@@ -1069,14 +1081,14 @@ export class VistaLibro {
         const L = { x: (r.left - R.left) / R.width, y: (r.top - R.top) / R.height, w: r.width / R.width, h: r.height / R.height };
         const radio = (parseFloat(cs.borderTopLeftRadius) || 0) * this.esc;
         const aspecto = { e: 'relleno', pf: papel, c: hexDe(cs.color), fs: ((parseFloat(cs.fontSize) || 12) * this.esc) / R.height, rr: radio >= r.height / 2 - 0.5 ? 1 : Math.min(0.9, radio / R.height), ob: ctx.ondasBoton?.[cat] };
-        const ef = { categoria: cat, instruccion: interruptores(e[cat]).instruccion, anillos: interruptores(e[cat]).anillos && !quieto, brillo: interruptores(e[cat]).anillos, aire: aireDeBoton(d, ctx) > 0 };
+        const ef = { categoria: d.accion === 'libro' ? 'libro' : cat, instruccion: interruptores(e[cat]).instruccion, anillos: interruptores(e[cat]).anillos && !quieto, brillo: interruptores(e[cat]).anillos, aire: aireDeBoton(d, ctx) > 0 };
         /* El boton de verdad de esta hoja es el de la copia (inerte): el que recibe el toque de la instruccion es este, que hace lo mismo */
         const control = crear('button');
         control.type = 'button';
         control.addEventListener('click', () => this.tocarBoton(d));
         const mano = armarEfecto(document, {
           pg: hoja, control, ef, aspecto, L, pw: R.width, ph: R.height, clave: `${pg}:${k}`, memoria: this.respEf, tl: (t) => this.tx.efLector[t] || '',
-          conRaton: () => !sinRaton(), quieto: () => this.calma.matches, controlResalte: reloj, p: pg
+          conRaton: () => !sinRaton(), quieto: () => this.calma.matches, controlResalte: reloj, p: pg, destino: d.pagina
         });
         if (!mano) return;
         manos.push(mano);

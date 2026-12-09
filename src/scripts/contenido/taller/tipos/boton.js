@@ -3,8 +3,8 @@
    solo se dibuja, y funciona en el libro web. Sin su enlace o su texto se avisa en la mesa, y sale sin accion. */
 import { enlaceSeguro, texto } from '../../comun.js';
 import { enlaceDeCopia } from '../../../lector/copiaEnPdf.js';
-import { enlaceDeCopiaConAspecto, enlaceDeIr } from '../../../lector/botonEnPdf.js';
-import { CON_INSTRUCCION, SIN_INSTRUCCION, aireEnPt, categoriaDeBoton, deLibro, necesitaAire, sello } from '../../../lector/efectoBoton.js';
+import { destinoSeguro, enlaceDeCopiaConAspecto, enlaceDeIr, enlaceDePaginaBoton, ORIGEN_BOTON, paginaValidaDeBoton } from '../../../lector/botonEnPdf.js';
+import { CON_INSTRUCCION, SIN_INSTRUCCION, aireEnPt, categoriaDeBoton, decodificarOndas, deLibro, necesitaAire, sello } from '../../../lector/efectoBoton.js';
 import { colorValido } from '../marcas.js';
 import { tintaPara } from '../colores.js';
 import { alineacion, el, txt } from './ayuda.js';
@@ -24,10 +24,20 @@ export const COPIA_MAX = 5000;
 const OCULTOS = new RegExp('[\\u0000-\\u0008\\u000B-\\u001F\\u007F-\\u009F\\u200B\\u2028-\\u202E\\u2060-\\u206F\\uFEFF\\u{E0000}-\\u{E007F}\\u{E0100}-\\u{E01EF}]', 'gu');
 
 export const enlaceDeBoton = (v) => (enlaceSeguro(v) && v.startsWith('https://') ? v : '');
+export function enlacePublicoDeLibro(v) {
+  const enlace = destinoSeguro(v);
+  if (!enlace) return '';
+  const u = new URL(enlace);
+  if (!/^(?:www\.)?juanjolopezramirez\.com$/i.test(u.hostname)) return enlace;
+  try { return /(?:^|\/)vista\/?$/i.test(decodeURIComponent(u.pathname)) ? '' : enlace; }
+  catch { return ''; }
+}
 
 /* `que` dice que se copia: un 'texto' (lo de siempre) o un 'prompt'. Solo cuenta al copiar; un boton de antes no lo trae y copia texto. */
 export const datosDeBoton = (a) => ({
-  texto: texto(a.texto, TEXTO_MAX), accion: a.accion === 'copiar' ? 'copiar' : 'enlace', que: a.que === 'prompt' ? 'prompt' : 'texto', enlace: enlaceDeBoton(a.enlace),
+  texto: texto(a.texto, TEXTO_MAX), accion: ['copiar', 'pagina', 'libro'].includes(a.accion) ? a.accion : 'enlace', que: a.que === 'prompt' ? 'prompt' : 'texto',
+  enlace: a.accion === 'libro' ? enlacePublicoDeLibro(a.enlace) : enlaceDeBoton(a.enlace),
+  ...(a.accion === 'pagina' || a.accion === 'libro' ? { pagina: paginaValidaDeBoton(a.pagina) } : {}),
   copia: typeof a.copia === 'string' ? a.copia.replace(OCULTOS, '').slice(0, COPIA_MAX) : '', fondo: colorValido(a.fondo), color: colorValido(a.color),
   icono: limpiarIcono(a.icono), lado: LADOS.includes(a.lado) ? a.lado : 'izq', aspecto: limpiarAspecto(a.aspecto)
 });
@@ -47,7 +57,23 @@ export const claseDeBoton = (o) => claseDeIcono(o) + claseDeAspecto(o);
 
 /* `suelto`: null, o { dx, dy, rot }: el boton no ocupa renglon y se mueve desde el lugar de su parrafo */
 export const datos = (_, a) => ({ ...datosDeBoton(a), alinear: alineacion(a.alinear), suelto: limpiarSuelto(a.suelto) });
-export const botonIncompleto = (o) => (o.accion === 'copiar' ? !o.copia : !o.enlace);
+export const botonIncompleto = (o) => (o.accion === 'copiar' ? !o.copia : o.accion === 'pagina' ? !paginaValidaDeBoton(o.pagina) : !o.enlace);
+
+export function destinoDeBoton(o) {
+  const enlace = o.accion === 'libro' ? enlacePublicoDeLibro(o.enlace) : enlaceDeBoton(o.enlace);
+  if (o.accion !== 'libro' || !enlace || !paginaValidaDeBoton(o.pagina)) return enlace;
+  try {
+    const u = new URL(enlace);
+    if (u.origin === ORIGEN_BOTON && /\/recursos\/?$/.test(u.pathname)) {
+      const partes = u.hash.slice(1).split('&').filter((s) => s && !/^[pc]=/.test(s));
+      u.hash = [...partes, `p=${o.pagina}`].join('&');
+    } else if (u.origin === ORIGEN_BOTON && /^\/[a-z0-9-]+\/?$/.test(u.pathname)) {
+      u.searchParams.delete('c');
+      u.searchParams.set('p', String(o.pagina));
+    } else u.hash = `page=${o.pagina}`;
+    return u.href;
+  } catch { return ''; }
+}
 
 /* Sin relleno (contorno y texto), el color del boton pinta la letra y la linea (y, si no hay, el color de la letra); con relleno, el fondo y su letra legible */
 export const estiloDeBoton = (o) => ({
@@ -85,8 +111,9 @@ export function aireDeBoton(o, c = contexto, estilo = {}) {
   const cat = categoriaDeBoton(o);
   if (!CON_INSTRUCCION.includes(cat) || (deLibro(c.botones)[cat] & SIN_INSTRUCCION) !== 0) return 0;
   const tamPt = tamanoPtDe(c, estilo), i = limpiarIcono(o.icono);
-  return necesitaAire({ categoria: cat, anchoMm: Number(c.paginaMm.anchoMm), altoMm: Number(c.paginaMm.altoMm), margenes: c.paginaMm.margenes, tamPt, letras: Array.from(o.texto || '').length, icono: !!i, solo: !!i && o.lado === 'solo', alinear: o.alinear })
-    ? aireEnPt(tamPt) : 0;
+  const { caja } = decodificarOndas(c.ondasBoton?.[cat]);
+  return necesitaAire({ categoria: cat, anchoMm: Number(c.paginaMm.anchoMm), altoMm: Number(c.paginaMm.altoMm), margenes: c.paginaMm.margenes, tamPt, letras: Array.from(o.texto || '').length, icono: !!i, solo: !!i && o.lado === 'solo', alinear: o.alinear, caja })
+    ? aireEnPt(tamPt, caja) : 0;
 }
 /* Lo que arma el libro para sus botones, desde la configuracion de la hoja (ConfigPagina): la mesa y «Ver como libro» pasan lo mismo que hoja.js */
 export const contextoDeConfig = (cfg) => (cfg && typeof cfg === 'object'
@@ -128,6 +155,7 @@ export function aspectoParaEnlace(o, estilo = {}, { aire = false } = {}) {
   /* Los efectos (lector/efectoBoton.js): `q` si copia un prompt y `ef` con lo que el libro pidio para su categoria. Con `c.botones`
      sin definir (quien arma nodos sin un libro) no hay `ef`: el boton sale como siempre. */
   Object.assign(x, sello(categoriaDeBoton(o), c.botones, c.ondasBoton));
+  if (o.accion === 'libro') x.q = 'l';
   /* `ai`: el Taller dejo un renglon de aire debajo de este boton (estiloDeAire): el lector dibuja ahi la instruccion si no cabe al lado */
   if (aire && x.ef !== undefined && (x.ef & SIN_INSTRUCCION) === 0) x.ai = 1;
   return x;
@@ -135,7 +163,7 @@ export function aspectoParaEnlace(o, estilo = {}, { aire = false } = {}) {
 /* Todo boton que abre un enlace, dentro de un libro, va por /ir/ (botonEnPdf.js; decision de Juanjo, 2026-12-08): asi el lector lo
    reconoce como boton (se hunde, avisa y dice «Se abrio en otra pestaña»), y en otro visor de PDF la pagina dice a donde lleva antes
    de ir. Antes solo el «Duolingo» iba asi y los demas iban directos. Fuera de un libro (sin hoja, no hay aspecto) y en la web, directo. */
-export const vaPorIr = (o) => o.accion === 'enlace' && !!o.enlace;
+export const vaPorIr = (o) => ['enlace', 'libro'].includes(o.accion) && !!o.enlace;
 
 export function piezaDeBoton(o, claseBase, estilo, web) {
   const hijos = hijosDeBoton(o), clase = claseBase + claseDeBoton(o);
@@ -144,9 +172,12 @@ export function piezaDeBoton(o, claseBase, estilo, web) {
   const aire = !web && enLinea ? aireDeBoton(o, contexto, estilo) : 0;
   const aspecto = web ? null : aspectoParaEnlace(o, estilo, { aire: aire > 0 });
   const e = { ...estiloDeBoton(o), ...(aspecto && aspecto.ai ? { 'margin-bottom': `${aire}pt` } : {}), ...estilo };
-  if (o.accion === 'enlace' && o.enlace) {
-    const ir = aspecto && vaPorIr(o) ? enlaceDeIr(o.enlace, aspecto) : null;
-    return el('a', clase, hijos, { href: ir || o.enlace }, e);
+  if (o.accion === 'pagina' && !botonIncompleto(o)) {
+    return el('a', clase, hijos, { href: enlaceDePaginaBoton(o.pagina, aspecto) }, e);
+  }
+  if (vaPorIr(o)) {
+    const destino = destinoDeBoton(o);
+    if (destino) return el('a', clase, hijos, { href: aspecto ? enlaceDeIr(destino, aspecto) || destino : destino }, e);
   }
   if (web && o.accion === 'copiar' && o.copia) return el('button', clase, hijos, { type: 'button', 'data-copiar': o.copia }, e);
   /* En el PDF el boton de copiar es un ENLACE que lleva el texto (lector/copiaEnPdf.js) y, al armar el libro, su aspecto

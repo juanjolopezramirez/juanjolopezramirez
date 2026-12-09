@@ -188,7 +188,7 @@ await ok('la instruccion: «Haz clic» con raton, «Toca» en tacto; copiar · c
   assert.equal(L.textoDeInstruccion('texto', false, en), 'Tap to copy');
   assert.equal(L.textoDeInstruccion('prompt', false, en), 'Tap to copy the prompt');
   assert.equal(L.textoDeInstruccion('web', true, en), 'Click to open the web page');
-  assert.equal(L.textoDeInstruccion('pagina', true, es), '', 'ir a una pagina es la etapa E5: ninguna palabra todavia');
+  assert.equal(L.textoDeInstruccion('pagina', true, es, 7), 'Haz clic para ir a la hoja 7');
   assert.equal(L.textoDeInstruccion('x', true, es), '');
 });
 await ok('la respuesta: «Ya puedes pegarlo» · «Pégalo en tu chat» · «Se abrió en otra pestaña» (es y en); y lo que oye quien no ve', () => {
@@ -198,7 +198,7 @@ await ok('la respuesta: «Ya puedes pegarlo» · «Pégalo en tu chat» · «Se 
   assert.equal(L.textoDeRespuesta('texto', en), 'You can paste it now');
   assert.equal(L.textoDeRespuesta('prompt', en), 'Paste it into your chat');
   assert.equal(L.textoDeRespuesta('web', en), 'Opened in a new tab');
-  assert.equal(L.textoDeRespuesta('pagina', es), '');
+  assert.equal(L.textoDeRespuesta('pagina', es), 'Abriendo la hoja');
   /* UNA frase por accion */
   assert.equal(L.anuncioDe('texto', es), 'Texto copiado. Ya puedes pegarlo');
   assert.equal(L.anuncioDe('prompt', es), 'Prompt copiado. Pégalo en tu chat');
@@ -206,7 +206,7 @@ await ok('la respuesta: «Ya puedes pegarlo» · «Pégalo en tu chat» · «Se 
   assert.equal(L.anuncioDe('texto', en), 'Text copied. You can paste it now');
   assert.equal(L.anuncioDe('prompt', en), 'Prompt copied. Paste it into your chat');
   assert.equal(L.anuncioDe('web', en), 'Opened in a new tab');
-  assert.equal(L.anuncioDe('pagina', en), '');
+  assert.equal(L.anuncioDe('pagina', en), 'Opening the sheet');
 });
 
 console.log('la zona de toque: 24 px como minimo, sin chocar con otro enlace');
@@ -358,7 +358,7 @@ await ok('un boton sin sitio para el gemelo (caja que no sirve) no recibe efecto
   const doc = falso();
   for (const Lx of [{ x: 0, y: 0, w: 0, h: 0 }, { x: 0, y: 0, w: 0.9, h: 0.9 }, { x: NaN, y: 0, w: 0.1, h: 0.1 }, null]) assert.equal(ARMA(doc, { L: Lx }).api, null);
   assert.equal(ARMA(doc, { ef: null }).api, null);
-  assert.equal(ARMA(doc, { ef: { categoria: 'pagina', instruccion: true, anillos: true } }).api, null, 'ir a una pagina es de la etapa E5');
+  assert.ok(ARMA(doc, { ef: { categoria: 'pagina', instruccion: true, anillos: true } }).api);
 });
 await ok('al llegar la pagina: se mide, se pone el texto (Haz clic / Toca) y la instruccion se ve', () => {
   const doc = falso(), { api, control } = ARMA(doc);
@@ -920,7 +920,8 @@ await ok('el CSS del brillo: estatico (sin animation ni transition), con la form
   const forzados = css.slice(css.indexOf('@media (forced-colors: active)'));
   assert.match(forzados, /\.eb-halo[^{]*\{[^}]*display: none/);
   assert.match(css, /@media print \{[^}]*\.eb-halo[^}]*display: none/);
-  assert.ok(!/@keyframes[^{]*halo/i.test(css) && !/animation:[^;]*halo/i.test(css));
+  assert.match(css, /@keyframes eb-halo-gradual/);
+  assert.match(css, /\.flip__eb-dice\[data-caja\].*box-shadow: 0 0 0 1px CanvasText/);
   /* con «menos movimiento» el halo NO se esconde */
   const reducido = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'), css.indexOf('@media (forced-colors: active)'));
   assert.ok(!/\.eb-halo/.test(reducido));

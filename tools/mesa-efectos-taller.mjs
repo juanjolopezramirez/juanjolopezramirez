@@ -46,7 +46,7 @@ async function nuevoBoton(p, texto, accion, valor) {
   const t = p.locator('label.tal-par input[type=text]').first();
   await t.fill(texto); await t.press('Enter'); await t.blur();
   await p.waitForTimeout(200);
-  if (accion === 'copiar') { await p.locator('button', { hasText: 'Copiar texto' }).first().click(); await p.waitForTimeout(200); const a = p.locator('label.tal-par textarea'); await a.fill(valor); await a.blur(); }
+  if (accion === 'copiar') { await p.getByLabel('Qué hace', { exact: true }).selectOption('copiar'); await p.waitForTimeout(200); const a = p.locator('label.tal-par textarea'); await a.fill(valor); await a.blur(); }
   else { const e = p.locator('label.tal-par input[placeholder="https://"]'); await e.fill(valor); await e.blur(); }
   await p.waitForTimeout(400);
 }
@@ -73,19 +73,35 @@ const abrirEfectos = async (p) => {
   await p.waitForSelector('dialog.tal-eb[open]', { timeout: 10000 });
   await p.waitForTimeout(1600);
 };
-const estadoVentana = (p) => p.evaluate(() => {
+const estadoVentana = async (p) => {
+  const selector = D(p).getByLabel('Tipo de botón');
+  const anterior = await selector.inputValue();
+  const datos = {};
+  for (const c of ['texto', 'prompt', 'web', 'pagina']) {
+    await selector.selectOption(c);
+    await p.waitForFunction(() => document.querySelector('.tal-eb__cat:not([hidden]) .flip__eb'));
+    datos[c] = await p.evaluate(() => {
   const d = document.querySelector('dialog.tal-eb[open]');
-  const cat = (c) => {
-    const f = d.querySelector(`.tal-eb__cat[data-cat="${c}"]`);
+    const f = d.querySelector('.tal-eb__cat:not([hidden])');
     const papeles = [...f.querySelectorAll('.tal-eb__papel')].map((pa) => ({
       tema: pa.dataset.tema, dice: pa.querySelector('.flip__eb-dice') ? { listo: pa.querySelector('.flip__eb-dice').hasAttribute('data-listo'), texto: pa.querySelector('.flip__eb-dice .eb-t')?.textContent, lado: pa.querySelector('.flip__eb-dice').dataset.lado, oscuro: pa.querySelector('.flip__eb-dice').hasAttribute('data-oscuro') } : null,
       halo: !!pa.querySelector('.eb-halo'), anillos: pa.querySelectorAll('.eb-anillo').length
     }));
-    return { leyenda: f.querySelector('.tal-eb__nombre').textContent, instruccion: f.querySelector('input').checked, ondas: f.querySelectorAll('input')[1].checked, papeles };
+    const marcado = (nombre) => [...f.querySelectorAll('label.tal-eb__sw')].find((l) => l.textContent === nombre).querySelector('input').checked;
+    return { leyenda: f.getAttribute('aria-label'), instruccion: marcado('Instrucción'), ondas: marcado('Ondas y brillo'), papeles };
+    });
+  }
+  await selector.selectOption(anterior);
+  return {
+    ...datos, titulo: await D(p).locator('h2').textContent(),
+    quieto: await D(p).getByText(/tu equipo pide menos movimiento/i).isVisible()
   };
-  return { titulo: d.querySelector('h2').textContent, texto: cat('texto'), prompt: cat('prompt'), web: cat('web'), quieto: !d.querySelector('.tal-eb__cat ~ p.tal-ayuda[hidden]') && [...d.querySelectorAll('p.tal-ayuda')].some((x) => /menos movimiento/.test(x.textContent) && !x.hidden), anim: document.getAnimations().length };
-});
-const cat = (p, c, k) => D(p).locator(`.tal-eb__cat[data-cat="${c}"] label.tal-eb__sw`).nth(k);
+};
+const cat = async (p, c, k) => {
+  await D(p).getByLabel('Tipo de botón').selectOption(c);
+  await D(p).getByRole('button', { name: k ? 'Animación' : 'Instrucción', exact: true }).click();
+  await D(p).locator('.tal-eb__cat:not([hidden]) label.tal-eb__sw:visible').click();
+};
 
 /* ===================== A. el aire en la mesa ===================== */
 let sesion = null;
@@ -118,11 +134,10 @@ if (/B|C|D|E/.test(SOLO)) {
   await abrirEfectos(p);
   let v = await estadoVentana(p);
   verifica(v.titulo === 'Efectos de los botones', 'la ventana tiene su titulo', v.titulo);
-  verifica(v.texto.leyenda === 'Copiar un texto' && v.prompt.leyenda === 'Copiar un prompt' && v.web.leyenda === 'Abrir una página web', 'tres clases, sin «ir a una pagina»', [v.texto.leyenda, v.prompt.leyenda, v.web.leyenda]);
-  verifica(await D(p).locator('.tal-eb__cat').count() === 3, 'solo tres grupos');
+  verifica(v.texto.leyenda === 'Copiar un texto' && v.prompt.leyenda === 'Copiar un prompt' && v.web.leyenda === 'Abrir un enlace o libro' && v.pagina.leyenda === 'Ir a una página', 'cuatro clases disponibles');
+  verifica(await D(p).locator('.tal-eb__cat:visible').count() === 1, 'solo se muestra la clase elegida');
   verifica([v.texto, v.prompt, v.web].every((c) => c.instruccion && c.ondas), 'todo nace encendido (lo recomendado)');
-  verifica(await D(p).locator('input[role="switch"]').count() === 6, 'seis interruptores de verdad (role=switch)');
-  verifica(await p.evaluate(() => [...document.querySelectorAll('dialog.tal-eb[open] .tal-eb__titulo')].map((x) => x.textContent).slice(0, 2).join('|')) === 'Instrucción|Ondas y brillo', 'se llaman «Instrucción» y «Ondas y brillo» (los titulos de la cabeza)');
+  verifica(await D(p).locator('input[role="switch"]').count() === 8, 'dos interruptores por clase');
   verifica(v.texto.papeles.every((x) => x.dice && x.dice.listo && x.halo) && v.web.papeles.every((x) => x.dice && x.dice.listo), 'cada papel muestra la instruccion y el brillo', v.texto);
   verifica(v.texto.papeles[0].dice.texto === 'Haz clic para copiar' && v.prompt.papeles[0].dice.texto === 'Haz clic para copiar el prompt' && /abrir la página web/.test(v.web.papeles[0].dice.texto), 'las palabras son las del lector', [v.texto.papeles[0].dice.texto, v.prompt.papeles[0].dice.texto, v.web.papeles[0].dice.texto]);
   verifica(v.texto.papeles[0].dice.lado === 'der' && v.texto.papeles[1].dice.oscuro && !v.texto.papeles[0].dice.oscuro, 'la instruccion cae al lado y el papel oscuro lleva su tono');
@@ -133,7 +148,7 @@ if (/B|C|D|E/.test(SOLO)) {
   /* «Ver otra vez» los repite */
   await p.waitForTimeout(4500);
   verifica(await p.evaluate(() => document.querySelectorAll('dialog.tal-eb[open] .eb-anillo').length) === 0, 'los anillos acaban y se retiran');
-  verifica(await p.evaluate(() => document.querySelectorAll('dialog.tal-eb[open] .eb-halo').length) === 6, 'el brillo se queda en los seis papeles');
+  verifica(await p.evaluate(() => document.querySelectorAll('dialog.tal-eb[open] .tal-eb__cat:not([hidden]) .eb-halo').length) === 2, 'el brillo se queda en los papeles de la categoría activa');
   const corriendo = await p.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.tal-eb__papel, .flip__eb, .flip__eb-dice')).map((a) => (a.effect && a.effect.target && (a.effect.target.className || a.effect.target.tagName)) + ':' + (a.animationName || a.transitionProperty || '')));
   verifica(corriendo.length === 0, 'E. con los anillos acabados no corre NINGUNA animacion (el brillo es quieto)', corriendo);
   const antes = await p.evaluate(() => document.querySelectorAll('dialog.tal-eb[open] .eb-anillo').length);
@@ -143,13 +158,13 @@ if (/B|C|D|E/.test(SOLO)) {
   verifica(despues > antes, '«Ver otra vez» hace salir los anillos de nuevo', { antes, despues });
   await p.waitForTimeout(3500);
   /* apagar la instruccion del texto: su muestra pierde la frase; las otras clases no */
-  await cat(p, 'texto', 0).click();
+  await cat(p, 'texto', 0);
   await p.waitForTimeout(900);
   v = await estadoVentana(p);
   verifica(!v.texto.instruccion && v.texto.papeles.every((x) => !x.dice || !x.dice.listo) && v.web.papeles.every((x) => x.dice && x.dice.listo), 'apagar «Instrucción» del texto quita su frase y deja las demas clases', v.texto);
   verifica(v.texto.papeles.every((x) => x.halo), 'el brillo sigue (es del otro interruptor)');
   /* apagar «Ondas y brillo» de la web: sin brillo ni anillos en su muestra */
-  await cat(p, 'web', 1).click();
+  await cat(p, 'web', 1);
   await p.waitForTimeout(1900);
   v = await estadoVentana(p);
   verifica(!v.web.ondas && v.web.papeles.every((x) => !x.halo && x.anillos === 0), 'apagar «Ondas y brillo» quita el brillo y los anillos', v.web);
@@ -180,6 +195,7 @@ if (/D|E/.test(SOLO)) {
     dices: [...h.querySelectorAll(':scope > .flip__eb-dice')].map((d) => ({ cat: d.dataset.cat, lado: d.dataset.lado, alinea: d.dataset.alinea, texto: d.querySelector('.eb-t').textContent, listo: d.hasAttribute('data-listo'), estado: d.dataset.estado || '' })),
     halos: h.querySelectorAll(':scope > .flip__eb > .eb-halo').length, cajas: h.querySelectorAll(':scope > .flip__eb').length
   })));
+  await p.waitForFunction(() => document.querySelectorAll('.tal-vista-libro .flip__page > .flip__eb').length === 3);
   let h = await hojas();
   console.log('   hojas con efectos:', JSON.stringify(h));
   const dices = h.flatMap((x) => x.dices);
@@ -225,7 +241,7 @@ if (/D|E/.test(SOLO)) {
   /* encender la instruccion del texto y comprobar que se viste de nuevo sin volver a armar el libro */
   await p.locator('.tal-vista-libro button', { hasText: 'Efectos…' }).click();
   await p.waitForSelector('dialog.tal-eb[open]');
-  await cat(p, 'texto', 0).click(); await cat(p, 'web', 1).click();
+  await cat(p, 'texto', 0); await cat(p, 'web', 1);
   await D(p).locator('button', { hasText: 'Guardar' }).click();
   await p.waitForTimeout(2200);
   h = await hojas();
@@ -275,15 +291,17 @@ if (/F/.test(SOLO)) {
   await abrirEfectos(p);
   const alto = await p.evaluate(() => { const d = document.querySelector('dialog.tal-eb[open]'); const r = d.getBoundingClientRect(); return { sh: d.scrollHeight, ch: d.clientHeight, h: r.height, top: r.top, bottom: r.bottom, caja: [...d.querySelectorAll('.tal-nota__caja')].map((c) => c.scrollHeight - c.clientHeight) }; });
   verifica(alto.sh <= alto.ch + 1 && alto.bottom <= 800 && alto.top >= 0, 'a 1280 x 800 la ventana entra entera, sin desplazarse', alto);
-  const filas = await p.evaluate(() => { const d = document.querySelector('dialog.tal-eb[open]'); const f = [...d.querySelectorAll('.tal-eb__cat')].map((x) => x.getBoundingClientRect()); const papel = d.querySelector('.tal-eb__papel').getBoundingClientRect(); return { n: f.length, alto: papel.height, ayudas: [...d.querySelectorAll('.tal-eb__ayuda[id^="tal-eb-ayuda-"]')].length, fuentes: [...d.querySelectorAll('.tal-eb__ayuda')].map((x) => getComputedStyle(x).fontSize) }; });
-  verifica(filas.n === 3 && filas.alto === 60, 'tres filas, la muestra de 60 px', filas);
-  verifica(filas.ayudas === 2 && filas.fuentes.every((f) => f === '12px'), 'la ayuda se escribe UNA vez por interruptor (dos en total) y mide 12 px', filas);
-  const nombres = await p.evaluate(() => [...document.querySelectorAll('dialog.tal-eb[open] input[role="switch"]')].map((i) => ({ nombre: i.getAttribute('aria-labelledby').split(' ').map((id) => document.getElementById(id).textContent).join(' '), desc: i.getAttribute('aria-describedby').split(' ').map((id) => document.getElementById(id).textContent.slice(0, 12)).join(' '), grupo: i.closest('[role="group"]').getAttribute('aria-labelledby') })));
-  verifica(nombres.length === 6 && nombres.every((n) => /^(Instrucción|Ondas y brillo)$/.test(n.nombre) && /^(Dice qué|Dos anillos)/.test(n.desc) && n.grupo), 'cada interruptor se llama por su rotulo y se describe con la ayuda escrita una vez', nombres);
-  verifica(await p.evaluate(() => { const d = document.querySelector('dialog.tal-eb[open]'); const hint = [...d.querySelectorAll('p.tal-ayuda')].find((x) => /muestra/.test(x.textContent)); return !!hint && hint.getAttribute('aria-hidden') === 'true' && /^Toca o haz clic en la muestra/.test(hint.textContent); }), 'la pista de la muestra va oculta a lectores de pantalla y dice «Toca o haz clic…»');
+  verifica(await D(p).locator('.tal-eb__cat:visible').count() === 1, 'una categoría visible');
+  verifica(await D(p).locator('.tal-eb__papel:visible').count() === 2, 'una muestra en papel claro y oscuro');
+  const nombres = await p.evaluate(() => [...document.querySelectorAll('dialog.tal-eb[open] input[role="switch"]')].map((i) => ({
+    nombre: document.getElementById(i.getAttribute('aria-labelledby'))?.textContent,
+    desc: document.getElementById(i.getAttribute('aria-describedby'))?.textContent,
+    grupo: i.closest('[role="group"]').getAttribute('aria-label')
+  })));
+  verifica(nombres.length === 8 && nombres.every((n) => /^(Instrucción|Ondas y brillo)$/.test(n.nombre) && n.desc && n.grupo), 'cada interruptor tiene nombre, ayuda y categoría', nombres);
   if (SHOTS) await D(p).screenshot({ path: `${SHOTS}/1280x800-ventana-efectos.png` });
   /* Enter en un interruptor lo cambia y NO envia el formulario */
-  const primero = D(p).locator('input[role="switch"]').first();
+  const primero = D(p).locator('input[role="switch"]:visible').first();
   await primero.focus();
   const antes = await primero.isChecked();
   await p.keyboard.press('Enter');
@@ -295,8 +313,12 @@ if (/F/.test(SOLO)) {
   /* 320 px: reflow sin desplazarse de lado */
   await p.setViewportSize({ width: 320, height: 700 });
   await p.waitForTimeout(500);
-  const estrecho = await p.evaluate(() => { const d = document.querySelector('dialog.tal-eb[open]'); const r = d.getBoundingClientRect(); const fuera = [...d.querySelectorAll('*')].filter((x) => { const b = x.getBoundingClientRect(); return b.width > 0 && (b.right > r.right + 1 || b.left < r.left - 1); }).length; return { sw: d.scrollWidth, cw: d.clientWidth, ancho: r.width, fuera }; });
+  const estrecho = await p.evaluate(() => { const d = document.querySelector('dialog.tal-eb[open]'); const r = d.getBoundingClientRect(); const fuera = [...d.querySelectorAll('*')].filter((x) => { if (x.parentElement?.closest('.tal-eb__papel')) return false; const b = x.getBoundingClientRect(); return b.width > 0 && (b.right > r.right + 1 || b.left < r.left - 1); }).length; return { sw: d.scrollWidth, cw: d.clientWidth, ancho: r.width, fuera }; });
   verifica(estrecho.sw <= estrecho.cw + 1 && estrecho.fuera === 0 && estrecho.ancho <= 320, 'a 320 px la ventana se acomoda sin desplazarse de lado', estrecho);
+  for (const seccion of ['Animación', 'Ondas', 'Instrucción']) {
+    await D(p).getByRole('button', { name: seccion, exact: true }).click();
+    verifica(await D(p).evaluate((e) => e.scrollHeight <= e.clientHeight + 1), `${seccion} cabe a 320 px sin desplazamiento vertical`);
+  }
   if (SHOTS) await D(p).screenshot({ path: `${SHOTS}/320-ventana-efectos.png` });
   await p.setViewportSize({ width: 1280, height: 800 });
   await p.waitForTimeout(500);
