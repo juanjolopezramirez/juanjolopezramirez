@@ -492,6 +492,7 @@ await ok('la ventana «Compartir»: crear, ver el enlace otro dia, cambiarlo en 
   globalThis.window = { location: { origin: 'https://juanjolopezramirez.com' } };
   /* si algo intentara guardar el secreto en el navegador, la prueba se cae */
   for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(globalThis, k, { configurable: true, get() { throw new Error(k + ' no se usa'); } });
+  let calma = async () => {};
   try {
     const { Publicar } = await import('../src/scripts/portal/panel/dev/taller/Publicar.js');
     const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
@@ -503,7 +504,17 @@ await ok('la ventana «Compartir»: crear, ver el enlace otro dia, cambiarlo en 
     const dlg = new El('dialog');
     const p = new Publicar(dlg, { tx, be: () => ({ taller: repo, contenido: { repositorio: () => ({ listar: async () => ({ ok: true, entradas: [] }) }) } }), contexto: async () => ({ hojasMesa: [], actual: 1 }), obraId: () => o.id, textoDe: (c) => 'error:' + c, fecha: (d) => String(d).slice(0, 10), lang: 'es' });
     const $ = (s) => dlg.querySelector(s);
-    const calma = async () => { for (let i = 0; i < 60; i++) await new Promise((r) => setImmediate(r)); };
+    /* calma: espera A QUE LA VENTANA TERMINE (ni «ocupado» ni lista con aria-busy), no un numero fijo de turnos: la base en memoria
+       y el crypto no tardan siempre lo mismo. `hasta` (opcional) cambia esa espera por otra condicion; tope de 3 s, y si se
+       acaba el tiempo las aserciones de despues fallan con su mensaje de siempre. */
+    const turnos = async (n) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
+    const reposo = () => !p.ocupado && $('[data-cp-lista]').getAttribute('aria-busy') === null;
+    calma = async (hasta = reposo) => {
+      const limite = Date.now() + 3000;
+      await turnos(2);
+      while (!hasta() && Date.now() < limite) await turnos(1);
+      await turnos(60);
+    };
     const secretoDeLaDireccion = () => (/#k=([A-Za-z0-9_-]{43})/.exec($('[data-cp-direccion]').value) || [])[1];
     /* la duracion: «Hasta que lo quites» primero y elegida */
     assert.deepEqual($('[data-cp-dias]').children.map((x) => x.textContent), ['Hasta que lo quites', '7 días', '30 días', '90 días']);
@@ -647,7 +658,7 @@ await ok('la ventana «Compartir»: crear, ver el enlace otro dia, cambiarlo en 
     let soltar;
     repo.enlaceFijo = async (id) => { await new Promise((r) => { soltar = r; }); return { ok: true, fila: null }; };
     const viejoPintar = p.pintar();
-    await calma();
+    await calma(() => soltar);             // el pintar() viejo ya esta esperando (no se calma hasta soltarlo)
     repo.enlaceFijo = leerFijo;
     await p.pintar();
     soltar();
@@ -669,6 +680,7 @@ await ok('la ventana «Compartir»: crear, ver el enlace otro dia, cambiarlo en 
     assert.match($('[data-cp-fijo]').textContent, new RegExp(tx.cpFijoSinEdicion));
     assert.equal($('[data-cp-nuevo]').hidden, true);
   } finally {
+    await calma();                         // que no quede trabajo a medias cuando se devuelven el document y el window
     for (const [k, v] of Object.entries(guardado)) Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v });
   }
 });
