@@ -10,6 +10,7 @@ import { notaDeEnlace } from './notaEnPdf.js';
 export { tituloDeNota } from './notaEnPdf.js';
 import { deCanonica } from '../biblia/referencias.js';
 import { libroDe } from '../biblia/libros.js';
+import { SECCIONES, SUBSECCIONES, testamentoDe, seccionDe, subseccionDe } from '../biblia/secciones.js';
 
 export const BUSCA_MIN = 2;
 export const BUSCA_MAX = 100;
@@ -60,6 +61,49 @@ export function citasDe(hojas, opciones = {}) {
       return 0;
     })
     .map(([, v]) => v);
+}
+
+/* LAS CITAS POR TESTAMENTO Y POR PARTE (biblia/secciones.js). Reciben lo que da citasDe (ya en el orden de la Biblia)
+   y no lo reordenan. Una referencia que no se entiende (no deberia pasar: notaDeEnlace ya la reviso) no es de ninguna
+   parte: va al final sin titulo, y ningun filtro la muestra. */
+const usfmDe = (c) => { const ref = c && c.nota ? deCanonica(c.nota.r) : null; return ref ? ref.libro : null; };
+
+/* [{ t: 'at' | 'nt' | null, filas }]: solo los grupos que tienen filas, el AT antes que el NT */
+export function gruposDeCitas(citas) {
+  const grupos = { at: [], nt: [], otro: [] };
+  for (const c of Array.isArray(citas) ? citas : []) grupos[testamentoDe(usfmDe(c)) || 'otro'].push(c);
+  return [['at', grupos.at], ['nt', grupos.nt], [null, grupos.otro]].filter(([, f]) => f.length).map(([t, filas]) => ({ t, filas }));
+}
+
+/* Lo que el filtro puede ofrecer para ESTE libro, con cuantas citas tiene cada cosa:
+   { testamentos: [{ t, n }], secciones: [{ id, t, n }], subsecciones: [{ id, padre, n }] }, todo en el orden de la Biblia */
+export function filtrosDeCitas(citas) {
+  const cuenta = new Map();
+  const sumar = (k) => { if (k) cuenta.set(k, (cuenta.get(k) || 0) + 1); };
+  for (const c of Array.isArray(citas) ? citas : []) {
+    const u = usfmDe(c);
+    sumar(testamentoDe(u) && 't:' + testamentoDe(u));
+    sumar(seccionDe(u));
+    sumar(subseccionDe(u));
+  }
+  return {
+    testamentos: ['at', 'nt'].filter((t) => cuenta.has('t:' + t)).map((t) => ({ t, n: cuenta.get('t:' + t) })),
+    secciones: SECCIONES.filter((s) => cuenta.has(s.id)).map((s) => ({ id: s.id, t: s.t, n: cuenta.get(s.id) })),
+    subsecciones: SUBSECCIONES.filter((s) => cuenta.has(s.id)).map((s) => ({ id: s.id, padre: s.padre, n: cuenta.get(s.id) })),
+  };
+}
+
+/* filtro { t?: 'at' | 'nt', s?: id de parte o de grupo }; sin filtro, todas. Una parte que no existe no muestra nada. */
+export function filtrarCitas(citas, filtro) {
+  const lista = Array.isArray(citas) ? citas : [];
+  const { t, s } = filtro || {};
+  if (!t && !s) return lista;
+  return lista.filter((c) => {
+    const u = usfmDe(c);
+    if (t && testamentoDe(u) !== t) return false;
+    if (s && seccionDe(u) !== s && subseccionDe(u) !== s) return false;
+    return true;
+  });
 }
 
 /* Para buscar: sin tildes, sin mayusculas, y todo espacio (salto de linea, doble, el que no se parte) como uno solo */

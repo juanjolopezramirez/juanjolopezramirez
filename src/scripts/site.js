@@ -936,6 +936,7 @@ function initBook() {
   const tabpanel = lz('[data-lector-tabpanel]');
   const pestanas = [...s.panel.querySelectorAll('[data-pestana]')];
   const filasIndice = lz('[data-lector-filas]');
+  const filtroIndice = lz('[data-lector-filtro]');
   const vacioIndice = lz('[data-lector-vacio]');
   const cajaBusca = lz('[data-lector-buscar]');
   const campoBusca = lz('[data-lector-busca]');
@@ -944,6 +945,7 @@ function initBook() {
   let pestana = 'palabras';
   let hojasLibro = [];        // el texto y los enlaces de cada pagina del libro abierto (pages.json o el enlace privado)
   let datosIndice = null;     // { palabras, citas }, armado la primera vez que se abre el indice de este libro
+  let filtroCitas = { t: null, s: null };   // «Referencias bíblicas»: t 'at' | 'nt', s una parte o grupo (biblia/secciones.js). Cada libro vuelve a «Todo».
   let notasDelLibro = null;   // { d, c }: cuantas definiciones y citas trae el libro abierto (null: aun sin contar). Esconde las pestañas vacias.
   let modIndice = null;       // lector/indiceLector.js, cuando ya llego
   /* LAS NOTAS (lector/notaEnPdf.js): una palabra con definicion o una cita, dentro de un enlace del PDF. Se aceptan las del
@@ -2365,6 +2367,7 @@ function initBook() {
     if (boot) {
       hojasLibro = Array.isArray(texts) ? texts : [];
       datosIndice = null;
+      filtroCitas = { t: null, s: null };
       /* Sin lector de notas (ningun enlace /nota/) no hay notas que contar; con el, se cuentan aqui y el «Índice» esconde lo vacio */
       notasDelLibro = leerNota ? leerNota.contarNotas(hojasLibro, { origenes: ORIGENES_NOTA }) : conNotas ? null : { d: 0, c: 0 };
       pintarPestanasQueHay();
@@ -3122,6 +3125,7 @@ function initBook() {
   }
   function pintarIndice(foco) {
     pintarPestanas();
+    filtroIndice.hidden = true;     // solo lo muestra «Referencias bíblicas» (pintarCitas), y solo si hay de donde escoger
     cajaBusca.hidden = pestana !== 'buscar';
     if (pestana !== 'buscar') estadoBusca.textContent = '';
     tabpanel.toggleAttribute('data-buscar', pestana === 'buscar');
@@ -3133,14 +3137,96 @@ function initBook() {
     const lista = pestana === 'palabras' ? datos.palabras : datos.citas;
     if (!lista.length) { vacioDeIndice(tl(pestana === 'palabras' ? 'sinPalabras' : 'sinCitas')); return; }
     vacioIndice.hidden = true;
-    filasIndice.replaceChildren(...lista.map(({ nota, paginas }) => {
-      const resto = nota.k === 'd' && nota.d ? h('span', '', nota.d) : null;
-      return filaIndice(modIndice.tituloDeNota(nota, lectorLang), rotuloPaginas(paginas), resto, () => irANota(nota, Math.min(...paginas)));
-    }));
-    /* Cada nombre en la letra de su titulo (la que eligio el libro o la nota): la pide la misma pieza que la hoja de la nota
-       (hojaNota.ponerFuente: solo la lista fija), que llega con import() */
-    const conLetra = lista.map(({ nota }, i) => [filasIndice.children[i], nota.ft, nota.wt]).filter(([li, f]) => li && f);
+    if (pestana === 'citas') { pintarCitas(lista); return; }
+    const filas = lista.map((c) => [filaDeNota(c), c.nota]);
+    filasIndice.replaceChildren(...filas.map(([li]) => li));
+    ponerLetras(filas);
+  }
+  function filaDeNota({ nota, paginas }) {
+    const resto = nota.k === 'd' && nota.d ? h('span', '', nota.d) : null;
+    return filaIndice(modIndice.tituloDeNota(nota, lectorLang), rotuloPaginas(paginas), resto, () => irANota(nota, Math.min(...paginas)));
+  }
+  /* Cada nombre en la letra de su titulo (la que eligio el libro o la nota): la pide la misma pieza que la hoja de la nota
+     (hojaNota.ponerFuente: solo la lista fija), que llega con import(). filas: [[li, nota]] */
+  function ponerLetras(filas) {
+    const conLetra = filas.map(([li, nota]) => [li, nota.ft, nota.wt]).filter(([li, f]) => li && f);
     if (conLetra.length) import('./lector/hojaNota.js').then((m) => conLetra.forEach(([li, f, w]) => { const s = li.querySelector('strong'); if (s && s.isConnected) m.ponerFuente(s, f, w); })).catch(() => {});
+  }
+  /* «REFERENCIAS BÍBLICAS»: en el orden de la Biblia, con un titulo por testamento (en la serif) y, arriba, el filtro:
+     Todo · AT · NT y las partes que el libro cita (lector/indiceLector.js → biblia/secciones.js). Un filtro que este libro
+     ya no tiene vuelve a «Todo». */
+  function pintarCitas(citas) {
+    const f = modIndice.filtrosDeCitas(citas);
+    const hay = (id) => f.secciones.some((x) => x.id === id) || f.subsecciones.some((x) => x.id === id);
+    if (filtroCitas.t && !f.testamentos.some((x) => x.t === filtroCitas.t)) filtroCitas = { t: null, s: null };
+    if (filtroCitas.s && !hay(filtroCitas.s)) filtroCitas = { t: filtroCitas.t, s: null };
+    pintarFiltro(f);
+    const filas = [], conNota = [];
+    for (const g of modIndice.gruposDeCitas(modIndice.filtrarCitas(citas, filtroCitas))) {
+      if (g.t) {
+        const li = h('li', 'lector__testamento');
+        li.setAttribute('role', 'none');      // el titulo no cuenta como una fila de la lista
+        const t = h('h4', '', tl(g.t));
+        t.appendChild(h('span', '', String(g.filas.length))).setAttribute('aria-hidden', 'true');
+        li.appendChild(t);
+        filas.push(li);
+      }
+      for (const c of g.filas) { const li = filaDeNota(c); filas.push(li); conNota.push([li, c.nota]); }
+    }
+    filasIndice.replaceChildren(...filas);
+    ponerLetras(conNota);
+  }
+  /* Los botones del filtro. Se ve solo con dos partes o mas (con una sola no hay que escoger). AT y NT solo si el libro cita
+     de los dos. Con «Cartas de Pablo» elegida (o uno de sus grupos), sus grupos se abren justo despues de ella. */
+  function pintarFiltro(f) {
+    if (f.secciones.length < 2) { filtroIndice.replaceChildren(); return; }
+    const { t, s } = filtroCitas;
+    const padreDe = (id) => (f.subsecciones.find((x) => x.id === id) || {}).padre || null;
+    const boton = (clave, texto, si, fn, sub) => {
+      const b = h('button', 'lector__chip' + (sub ? ' lector__chip--sub' : ''), texto);
+      b.type = 'button';
+      b.dataset.f = clave;
+      b.setAttribute('aria-pressed', String(si));
+      b.addEventListener('click', () => { fn(); elegirFiltro(clave); });
+      return b;
+    };
+    const chips = [boton('todo', tl('todo'), !t && !s, () => { filtroCitas = { t: null, s: null }; })];
+    if (f.testamentos.length > 1) {
+      for (const x of f.testamentos) {
+        chips.push(boton('t:' + x.t, tl(x.t + 'Corto'), t === x.t, () => { filtroCitas = { t: x.t, s: null }; }));
+        chips.at(-1).setAttribute('aria-label', tl(x.t + 'Corto') + ', ' + tl(x.t));   // empieza por lo que se ve (control por voz)
+      }
+    }
+    for (const x of f.secciones) {
+      if (t && x.t !== t) continue;
+      const abierta = s === x.id || padreDe(s) === x.id;
+      chips.push(boton('s:' + x.id, tl('s.' + x.id), s === x.id, () => { filtroCitas = { t, s: s === x.id ? null : x.id }; }));
+      if (!abierta) continue;
+      const hijos = f.subsecciones.filter((y) => y.padre === x.id);
+      if (hijos.length < 2) continue;
+      for (const y of hijos) chips.push(boton('s:' + y.id, tl('s.' + y.id), s === y.id, () => { filtroCitas = { t, s: s === y.id ? x.id : y.id }; }, true));
+    }
+    filtroIndice.setAttribute('aria-label', tl('filtrar'));
+    filtroIndice.replaceChildren(...chips);
+    filtroIndice.hidden = false;
+  }
+  /* Tras tocar un boton del filtro: la lista se vuelve a pintar desde arriba, el foco se queda en el boton (que es otro: el
+     filtro se pinto de nuevo), la tira se corre hasta el si hace falta y se dice cuantas referencias quedaron. */
+  function elegirFiltro(clave) {
+    pintarIndice();
+    tabpanel.scrollTop = 0;
+    const botones = [...filtroIndice.children];
+    const b = botones.find((x) => x.dataset.f === clave) || botones.find((x) => x.dataset.f === 'todo');
+    if (b) {
+      b.focus({ preventScroll: true });
+      const r = b.getBoundingClientRect(), t = filtroIndice.getBoundingClientRect();
+      if (r.left < t.left) filtroIndice.scrollLeft -= t.left - r.left + 12;
+      else if (r.right > t.right) filtroIndice.scrollLeft += r.right - t.right + 12;
+    }
+    /* Despues de que pintarIndice lo vacio: en otra vuelta, para que se anuncie aunque diga lo mismo que antes */
+    const n = filasIndice.querySelectorAll('.lector__fila').length;
+    const dicho = n === 1 ? tl('citasUna') : tl('citasN').replace('{n}', n);
+    setTimeout(() => { if (indiceAbierto() && pestana === 'citas') estadoBusca.textContent = dicho; }, 60);
   }
   async function cargarIndice() {
     if (!modIndice) modIndice = await import('./lector/indiceLector.js');
@@ -3995,6 +4081,7 @@ function initBook() {
     campoBusca.value = '';
     hojasLibro = [];
     datosIndice = null;
+    filtroCitas = { t: null, s: null };
     notasDelLibro = null;
     pintarPestanasQueHay();
     /* El muelle ya ocupa su sitio (carga.css lo deja sin verse mientras el libro llega): asi se puede medir */

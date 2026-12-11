@@ -769,6 +769,89 @@ ok('la compilacion copia public/biblia a dist/ (si hay dist/)', () => {
   }
 });
 
+/* ---- LAS PARTES DE LA BIBLIA (biblia/secciones.js) y el filtro del «Índice › Referencias bíblicas» (lector/indiceLector.js) ---- */
+console.log('las partes de la Biblia y el filtro de las referencias');
+const S = await cargar('src/scripts/biblia/secciones.js');
+const IL = await cargar('src/scripts/lector/indiceLector.js');
+ok('cada uno de los 66 libros esta en una sola parte; 39 en el AT y 27 en el NT', () => {
+  const vistos = new Map();
+  for (const s of S.SECCIONES) for (const u of s.libros) { assert.ok(!vistos.has(u), `${u} en dos partes`); vistos.set(u, s); }
+  assert.equal(vistos.size, 66);
+  for (const l of LIBROS) {
+    const s = vistos.get(l.usfm);
+    assert.ok(s, `${l.usfm} sin parte`);
+    assert.equal(s.t, l.n <= 39 ? 'at' : 'nt', l.usfm);
+    assert.equal(S.testamentoDe(l.usfm), s.t);
+    assert.equal(S.seccionDe(l.usfm), s.id);
+  }
+  assert.equal(S.SECCIONES.filter((s) => s.t === 'at').reduce((a, s) => a + s.libros.length, 0), 39);
+  /* en el orden de la Biblia: cada parte empieza despues de donde termino la anterior */
+  const nums = S.SECCIONES.map((s) => s.libros.map((u) => libroDe(u).n));
+  nums.forEach((ns, i) => { for (let j = 1; j < ns.length; j++) assert.ok(ns[j] > ns[j - 1]); if (i) assert.ok(ns[0] > nums[i - 1].at(-1)); });
+});
+ok('las cartas de Pablo: 13, en cuatro grupos (prision = Efesios, Filipenses, Colosenses y Filemon); Hebreos va en las generales', () => {
+  const pablo = S.SECCIONES.find((s) => s.id === 'pablo');
+  assert.equal(pablo.libros.length, 13);
+  const hijos = S.SUBSECCIONES.filter((x) => x.padre === 'pablo');
+  assert.deepEqual(hijos.flatMap((x) => x.libros).sort(), [...pablo.libros].sort());
+  assert.deepEqual(S.SUBSECCIONES.find((x) => x.id === 'pablo-prision').libros, ['EPH', 'PHP', 'COL', 'PHM']);
+  assert.equal(S.subseccionDe('PHM'), 'pablo-prision');
+  assert.equal(S.subseccionDe('1TI'), 'pablo-pastorales');
+  assert.equal(S.seccionDe('HEB'), 'generales');
+  assert.equal(S.subseccionDe('HEB'), null);
+  assert.equal(S.testamentoDe('XYZ'), null);
+  assert.equal(S.seccionDe(undefined), null);
+});
+const cita = (r, p = 0) => ({ nota: { k: 'c', r }, paginas: [p] });
+const muestra = ['GEN.1.1', 'EXO.20.3', 'PSA.23', 'ISA.53.5', 'MAT.5.3', 'JHN.3.16', 'ROM.8.28', 'EPH.2.8-9', 'PHP.4.13', '1TI.3.16', 'HEB.11.1', 'REV.22.21'].map((r, i) => cita(r, i));
+ok('gruposDeCitas: primero el Antiguo y despues el Nuevo, cada uno con sus filas en el mismo orden', () => {
+  const g = IL.gruposDeCitas(muestra);
+  assert.deepEqual(g.map((x) => x.t), ['at', 'nt']);
+  assert.deepEqual(g[0].filas.map((x) => x.nota.r), ['GEN.1.1', 'EXO.20.3', 'PSA.23', 'ISA.53.5']);
+  assert.equal(g[1].filas.length, 8);
+  assert.deepEqual(IL.gruposDeCitas(muestra.slice(4)).map((x) => x.t), ['nt'], 'sin citas del AT no hay titulo del AT');
+  assert.deepEqual(IL.gruposDeCitas([]), []);
+  /* una referencia que no se entiende (no deberia pasar) va al final, sin titulo */
+  assert.deepEqual(IL.gruposDeCitas([cita('XYZ.1.1'), cita('GEN.1.1')]).map((x) => x.t), ['at', null]);
+});
+ok('filtrosDeCitas: solo las partes que el libro cita, en orden, con cuantas; los grupos de Pablo solo si hay cartas de Pablo', () => {
+  const f = IL.filtrosDeCitas(muestra);
+  assert.deepEqual(f.testamentos, [{ t: 'at', n: 4 }, { t: 'nt', n: 8 }]);
+  assert.deepEqual(f.secciones.map((s) => s.id), ['ley', 'poesia', 'mayores', 'evangelios', 'pablo', 'generales', 'profecia']);
+  assert.equal(f.secciones.find((s) => s.id === 'pablo').n, 4);
+  assert.deepEqual(f.subsecciones.map((s) => [s.id, s.n]), [['pablo-grandes', 1], ['pablo-prision', 2], ['pablo-pastorales', 1]]);
+  assert.deepEqual(IL.filtrosDeCitas([cita('GEN.1.1')]).subsecciones, []);
+  assert.deepEqual(IL.filtrosDeCitas(null), { testamentos: [], secciones: [], subsecciones: [] });
+});
+ok('filtrarCitas: por testamento, por parte y por grupo de Pablo; sin filtro, todas', () => {
+  const r = (f) => IL.filtrarCitas(muestra, f).map((x) => x.nota.r);
+  assert.equal(r({}).length, 12);
+  assert.equal(r(null).length, 12);
+  assert.deepEqual(r({ t: 'at' }), ['GEN.1.1', 'EXO.20.3', 'PSA.23', 'ISA.53.5']);
+  assert.deepEqual(r({ s: 'pablo' }), ['ROM.8.28', 'EPH.2.8-9', 'PHP.4.13', '1TI.3.16']);
+  assert.deepEqual(r({ s: 'pablo-prision' }), ['EPH.2.8-9', 'PHP.4.13']);
+  assert.deepEqual(r({ s: 'generales' }), ['HEB.11.1']);
+  assert.deepEqual(r({ s: 'no-existe' }), []);
+});
+ok('los nombres del filtro estan en espanol y en ingles', async () => {
+  const { UI } = await cargar('src/i18n/ui.js');
+  const claves = ['filtrar', 'todo', 'at', 'nt', 'atCorto', 'ntCorto', 'citasN', 'citasUna', ...[...S.SECCIONES, ...S.SUBSECCIONES].map((s) => 's.' + s.id)];
+  for (const idioma of ['es', 'en']) for (const k of claves) assert.ok(UI[idioma]['lector.' + k], `${idioma} lector.${k}`);
+  assert.equal(UI.es['lector.at'], 'Antiguo Testamento');
+  assert.equal(UI.es['lector.s.pablo-prision'], 'Cartas de prisión');
+});
+ok('la hoja del Índice trae el filtro justo antes de la lista, y site.js lo arma con filtrosDeCitas', () => {
+  const panels = fs.readFileSync(path.join(raiz, 'src/components/Panels.astro'), 'utf8');
+  const panel = panels.slice(panels.indexOf('data-lector-tabpanel'), panels.indexOf('data-lector-filas'));
+  assert.match(panel, /<div class="lector__filtro" role="group"[^>]*data-lector-filtro hidden/);
+  const site = fs.readFileSync(path.join(raiz, 'src/scripts/site.js'), 'utf8');
+  for (const f of ['filtrosDeCitas', 'filtrarCitas', 'gruposDeCitas']) assert.match(site, new RegExp(`modIndice\\.${f}\\(`));
+  const css = fs.readFileSync(path.join(raiz, 'src/styles/base.css'), 'utf8');
+  assert.match(css, /\.lector__testamento h4 \{[^}]*font-family: var\(--serif\)/);
+  const chips = css.slice(css.indexOf('.lector__filtro'), css.indexOf('.lector__testamento'));
+  assert.ok(chips.length > 0 && !/--l-oro/.test(chips), 'sin dorado en el filtro');
+});
+
 await Promise.all(pendientes);
 console.log(`\n  tamano: ${(crudo / 1048576).toFixed(2)} MB crudo, ${(comprimido / 1048576).toFixed(2)} MB con gzip; el mayor ${mayor.archivo} ${(mayor.bytes / 1024).toFixed(0)} KB`);
 console.log(`\n${n} bien${mal ? `, ${mal} MAL` : ''}`);

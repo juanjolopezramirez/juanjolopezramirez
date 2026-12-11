@@ -369,6 +369,8 @@ const creditos = [...new Set(VIDEOS.map((v) => v.for).filter(Boolean))]
         <input type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" maxlength="80" data-lector-busca />
       </label>
       <p class="sr-only" role="status" data-lector-busca-estado></p>
+      <!-- Solo en «Referencias bíblicas»: Todo · AT · NT y las partes de la Biblia que el libro cita (site.js, pintarFiltro) -->
+      <div class="lector__filtro" role="group" data-lector-filtro hidden></div>
       <ul class="lector__filas" data-lector-filas></ul>
       <p class="lector__vacio" data-lector-vacio hidden></p>
     </div>

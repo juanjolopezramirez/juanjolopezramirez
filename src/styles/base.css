@@ -5659,6 +5659,50 @@ button.lector__idioma-actual:hover, .lector__idioma-actual[aria-expanded="true"]
 .lector__fila mark { padding: 0 .1em; border-radius: 3px; background: color-mix(in srgb, var(--l-oro) 26%, transparent); color: var(--l-tinta); font-weight: 600; }
 .lector__fila-nota { padding: .75rem .65rem 0; font-size: .82rem; line-height: 1.45; color: var(--l-tenue); }
 .lector__vacio { margin: 1.1rem .65rem; max-width: 32ch; font-size: .95rem; line-height: 1.5; color: var(--l-tenue); text-wrap: pretty; }
+/* «Referencias bíblicas»: el filtro (Todo · AT · NT y las partes que el libro cita) y un titulo por testamento.
+   Los botones son de tinta: el elegido se llena, sin oro (el oro es del hilo de la pestaña y de lo que se corrige).
+   La tira es una sola linea que se desliza, como las pestañas, y se queda arriba al bajar por la lista. */
+.lector__filtro {
+  position: sticky; top: -.35rem; z-index: 1;
+  display: flex; gap: .4rem;
+  margin: -.35rem -.6rem 0; padding: .55rem .6rem .5rem;
+  background: var(--l-noche);
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+}
+.lector__filtro[hidden] { display: none; }
+.lector__filtro::-webkit-scrollbar { display: none; }
+.lector__hoja .lector__chip {
+  flex: none; min-height: var(--l-toque); padding: 0 .95rem;
+  border: 1px solid var(--l-riel); border-radius: 999px;
+  background: transparent; color: var(--l-tinta);
+  font-size: .85rem; font-weight: 500; white-space: nowrap;
+  transition: background-color .2s var(--ease), color .2s var(--ease), border-color .2s var(--ease);
+}
+.lector__hoja .lector__chip:hover { background: var(--l-velo); }
+.lector__hoja .lector__chip[aria-pressed="true"] { border-color: var(--l-tinta); background: var(--l-tinta); color: var(--l-noche); font-weight: 600; }
+/* Los grupos de las cartas de Pablo, recien abiertos despues de su parte: mas chicos y sobre un velo, para que se lean
+   como parte de ella */
+.lector__hoja .lector__chip--sub { padding: 0 .8rem; border-color: transparent; background: var(--l-velo); font-size: .8rem; }
+.book-panel[data-lector] .lector__chip:focus-visible { outline-offset: 2px; }
+/* En el cajon de la derecha (820 px o mas) la tira no se desliza (con raton no hay como): los botones bajan a otra linea;
+   con raton, un poco mas bajos */
+@media (min-width: 820px) {
+  .lector__filtro { position: static; flex-wrap: wrap; }   /* en varias lineas no se queda pegada arriba: se iria el alto */
+}
+/* En el telefono la tira se queda arriba: lo que el teclado enfoca no se esconde debajo de ella */
+.lector__tabpanel:has(> .lector__filtro:not([hidden])) { scroll-padding-top: 4.5rem; }
+@media (min-width: 820px) and (pointer: fine) {
+  .lector__hoja .lector__chip { min-height: 2.25rem; }
+}
+.lector__filas > li.lector__testamento, .lector__filas > li.lector__testamento + li { box-shadow: none; }
+.lector__filas > li.lector__testamento { padding: 1.4rem .65rem .35rem; }
+.lector__filas > li.lector__testamento:first-child { padding-top: .5rem; }
+.lector__testamento h4 {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 1rem;
+  margin: 0; font-family: var(--serif); font-size: 1.25rem; font-weight: 400; line-height: 1.2; color: var(--l-tinta);
+  font-synthesis-weight: none; text-wrap: balance;
+}
+.lector__testamento h4 span { font-family: inherit; font-size: .78rem; color: var(--l-tenue); font-variant-numeric: tabular-nums; }
 .lector__buscar {
   position: sticky; top: 0; z-index: 1;
   display: flex; align-items: center; gap: .6rem;
@@ -6043,7 +6087,7 @@ html[data-tema="claro"] .book-panel[data-lector] {
   .lector__volver, .lector__idioma-lista, .lector__campo.is-mal, .lector__compartir[data-hecho] .lector__compartir-hecho, .lector__elige { animation: none; }
   .book-panel[data-lector] .lector__hoja, .book-panel[data-lector] .lector__fondo,
   .book-panel[data-lector] .lector__hoja.lector__hoja--indice, .lector__nota { transition-duration: .01ms; }
-  .flip__cinta::before, .lector__marcar svg, .lector__elige-op svg, .lector__pestanas button::after, .lector__buscar { transition: none; }
+  .flip__cinta::before, .lector__marcar svg, .lector__elige-op svg, .lector__pestanas button::after, .lector__buscar, .lector__hoja .lector__chip { transition: none; }
   .lector__nota-cargando, .flip__copiado { animation: none; }
   .flip__boton-cara, .flip__boton-papel, .flip__boton-foto { transition: none; }
   .flip__boton[data-copiado] .flip__boton-rotulo { animation: none; }
