@@ -773,34 +773,53 @@ ok('la compilacion copia public/biblia a dist/ (si hay dist/)', () => {
 console.log('las partes de la Biblia y el filtro de las referencias');
 const S = await cargar('src/scripts/biblia/secciones.js');
 const IL = await cargar('src/scripts/lector/indiceLector.js');
-ok('cada uno de los 66 libros esta en una sola parte; 39 en el AT y 27 en el NT', () => {
+ok('las 13 etapas: cada uno de los 66 libros esta en una sola; 39 en el AT y 27 en el NT', () => {
+  assert.deepEqual(S.SECCIONES.map((s) => s.id), ['ley', 'historia', 'poesia', 'mayores', 'menores', 'evangelios', 'hechos',
+    'pablo-grandes', 'pablo-prision', 'pablo-tes', 'pablo-pastorales', 'generales', 'profecia']);
   const vistos = new Map();
-  for (const s of S.SECCIONES) for (const u of s.libros) { assert.ok(!vistos.has(u), `${u} en dos partes`); vistos.set(u, s); }
+  for (const s of S.SECCIONES) for (const u of s.libros) { assert.ok(!vistos.has(u), `${u} en dos etapas`); vistos.set(u, s); }
   assert.equal(vistos.size, 66);
   for (const l of LIBROS) {
     const s = vistos.get(l.usfm);
-    assert.ok(s, `${l.usfm} sin parte`);
+    assert.ok(s, `${l.usfm} sin etapa`);
     assert.equal(s.t, l.n <= 39 ? 'at' : 'nt', l.usfm);
     assert.equal(S.testamentoDe(l.usfm), s.t);
     assert.equal(S.seccionDe(l.usfm), s.id);
   }
   assert.equal(S.SECCIONES.filter((s) => s.t === 'at').reduce((a, s) => a + s.libros.length, 0), 39);
-  /* en el orden de la Biblia: cada parte empieza despues de donde termino la anterior */
+  /* en el orden de la Biblia: los libros de cada etapa van en orden, y cada etapa empieza despues de la anterior */
   const nums = S.SECCIONES.map((s) => s.libros.map((u) => libroDe(u).n));
-  nums.forEach((ns, i) => { for (let j = 1; j < ns.length; j++) assert.ok(ns[j] > ns[j - 1]); if (i) assert.ok(ns[0] > nums[i - 1].at(-1)); });
+  nums.forEach((ns, i) => { for (let j = 1; j < ns.length; j++) assert.ok(ns[j] > ns[j - 1]); if (i) assert.ok(ns[0] > nums[i - 1][0]); });
 });
-ok('las cartas de Pablo: 13, en cuatro grupos (prision = Efesios, Filipenses, Colosenses y Filemon); Hebreos va en las generales', () => {
-  const pablo = S.SECCIONES.find((s) => s.id === 'pablo');
-  assert.equal(pablo.libros.length, 13);
-  const hijos = S.SUBSECCIONES.filter((x) => x.padre === 'pablo');
-  assert.deepEqual(hijos.flatMap((x) => x.libros).sort(), [...pablo.libros].sort());
-  assert.deepEqual(S.SUBSECCIONES.find((x) => x.id === 'pablo-prision').libros, ['EPH', 'PHP', 'COL', 'PHM']);
-  assert.equal(S.subseccionDe('PHM'), 'pablo-prision');
-  assert.equal(S.subseccionDe('1TI'), 'pablo-pastorales');
+ok('las cartas de Pablo son cuatro etapas (prision = Efesios, Filipenses, Colosenses y Filemon); Hebreos va en las generales', () => {
+  const pablo = S.SECCIONES.filter((s) => s.id.startsWith('pablo-'));
+  assert.equal(pablo.flatMap((s) => s.libros).length, 13);
+  assert.deepEqual(S.SECCIONES.find((x) => x.id === 'pablo-prision').libros, ['EPH', 'PHP', 'COL', 'PHM']);
+  assert.equal(S.seccionDe('PHM'), 'pablo-prision');
+  assert.equal(S.seccionDe('1TI'), 'pablo-pastorales');
   assert.equal(S.seccionDe('HEB'), 'generales');
-  assert.equal(S.subseccionDe('HEB'), null);
+  assert.equal(S.seccionDe('ACT'), 'hechos');
   assert.equal(S.testamentoDe('XYZ'), null);
   assert.equal(S.seccionDe(undefined), null);
+  assert.equal(S.SUBSECCIONES, undefined, 'ya no hay grupos dentro de una etapa');
+});
+ok('las familias (los corchetes grandes): Profetas junta mayores y menores; Cartas, de las grandes a las generales', () => {
+  assert.deepEqual(S.FAMILIAS.map((f) => [f.id, [...f.partes]]), [['profetas', ['mayores', 'menores']],
+    ['cartas', ['pablo-grandes', 'pablo-prision', 'pablo-tes', 'pablo-pastorales', 'generales']]]);
+  assert.equal(S.familiaDe('pablo-tes'), 'cartas');
+  assert.equal(S.familiaDe('menores'), 'profetas');
+  assert.equal(S.familiaDe('ley'), null);
+  assert.equal(S.familiaDe(undefined), null);
+  for (const f of S.FAMILIAS) for (const p of f.partes) assert.ok(S.SECCIONES.some((s) => s.id === p), p);
+});
+ok('corridas: la linea del mapa, un corchete por cada tramo seguido de una etapa (Filemon queda aparte, despues de Tito)', () => {
+  const c = S.corridas();
+  assert.equal(c.length, 14);
+  assert.deepEqual(c.flatMap((x) => x.libros), S.ORDEN, 'de punta a punta, los 66 en orden');
+  const prision = c.filter((x) => x.id === 'pablo-prision');
+  assert.deepEqual(prision.map((x) => [x.libros, x.segundo]), [[['EPH', 'PHP', 'COL'], false], [['PHM'], true]]);
+  assert.equal(c[c.findIndex((x) => x.id === 'pablo-pastorales') + 1].id, 'pablo-prision');
+  assert.equal(c.find((x) => x.id === 'evangelios').t, 'nt');
 });
 const cita = (r, p = 0) => ({ nota: { k: 'c', r }, paginas: [p] });
 const muestra = ['GEN.1.1', 'EXO.20.3', 'PSA.23', 'ISA.53.5', 'MAT.5.3', 'JHN.3.16', 'ROM.8.28', 'EPH.2.8-9', 'PHP.4.13', '1TI.3.16', 'HEB.11.1', 'REV.22.21'].map((r, i) => cita(r, i));
@@ -814,24 +833,25 @@ ok('gruposDeCitas: primero el Antiguo y despues el Nuevo, cada uno con sus filas
   /* una referencia que no se entiende (no deberia pasar) va al final, sin titulo */
   assert.deepEqual(IL.gruposDeCitas([cita('XYZ.1.1'), cita('GEN.1.1')]).map((x) => x.t), ['at', null]);
 });
-ok('filtrosDeCitas: solo las partes que el libro cita, en orden, con cuantas; los grupos de Pablo solo si hay cartas de Pablo', () => {
+ok('filtrosDeCitas: solo las etapas que el libro cita, en orden, con cuantas', () => {
   const f = IL.filtrosDeCitas(muestra);
   assert.deepEqual(f.testamentos, [{ t: 'at', n: 4 }, { t: 'nt', n: 8 }]);
-  assert.deepEqual(f.secciones.map((s) => s.id), ['ley', 'poesia', 'mayores', 'evangelios', 'pablo', 'generales', 'profecia']);
-  assert.equal(f.secciones.find((s) => s.id === 'pablo').n, 4);
-  assert.deepEqual(f.subsecciones.map((s) => [s.id, s.n]), [['pablo-grandes', 1], ['pablo-prision', 2], ['pablo-pastorales', 1]]);
-  assert.deepEqual(IL.filtrosDeCitas([cita('GEN.1.1')]).subsecciones, []);
-  assert.deepEqual(IL.filtrosDeCitas(null), { testamentos: [], secciones: [], subsecciones: [] });
+  assert.deepEqual(f.secciones.map((s) => s.id), ['ley', 'poesia', 'mayores', 'evangelios', 'pablo-grandes', 'pablo-prision', 'pablo-pastorales', 'generales', 'profecia']);
+  assert.equal(f.secciones.find((s) => s.id === 'pablo-prision').n, 2);
+  assert.deepEqual(IL.filtrosDeCitas(null), { testamentos: [], secciones: [] });
 });
-ok('filtrarCitas: por testamento, por parte y por grupo de Pablo; sin filtro, todas', () => {
+ok('filtrarCitas: por testamento, por etapa y por un solo libro; sin filtro, todas', () => {
   const r = (f) => IL.filtrarCitas(muestra, f).map((x) => x.nota.r);
   assert.equal(r({}).length, 12);
   assert.equal(r(null).length, 12);
   assert.deepEqual(r({ t: 'at' }), ['GEN.1.1', 'EXO.20.3', 'PSA.23', 'ISA.53.5']);
-  assert.deepEqual(r({ s: 'pablo' }), ['ROM.8.28', 'EPH.2.8-9', 'PHP.4.13', '1TI.3.16']);
   assert.deepEqual(r({ s: 'pablo-prision' }), ['EPH.2.8-9', 'PHP.4.13']);
   assert.deepEqual(r({ s: 'generales' }), ['HEB.11.1']);
   assert.deepEqual(r({ s: 'no-existe' }), []);
+  assert.deepEqual(r({ l: 'EPH' }), ['EPH.2.8-9']);
+  assert.deepEqual(r({ l: 'LEV' }), [], 'un libro sin citas: nada');
+  assert.deepEqual(r({ l: 'XYZ' }), []);
+  assert.deepEqual(r({ t: 'at', l: 'EPH' }), [], 'todo lo puesto tiene que cumplirse');
 });
 ok('ORDEN y librosDe: los 66 en el orden de la Biblia; un filtro da sus libros (testamento, parte, grupo o los dos)', () => {
   assert.equal(S.ORDEN.length, 66);
@@ -842,8 +862,10 @@ ok('ORDEN y librosDe: los 66 en el orden de la Biblia; un filtro da sus libros (
   assert.deepEqual(S.librosDe({ t: 'nt' }).slice(0, 2), ['MAT', 'MRK']);
   assert.deepEqual(S.librosDe({ s: 'ley' }), ['GEN', 'EXO', 'LEV', 'NUM', 'DEU']);
   assert.deepEqual(S.librosDe({ s: 'pablo-prision' }), ['EPH', 'PHP', 'COL', 'PHM']);
-  assert.deepEqual(S.librosDe({ t: 'at', s: 'pablo' }), [], 'una parte del NT con el AT elegido: nada');
+  assert.deepEqual(S.librosDe({ t: 'at', s: 'pablo-grandes' }), [], 'una etapa del NT con el AT elegido: nada');
   assert.deepEqual(S.librosDe({ s: 'no-existe' }), []);
+  assert.deepEqual(S.librosDe({ l: 'ROM' }), ['ROM']);
+  assert.deepEqual(S.librosDe({ l: 'XYZ' }), []);
 });
 ok('tramos: los libros seguidos se juntan (Efesios → Colosenses y Filemón)', () => {
   assert.deepEqual(S.tramos(['EPH', 'PHP', 'COL', 'PHM']), [['EPH', 'COL'], ['PHM', 'PHM']]);
@@ -857,6 +879,9 @@ ok('zoomDe: el testamento al que se acerca el mapa (el elegido, o el de la parte
   assert.equal(S.zoomDe({ s: 'pablo-tes' }), 'nt');
   assert.equal(S.zoomDe({ s: 'menores' }), 'at');
   assert.equal(S.zoomDe({ s: 'no-existe' }), null);
+  assert.equal(S.zoomDe({ l: 'GEN' }), 'at', 'un libro: al testamento de ese libro');
+  assert.equal(S.zoomDe({ l: 'REV' }), 'nt');
+  assert.equal(S.zoomDe({ l: 'XYZ' }), null);
 });
 ok('librosCitados: los libros que el libro cita, sin repetir', () => {
   assert.deepEqual([...IL.librosCitados(muestra)].slice(0, 3), ['GEN', 'EXO', 'PSA']);
@@ -866,10 +891,16 @@ ok('librosCitados: los libros que el libro cita, sin repetir', () => {
 ok('los nombres del filtro estan en espanol y en ingles', async () => {
   const { UI } = await cargar('src/i18n/ui.js');
   const claves = ['filtrar', 'todo', 'at', 'nt', 'atCorto', 'ntCorto', 'citasN', 'citasUna', 'quitarFiltro', 'cielo', 'toda', 'librosN',
-    'libroUno', 'citasCortoN', 'citaCorta', 'filtrarBoton', 'verTodo', 'verN', 'verUna', 'y', ...[...S.SECCIONES, ...S.SUBSECCIONES].map((s) => 's.' + s.id)];
+    'libroUno', 'citasCortoN', 'citaCorta', 'filtrarBoton', 'verTodo', 'verN', 'verUna', 'y', 'mapa', 'mapaAyuda', 'desliza', 'sinCitasCorto', 'noTiene',
+    ...S.SECCIONES.flatMap((s) => ['s.' + s.id, 'c.' + s.id]), ...S.FAMILIAS.map((f) => 'f.' + f.id)];
   for (const idioma of ['es', 'en']) for (const k of claves) assert.ok(UI[idioma]['lector.' + k], `${idioma} lector.${k}`);
   assert.equal(UI.es['lector.at'], 'Antiguo Testamento');
   assert.equal(UI.es['lector.s.pablo-prision'], 'Cartas de prisión');
+  /* los nombres que el aprobo (2026-12-11) */
+  assert.deepEqual(['historia', 'poesia', 'hechos', 'pablo-pastorales', 'profecia'].map((id) => UI.es['lector.s.' + id]), ['Historia', 'Poesía', 'Historia', 'Cartas pastorales', 'Profecía']);
+  assert.deepEqual(S.FAMILIAS.map((f) => UI.es['lector.f.' + f.id]), ['Profetas', 'Cartas']);
+  assert.ok(UI.es['lector.noTiene'].includes('{libro}'));
+  assert.equal(UI.es['lector.s.pablo'], undefined, '«Cartas de Pablo» ya no es una etapa');
 });
 ok('la hoja del Índice trae UN boton «Filtrar» antes de la lista y su «cielo» (un dialogo dentro de la hoja)', () => {
   const panels = fs.readFileSync(path.join(raiz, 'src/components/Panels.astro'), 'utf8');
@@ -887,11 +918,34 @@ ok('la hoja del Índice trae UN boton «Filtrar» antes de la lista y su «cielo
   assert.ok(!/lector__chip/.test(site), 'la tira de botones se fue');
   assert.match(site, /pon\(lz\('\[data-lector-cielo-cierra\]'\), tl\('cerrarHoja'\)\)/, 'la × del cielo tiene nombre');
 });
+ok('la linea se desliza: un control (slider) con su globo y sus corchetes, con el dedo, el raton y el teclado', () => {
+  const panels = fs.readFileSync(path.join(raiz, 'src/components/Panels.astro'), 'utf8');
+  const mapa = panels.slice(panels.indexOf('data-lector-mapa>'), panels.indexOf('data-lector-partes'));
+  const pista = (mapa.match(/<div class="lector__mapa-pista"[^>]*>/) || [''])[0];
+  for (const a of ['role="slider"', 'tabindex="0"', 'aria-valuemin="1"', 'data-lector-mapa-pista']) assert.ok(pista.includes(a), a + ' en ' + pista);
+  for (const d of ['data-lector-mapa-rio', 'data-lector-mapa-familias', 'data-lector-mapa-globo', 'data-lector-mapa-lectura']) assert.ok(mapa.includes(d), d);
+  assert.ok(!mapa.includes('lector__mapa-rotulo'), 'el rotulo de antes se fue');
+  assert.ok(!/<div class="lector__mapa" aria-hidden/.test(panels), 'el mapa ya no esta escondido de los lectores de pantalla');
+  const site = fs.readFileSync(path.join(raiz, 'src/scripts/site.js'), 'utf8');
+  assert.ok(!/SUBSECCIONES/.test(site), 'sin grupos de Pablo');
+  assert.match(site, /setPointerCapture\(/);
+  assert.match(site, /'pointercancel'/, 'si el dedo se va a desplazar la hoja, no se elige nada');
+  for (const k of ["'ArrowRight'", "'ArrowLeft'", "'Home'", "'End'"]) assert.ok(site.includes(k), k);
+  assert.match(site, /aria-valuetext/);
+  assert.match(site, /navigator\.vibrate &&|typeof navigator\.vibrate === 'function'/, 'el toquecito solo si el telefono lo tiene');
+  assert.match(site, /modIndice\.corridas\(\)|M\.corridas\(\)/);
+  assert.ok(pista.includes('aria-describedby="lector-mapa-ayuda"') && mapa.includes('id="lector-mapa-ayuda"'), 'dice como se usa con el teclado');
+  assert.match(site, /'lostpointercapture'/);
+  assert.match(site, /!e\.isPrimary/, 'un segundo dedo no elige');
+  /* code-reviewer (2026-12-11): salir de la linea sin elegir NO pinta de nuevo la lista (se perdia el foco y el clic) */
+  const volver = site.slice(site.indexOf('function volverAlElegido'), site.indexOf('function elegirLibro'));
+  assert.ok(volver.length > 50 && !/pintarCielo\(/.test(volver), 'volverAlElegido solo toca la linea');
+});
 ok('las letras: Young Serif solo en los testamentos, Bricolage en los pasajes, Montserrat en negrita en el filtro; sin dorado', () => {
   const css = fs.readFileSync(path.join(raiz, 'src/styles/base.css'), 'utf8');
   assert.match(css, /\.lector__testamento h4 \{[^}]*font-family: var\(--serif\)/);
   assert.match(css, /--l-filtro-letra: "Montserrat"/);
-  assert.match(css, /\.lector__filas\[data-citas\] \.lector__fila strong \{[^}]*font-family: var\(--sans\)/);
+  assert.match(css, /\.lector__filas\[data-citas\] \.lector__fila strong \{[^}]*font-family: var\(--sans\)[^}]*font-weight: 300/, 'Bricolage fina en los pasajes');
   const filtro = css.slice(css.indexOf('/* «Referencias bíblicas»: el boton'), css.indexOf('.lector__testamento h4'));
   assert.ok(filtro.length > 500, 'el bloque del filtro esta');
   assert.ok(!/--l-oro/.test(filtro), 'sin dorado en el filtro');

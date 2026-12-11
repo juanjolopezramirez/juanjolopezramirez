@@ -10,9 +10,9 @@ import { notaDeEnlace } from './notaEnPdf.js';
 export { tituloDeNota } from './notaEnPdf.js';
 import { deCanonica } from '../biblia/referencias.js';
 import { libroDe } from '../biblia/libros.js';
-import { SECCIONES, SUBSECCIONES, testamentoDe, seccionDe, subseccionDe } from '../biblia/secciones.js';
+import { SECCIONES, testamentoDe, seccionDe } from '../biblia/secciones.js';
 /* Lo que el cielo del filtro necesita (site.js lo pide por aqui, que ya llega con import() al abrir el Índice) */
-export { SECCIONES, SUBSECCIONES, ORDEN, librosDe, tramos, zoomDe } from '../biblia/secciones.js';
+export { SECCIONES, FAMILIAS, ORDEN, librosDe, tramos, corridas, zoomDe, testamentoDe, seccionDe, familiaDe } from '../biblia/secciones.js';
 export { nombreLibro } from '../biblia/libros.js';
 
 export const BUSCA_MIN = 2;
@@ -79,7 +79,7 @@ export function gruposDeCitas(citas) {
 }
 
 /* Lo que el filtro puede ofrecer para ESTE libro, con cuantas citas tiene cada cosa:
-   { testamentos: [{ t, n }], secciones: [{ id, t, n }], subsecciones: [{ id, padre, n }] }, todo en el orden de la Biblia */
+   { testamentos: [{ t, n }], secciones: [{ id, t, n }] }, todo en el orden de la Biblia */
 export function filtrosDeCitas(citas) {
   const cuenta = new Map();
   const sumar = (k) => { if (k) cuenta.set(k, (cuenta.get(k) || 0) + 1); };
@@ -87,24 +87,24 @@ export function filtrosDeCitas(citas) {
     const u = usfmDe(c);
     sumar(testamentoDe(u) && 't:' + testamentoDe(u));
     sumar(seccionDe(u));
-    sumar(subseccionDe(u));
   }
   return {
     testamentos: ['at', 'nt'].filter((t) => cuenta.has('t:' + t)).map((t) => ({ t, n: cuenta.get('t:' + t) })),
     secciones: SECCIONES.filter((s) => cuenta.has(s.id)).map((s) => ({ id: s.id, t: s.t, n: cuenta.get(s.id) })),
-    subsecciones: SUBSECCIONES.filter((s) => cuenta.has(s.id)).map((s) => ({ id: s.id, padre: s.padre, n: cuenta.get(s.id) })),
   };
 }
 
-/* filtro { t?: 'at' | 'nt', s?: id de parte o de grupo }; sin filtro, todas. Una parte que no existe no muestra nada. */
+/* filtro { t?: 'at' | 'nt', s?: id de etapa, l?: un libro (USFM) }; todo lo puesto se cumple; sin filtro, todas. Una etapa
+   o un libro que no existe no muestra nada. */
 export function filtrarCitas(citas, filtro) {
   const lista = Array.isArray(citas) ? citas : [];
-  const { t, s } = filtro || {};
-  if (!t && !s) return lista;
+  const { t, s, l } = filtro || {};
+  if (!t && !s && !l) return lista;
   return lista.filter((c) => {
     const u = usfmDe(c);
     if (t && testamentoDe(u) !== t) return false;
-    if (s && seccionDe(u) !== s && subseccionDe(u) !== s) return false;
+    if (s && seccionDe(u) !== s) return false;
+    if (l && u !== l) return false;
     return true;
   });
 }

@@ -399,9 +399,15 @@ const creditos = [...new Set(VIDEOS.map((v) => v.for).filter(Boolean))]
       </div>
       <div class="lector__cielo-cuerpo">
         <div class="lector__cielo-tes" data-lector-cielo-tes></div>
-        <div class="lector__mapa" aria-hidden="true" data-lector-mapa>
-          <div class="lector__mapa-rio" data-lector-mapa-rio></div>
-          <p class="lector__mapa-rotulo"><span data-lector-mapa-de></span><b data-lector-mapa-rango></b><span data-lector-mapa-a></span></p>
+        <!-- La linea de los 66 libros: se desliza con el dedo, el raton o las flechas (un slider); soltar o Enter elige el libro -->
+        <div class="lector__mapa" data-lector-mapa>
+          <p class="lector__mapa-lectura" aria-hidden="true" data-lector-mapa-lectura><b></b> <span></span></p>
+          <span class="sr-only" id="lector-mapa-ayuda" data-lector-mapa-ayuda></span>
+          <div class="lector__mapa-pista" role="slider" tabindex="0" aria-valuemin="1" aria-valuemax="66" aria-valuenow="1" aria-describedby="lector-mapa-ayuda" data-lector-mapa-pista>
+            <div class="lector__mapa-rio" data-lector-mapa-rio></div>
+            <div class="lector__mapa-familias" aria-hidden="true" data-lector-mapa-familias></div>
+            <div class="lector__mapa-globo" aria-hidden="true" data-lector-mapa-globo><b></b><small></small></div>
+          </div>
         </div>
         <ul class="lector__partes" data-lector-partes></ul>
       </div>
