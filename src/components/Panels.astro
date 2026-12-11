@@ -369,10 +369,46 @@ const creditos = [...new Set(VIDEOS.map((v) => v.for).filter(Boolean))]
         <input type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" maxlength="80" data-lector-busca />
       </label>
       <p class="sr-only" role="status" data-lector-busca-estado></p>
-      <!-- Solo en «Referencias bíblicas»: Todo · AT · NT y las partes de la Biblia que el libro cita (site.js, pintarFiltro) -->
-      <div class="lector__filtro" role="group" data-lector-filtro hidden></div>
+      <!-- Solo en «Referencias bíblicas»: UN boton «Filtrar» (un embudo) que abre el cielo de abajo; con un filtro puesto dice
+           cual («Cartas generales (NT)») y trae su × para quitarlo. A la derecha, cuantas referencias se ven (site.js, pintarFiltro) -->
+      <div class="lector__filtro" data-lector-filtro hidden>
+        <button class="lector__filtrar" type="button" aria-haspopup="dialog" aria-controls="lector-cielo" aria-expanded="false" data-lector-filtrar>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17l-6.5 7.6v5.6l-4 1.9v-7.5z" /></svg>
+          <span data-lector-filtrar-texto></span>
+        </button>
+        <button class="lector__filtrar-quita" type="button" data-lector-filtrar-quita hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+        </button>
+        <span class="lector__filtrar-n" data-lector-filtrar-n></span>
+      </div>
       <ul class="lector__filas" data-lector-filas></ul>
       <p class="lector__vacio" data-lector-vacio hidden></p>
+    </div>
+    <!-- EL CIELO DEL FILTRO: sube dentro de la hoja del Índice (en el cajon de escritorio, tambien). Arriba AT y NT; debajo
+         el mapa de los 66 libros (una rayita por libro, del Genesis al Apocalipsis: lo elegido se enciende de su primer libro
+         a su ultimo, y al elegir un testamento el mapa se acerca hasta que solo se ven sus libros); despues cada parte, de que
+         libro a que libro va y cuantas citas tiene. Nada cambia en la lista hasta «Ver N referencias». Lo llena site.js. -->
+    <div class="lector__cielo" id="lector-cielo" role="dialog" aria-modal="true" aria-labelledby="lector-cielo-t" data-lector-cielo>
+      <div class="lector__cielo-polvo" aria-hidden="true" data-lector-cielo-polvo></div>
+      <p class="sr-only" role="status" data-lector-cielo-estado></p>
+      <div class="lector__cielo-cab">
+        <h4 id="lector-cielo-t" data-lector-cielo-t></h4>
+        <button class="lector__redondo" type="button" data-lector-cielo-cierra>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      <div class="lector__cielo-cuerpo">
+        <div class="lector__cielo-tes" data-lector-cielo-tes></div>
+        <div class="lector__mapa" aria-hidden="true" data-lector-mapa>
+          <div class="lector__mapa-rio" data-lector-mapa-rio></div>
+          <p class="lector__mapa-rotulo"><span data-lector-mapa-de></span><b data-lector-mapa-rango></b><span data-lector-mapa-a></span></p>
+        </div>
+        <ul class="lector__partes" data-lector-partes></ul>
+      </div>
+      <div class="lector__cielo-pie">
+        <button class="lector__cielo-todo" type="button" data-lector-cielo-todo></button>
+        <button class="lector__cielo-ver" type="button" data-lector-cielo-ver></button>
+      </div>
     </div>
   </section>
   <!-- El sello, para que el guion lo copie en «Lo que es» y en la contratapa -->

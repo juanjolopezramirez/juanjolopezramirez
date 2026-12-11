@@ -937,6 +937,9 @@ function initBook() {
   const pestanas = [...s.panel.querySelectorAll('[data-pestana]')];
   const filasIndice = lz('[data-lector-filas]');
   const filtroIndice = lz('[data-lector-filtro]');
+  const filtrarBtn = lz('[data-lector-filtrar]');
+  const filtrarQuita = lz('[data-lector-filtrar-quita]');
+  const cielo = lz('[data-lector-cielo]');
   const vacioIndice = lz('[data-lector-vacio]');
   const cajaBusca = lz('[data-lector-buscar]');
   const campoBusca = lz('[data-lector-busca]');
@@ -946,6 +949,7 @@ function initBook() {
   let hojasLibro = [];        // el texto y los enlaces de cada pagina del libro abierto (pages.json o el enlace privado)
   let datosIndice = null;     // { palabras, citas }, armado la primera vez que se abre el indice de este libro
   let filtroCitas = { t: null, s: null };   // «Referencias bíblicas»: t 'at' | 'nt', s una parte o grupo (biblia/secciones.js). Cada libro vuelve a «Todo».
+  let cieloElegido = { t: null, s: null };  // lo que se va escogiendo en el cielo; pasa a filtroCitas solo con «Ver N referencias»
   let notasDelLibro = null;   // { d, c }: cuantas definiciones y citas trae el libro abierto (null: aun sin contar). Esconde las pestañas vacias.
   let modIndice = null;       // lector/indiceLector.js, cuando ya llego
   /* LAS NOTAS (lector/notaEnPdf.js): una palabra con definicion o una cita, dentro de un enlace del PDF. Se aceptan las del
@@ -3126,6 +3130,7 @@ function initBook() {
   function pintarIndice(foco) {
     pintarPestanas();
     filtroIndice.hidden = true;     // solo lo muestra «Referencias bíblicas» (pintarCitas), y solo si hay de donde escoger
+    filasIndice.removeAttribute('data-citas');
     cajaBusca.hidden = pestana !== 'buscar';
     if (pestana !== 'buscar') estadoBusca.textContent = '';
     tabpanel.toggleAttribute('data-buscar', pestana === 'buscar');
@@ -3152,17 +3157,19 @@ function initBook() {
     const conLetra = filas.map(([li, nota]) => [li, nota.ft, nota.wt]).filter(([li, f]) => li && f);
     if (conLetra.length) import('./lector/hojaNota.js').then((m) => conLetra.forEach(([li, f, w]) => { const s = li.querySelector('strong'); if (s && s.isConnected) m.ponerFuente(s, f, w); })).catch(() => {});
   }
-  /* «REFERENCIAS BÍBLICAS»: en el orden de la Biblia, con un titulo por testamento (en la serif) y, arriba, el filtro:
-     Todo · AT · NT y las partes que el libro cita (lector/indiceLector.js → biblia/secciones.js). Un filtro que este libro
-     ya no tiene vuelve a «Todo». */
+  /* «REFERENCIAS BÍBLICAS»: en el orden de la Biblia, con un titulo por testamento (en la serif), los pasajes en Bricolage y,
+     arriba, el boton «Filtrar» (lector/indiceLector.js → biblia/secciones.js). Un filtro que este libro ya no tiene vuelve a
+     «Todo». */
   function pintarCitas(citas) {
     const f = modIndice.filtrosDeCitas(citas);
     const hay = (id) => f.secciones.some((x) => x.id === id) || f.subsecciones.some((x) => x.id === id);
     if (filtroCitas.t && !f.testamentos.some((x) => x.t === filtroCitas.t)) filtroCitas = { t: null, s: null };
     if (filtroCitas.s && !hay(filtroCitas.s)) filtroCitas = { t: filtroCitas.t, s: null };
-    pintarFiltro(f);
-    const filas = [], conNota = [];
-    for (const g of modIndice.gruposDeCitas(modIndice.filtrarCitas(citas, filtroCitas))) {
+    const vistas = modIndice.filtrarCitas(citas, filtroCitas);
+    pintarFiltro(f, vistas.length);
+    filasIndice.toggleAttribute('data-citas', true);
+    const filas = [];
+    for (const g of modIndice.gruposDeCitas(vistas)) {
       if (g.t) {
         const li = h('li', 'lector__testamento');
         li.setAttribute('role', 'none');      // el titulo no cuenta como una fila de la lista
@@ -3171,63 +3178,217 @@ function initBook() {
         li.appendChild(t);
         filas.push(li);
       }
-      for (const c of g.filas) { const li = filaDeNota(c); filas.push(li); conNota.push([li, c.nota]); }
+      for (const c of g.filas) filas.push(filaDeNota(c));
     }
+    /* Todos los pasajes en Bricolage, iguales (lo pidio el): aqui no va la letra propia de cada nota (ponerLetras) */
     filasIndice.replaceChildren(...filas);
-    ponerLetras(conNota);
   }
-  /* Los botones del filtro. Se ve solo con dos partes o mas (con una sola no hay que escoger). AT y NT solo si el libro cita
-     de los dos. Con «Cartas de Pablo» elegida (o uno de sus grupos), sus grupos se abren justo despues de ella. */
-  function pintarFiltro(f) {
-    if (f.secciones.length < 2) { filtroIndice.replaceChildren(); return; }
+  /* EL BOTON «FILTRAR» (un embudo): se ve solo si hay de donde escoger (dos partes o mas, o dos grupos de Pablo). Con un
+     filtro puesto dice cual, con su testamento entre parentesis («Cartas generales (NT)»), y trae su × para quitarlo.
+     A la derecha, cuantas referencias se ven. Su letra (Montserrat en negrita) se pide la primera vez que hace falta. */
+  function pintarFiltro(f, n) {
+    if (f.secciones.length < 2 && f.subsecciones.length < 2) return;
+    pedirLetraFiltro();
     const { t, s } = filtroCitas;
-    const padreDe = (id) => (f.subsecciones.find((x) => x.id === id) || {}).padre || null;
-    const boton = (clave, texto, si, fn, sub) => {
-      const b = h('button', 'lector__chip' + (sub ? ' lector__chip--sub' : ''), texto);
-      b.type = 'button';
-      b.dataset.f = clave;
-      b.setAttribute('aria-pressed', String(si));
-      b.addEventListener('click', () => { fn(); elegirFiltro(clave); });
-      return b;
-    };
-    const chips = [boton('todo', tl('todo'), !t && !s, () => { filtroCitas = { t: null, s: null }; })];
-    if (f.testamentos.length > 1) {
-      for (const x of f.testamentos) {
-        chips.push(boton('t:' + x.t, tl(x.t + 'Corto'), t === x.t, () => { filtroCitas = { t: x.t, s: null }; }));
-        chips.at(-1).setAttribute('aria-label', tl(x.t + 'Corto') + ', ' + tl(x.t));   // empieza por lo que se ve (control por voz)
-      }
+    const texto = lz('[data-lector-filtrar-texto]');
+    if (!t && !s) texto.replaceChildren(tl('filtrarBoton'));
+    else {
+      texto.replaceChildren(h('span', 'sr-only', tl('filtrarBoton') + ': '), s ? tl('s.' + s) : tl(t + 'Corto'));
+      if (s) texto.append(' ', h('small', '', '(' + tl(modIndice.zoomDe(filtroCitas) + 'Corto') + ')'));
     }
-    for (const x of f.secciones) {
-      if (t && x.t !== t) continue;
-      const abierta = s === x.id || padreDe(s) === x.id;
-      chips.push(boton('s:' + x.id, tl('s.' + x.id), s === x.id, () => { filtroCitas = { t, s: s === x.id ? null : x.id }; }));
-      if (!abierta) continue;
-      const hijos = f.subsecciones.filter((y) => y.padre === x.id);
-      if (hijos.length < 2) continue;
-      for (const y of hijos) chips.push(boton('s:' + y.id, tl('s.' + y.id), s === y.id, () => { filtroCitas = { t, s: s === y.id ? x.id : y.id }; }, true));
-    }
-    filtroIndice.setAttribute('aria-label', tl('filtrar'));
-    filtroIndice.replaceChildren(...chips);
+    filtrarBtn.toggleAttribute('data-puesto', !!(t || s));
+    filtrarQuita.hidden = !(t || s);
+    filtrarQuita.setAttribute('aria-label', tl('quitarFiltro'));
+    lz('[data-lector-filtrar-n]').textContent = n === 1 ? tl('citasUna') : tl('citasN').replace('{n}', n);
     filtroIndice.hidden = false;
   }
-  /* Tras tocar un boton del filtro: la lista se vuelve a pintar desde arriba, el foco se queda en el boton (que es otro: el
-     filtro se pinto de nuevo), la tira se corre hasta el si hace falta y se dice cuantas referencias quedaron. */
-  function elegirFiltro(clave) {
+  let letraFiltro = false;
+  function pedirLetraFiltro() {
+    if (letraFiltro) return;
+    letraFiltro = true;
+    const l = d.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&display=swap';
+    l.referrerPolicy = 'no-referrer';
+    l.onerror = () => { l.remove(); letraFiltro = false; };   // si no llego, se pide otra vez la proxima
+    d.head.appendChild(l);
+  }
+  /* Poner un filtro (o quitarlo): la lista se pinta de nuevo desde arriba, el foco vuelve a «Filtrar» y se dice cuantas
+     referencias quedaron (en otra vuelta: pintarIndice vacio el aviso, y asi se anuncia aunque diga lo mismo que antes) */
+  function ponerFiltro(f) {
+    filtroCitas = { t: f.t || null, s: f.s || null };
+    cerrarCielo(true);
     pintarIndice();
     tabpanel.scrollTop = 0;
-    const botones = [...filtroIndice.children];
-    const b = botones.find((x) => x.dataset.f === clave) || botones.find((x) => x.dataset.f === 'todo');
-    if (b) {
-      b.focus({ preventScroll: true });
-      const r = b.getBoundingClientRect(), t = filtroIndice.getBoundingClientRect();
-      if (r.left < t.left) filtroIndice.scrollLeft -= t.left - r.left + 12;
-      else if (r.right > t.right) filtroIndice.scrollLeft += r.right - t.right + 12;
-    }
-    /* Despues de que pintarIndice lo vacio: en otra vuelta, para que se anuncie aunque diga lo mismo que antes */
+    if (!filtroIndice.hidden) filtrarBtn.focus({ preventScroll: true });
     const n = filasIndice.querySelectorAll('.lector__fila').length;
     const dicho = n === 1 ? tl('citasUna') : tl('citasN').replace('{n}', n);
     setTimeout(() => { if (indiceAbierto() && pestana === 'citas') estadoBusca.textContent = dicho; }, 60);
   }
+
+  /* EL CIELO DEL FILTRO: sube dentro de la hoja del Índice. Lo de detras queda quieto (inert) mientras esta abierto; Escape,
+     la × o «Ver …» lo cierran. Lo que se escoge aqui (cieloElegido) no toca la lista hasta «Ver N referencias». */
+  const cieloAbierto = () => cielo.classList.contains('is-abierta');
+  const detrasDelCielo = () => [hojaIndice.querySelector('.lector__hoja-cab'), lz('[data-lector-pestanas]'), tabpanel];
+  function abrirCielo() {
+    if (!modIndice || !datosIndice || cieloAbierto()) return;
+    cieloElegido = { ...filtroCitas };
+    pintarPolvo();
+    pintarCielo(false);
+    cielo.querySelector('.lector__cielo-cuerpo').scrollTop = 0;     // cada vez desde arriba
+    cielo.classList.add('is-abierta');
+    filtrarBtn.setAttribute('aria-expanded', 'true');
+    detrasDelCielo().forEach((x) => { if (x) x.inert = true; });
+    lz('[data-lector-cielo-cierra]').focus({ preventScroll: true });
+  }
+  function cerrarCielo(sinFoco) {
+    if (!cieloAbierto()) return;
+    cielo.classList.remove('is-abierta');
+    filtrarBtn.setAttribute('aria-expanded', 'false');
+    detrasDelCielo().forEach((x) => { if (x) x.inert = false; });
+    if (!sinFoco && !filtroIndice.hidden) filtrarBtn.focus({ preventScroll: true });
+  }
+  /* Polvo de estrellas: puntitos que titilan despacio, siempre en los mismos sitios (decorado, detras de todo) */
+  function pintarPolvo() {
+    const polvo = lz('[data-lector-cielo-polvo]');
+    if (polvo.firstChild) return;
+    let semilla = 7;
+    const azar = () => ((semilla = (semilla * 9301 + 49297) % 233280) / 233280);
+    for (let k = 0; k < 40; k++) {
+      const p = h('i');
+      p.style.left = (azar() * 100).toFixed(1) + '%';
+      p.style.top = (azar() * 62).toFixed(1) + '%';
+      p.style.animationDelay = (azar() * 4.5).toFixed(2) + 's';
+      if (azar() > 0.8) p.dataset.grande = '';
+      polvo.appendChild(p);
+    }
+  }
+  /* El rio de los 66 libros: se arma una vez (por idioma) y despues solo cambian sus marcas, para que el zoom y el encendido
+     corran (un elemento nuevo no tiene de donde animarse) */
+  function rioDelMapa() {
+    const rio = lz('[data-lector-mapa-rio]');
+    if (rio.firstChild && rio.dataset.lang === lectorLang) return rio;
+    rio.dataset.lang = lectorLang;
+    const P = modIndice.SECCIONES;
+    rio.replaceChildren(...P.map((p, i) => {
+      const g = h('div', 'lector__mapa-g');
+      g.dataset.t = p.t;
+      g.style.setProperty('--n', p.libros.length);
+      if (i && p.t !== P[i - 1].t) g.dataset.otro = '';     // el hueco grande entre el Antiguo y el Nuevo
+      for (const u of p.libros) {
+        const e = h('i', 'lector__estrella');
+        e.dataset.u = u;
+        e.title = modIndice.nombreLibro(u, lectorLang);
+        g.appendChild(e);
+      }
+      return g;
+    }));
+    return rio;
+  }
+  function pintarCielo(barrido) {
+    const M = modIndice, citas = datosIndice.citas, el = cieloElegido;
+    const cuantas = (f) => M.filtrarCitas(citas, f).length;
+    const nombre = (u) => M.nombreLibro(u, lectorLang);
+    const deA = (libros) => M.tramos(libros).map(([a, b]) => (a === b ? nombre(a) : nombre(a) + ' → ' + nombre(b))).join(' ' + tl('y') + ' ');
+    const libros = (n) => (n === 1 ? tl('libroUno') : tl('librosN').replace('{n}', n));
+    const citasTxt = (n) => (n === 1 ? tl('citaCorta') : tl('citasCortoN').replace('{n}', n));
+    lz('[data-lector-cielo-t]').textContent = tl('cielo');
+    /* AT y NT: dos tarjetas. Las letras grandes en Montserrat; el nombre entero, en la serif */
+    lz('[data-lector-cielo-tes]').replaceChildren(...['at', 'nt'].map((t) => {
+      const n = cuantas({ t }), ls = M.librosDe({ t });
+      const b = h('button', 'lector__cielo-t');
+      b.type = 'button';
+      b.dataset.f = 't:' + t;
+      b.setAttribute('aria-pressed', String(el.t === t));
+      b.disabled = !n;
+      b.append(h('b', '', tl(t + 'Corto')), h('span', '', tl(t)), h('small', '', deA(ls) + ' · ' + libros(ls.length) + ' · ' + citasTxt(n)));
+      b.addEventListener('click', () => elegirEnCielo(el.t === t ? { t: null, s: null } : { t, s: null }, b.dataset.f));
+      return b;
+    }));
+    /* El mapa: se acerca al testamento elegido (o al de la parte elegida); lo elegido se enciende de su primer libro al
+       ultimo, uno tras otro; los libros que este libro cita brillan mas */
+    const zoom = M.zoomDe(el);
+    const luz = new Set(el.t || el.s ? M.librosDe(el) : []);
+    const citados = modIndice.librosCitados(citas);
+    let k = 0;
+    for (const e of rioDelMapa().children) for (const x of e.children) {
+      const si = luz.has(x.dataset.u);
+      x.toggleAttribute('data-citado', citados.has(x.dataset.u));
+      x.style.setProperty('--d', si && barrido ? (k++ * 16) + 'ms' : '0ms');
+      x.toggleAttribute('data-luz', si);
+    }
+    const mapa = lz('[data-lector-mapa]');
+    if (zoom) mapa.dataset.zoom = zoom; else mapa.removeAttribute('data-zoom');
+    const vis = zoom ? M.librosDe({ t: zoom }) : M.ORDEN;
+    lz('[data-lector-mapa-de]').textContent = nombre(vis[0]);
+    lz('[data-lector-mapa-a]').textContent = nombre(vis.at(-1));
+    lz('[data-lector-mapa-rango]').textContent = (el.s ? tl('s.' + el.s) : el.t ? tl(el.t) : tl('toda')) + ' · ' + libros(luz.size || 66);
+    /* Las partes (las del testamento elegido; sin elegir, todas): nombre (testamento), de que libro a que libro, cuantas
+       citas y una barrita de donde quedan en su testamento. «Cartas de Pablo» elegida abre sus cuatro grupos */
+    const filaParte = (p, t, sub) => {
+      const n = cuantas({ t: el.t, s: p.id });
+      const b = h('button', 'lector__parte' + (sub ? ' lector__parte--sub' : ''));
+      b.type = 'button';
+      b.dataset.f = 's:' + p.id;
+      b.setAttribute('aria-pressed', String(el.s === p.id));
+      b.disabled = !n;
+      const nom = h('span', 'lector__parte-n', tl('s.' + p.id));
+      if (!sub) nom.append(' ', h('small', '', '(' + tl(t + 'Corto') + ')'));
+      const c = h('span', 'lector__parte-c', n ? String(n) : '–');
+      c.setAttribute('aria-hidden', 'true');
+      const barra = h('span', 'lector__parte-barra');
+      barra.setAttribute('aria-hidden', 'true');
+      const suyo = M.librosDe({ t });
+      for (const [a, z] of M.tramos(p.libros)) {
+        const i0 = suyo.indexOf(a), i1 = suyo.indexOf(z);
+        const raya = h('i');
+        raya.style.left = (i0 / suyo.length * 100).toFixed(2) + '%';
+        raya.style.width = Math.max(2.5, (i1 - i0 + 1) / suyo.length * 100).toFixed(2) + '%';
+        barra.appendChild(raya);
+      }
+      b.append(nom, h('span', 'lector__parte-de', deA(p.libros)), c, h('span', 'sr-only', ', ' + citasTxt(n)), barra);
+      b.addEventListener('click', () => {
+        const padre = (M.SUBSECCIONES.find((x) => x.id === p.id) || {}).padre || null;
+        elegirEnCielo({ t: el.t, s: el.s === p.id ? padre : p.id }, b.dataset.f);
+      });
+      const li = h('li');
+      li.appendChild(b);
+      return li;
+    };
+    const filas = [];
+    for (const p of M.SECCIONES) {
+      if (el.t && p.t !== el.t) continue;
+      filas.push(filaParte(p, p.t, false));
+      const hijos = M.SUBSECCIONES.filter((x) => x.padre === p.id);
+      if (!hijos.length || !(el.s === p.id || hijos.some((x) => x.id === el.s))) continue;
+      const ul = h('ul');
+      hijos.forEach((x) => ul.appendChild(filaParte(x, p.t, true)));
+      const li = h('li', 'lector__partes-sub');
+      li.appendChild(ul);
+      filas.push(li);
+    }
+    lz('[data-lector-partes]').replaceChildren(...filas);
+    const n = cuantas(el);
+    lz('[data-lector-cielo-ver]').textContent = n === 1 ? tl('verUna') : tl('verN').replace('{n}', n);
+    lz('[data-lector-cielo-todo]').textContent = tl('verTodo');
+    return n;
+  }
+  /* Escoger dentro del cielo: se pinta de nuevo, el foco se queda en lo tocado (que es otro boton) y se dice cuantas
+     referencias se verian */
+  function elegirEnCielo(f, clave) {
+    cieloElegido = f;
+    const n = pintarCielo(true);
+    const b = [...cielo.querySelectorAll('[data-f]')].find((x) => x.dataset.f === clave && !x.disabled);
+    (b || lz('[data-lector-cielo-cierra]')).focus({ preventScroll: true });
+    const estado = lz('[data-lector-cielo-estado]');
+    estado.textContent = '';
+    setTimeout(() => { if (cieloAbierto()) estado.textContent = n === 1 ? tl('verUna') : tl('verN').replace('{n}', n); }, 60);
+  }
+  filtrarBtn.addEventListener('click', abrirCielo);
+  filtrarQuita.addEventListener('click', () => ponerFiltro({}));
+  lz('[data-lector-cielo-cierra]').addEventListener('click', () => cerrarCielo());
+  lz('[data-lector-cielo-ver]').addEventListener('click', () => ponerFiltro(cieloElegido));
+  lz('[data-lector-cielo-todo]').addEventListener('click', () => ponerFiltro({}));
   async function cargarIndice() {
     if (!modIndice) modIndice = await import('./lector/indiceLector.js');
     if (!datosIndice) {
@@ -3256,6 +3417,7 @@ function initBook() {
   function cerrarIndice(sinFoco) {
     if (!indiceAbierto()) return;
     clearTimeout(buscaTimer);
+    cerrarCielo(true);
     hojaIndice.classList.remove('is-abierta');
     hojaFondo.classList.remove('is-abierta', 'is-indice');
     indiceBtn.setAttribute('aria-expanded', 'false');
@@ -3764,6 +3926,7 @@ function initBook() {
     indiceBtn.title = tl('indiceAyuda');
     lz('#lector-indice-t').textContent = tl('indice');
     pon(lz('[data-lector-indice-cierra]'), tl('cerrarHoja'));
+    pon(lz('[data-lector-cielo-cierra]'), tl('cerrarHoja'));     // la × del cielo del filtro
     pestanas.forEach((b) => { b.textContent = tl(b.dataset.pestana); });
     tabpanel.setAttribute('aria-label', tl('indice'));
     campoBusca.placeholder = tl('buscarCampo');
@@ -4013,6 +4176,7 @@ function initBook() {
     else if (eligeAbierto()) cerrarElige(true);
     else if (notaAbierta()) hojaNota.cerrar();
     else if (infoAbierta()) hojaInfo.cerrar();
+    else if (cieloAbierto()) cerrarCielo();
     else if (indiceAbierto()) {
       /* En el campo de buscar, el primer Escape borra lo escrito; el siguiente cierra el indice */
       if (d.activeElement === campoBusca && campoBusca.value) { campoBusca.value = ''; pintarBusqueda(); }

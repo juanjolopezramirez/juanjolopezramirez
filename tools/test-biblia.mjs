@@ -833,23 +833,73 @@ ok('filtrarCitas: por testamento, por parte y por grupo de Pablo; sin filtro, to
   assert.deepEqual(r({ s: 'generales' }), ['HEB.11.1']);
   assert.deepEqual(r({ s: 'no-existe' }), []);
 });
+ok('ORDEN y librosDe: los 66 en el orden de la Biblia; un filtro da sus libros (testamento, parte, grupo o los dos)', () => {
+  assert.equal(S.ORDEN.length, 66);
+  assert.deepEqual(S.ORDEN, LIBROS.map((l) => l.usfm));
+  assert.equal(S.librosDe({}).length, 66);
+  assert.equal(S.librosDe(null).length, 66);
+  assert.equal(S.librosDe({ t: 'at' }).length, 39);
+  assert.deepEqual(S.librosDe({ t: 'nt' }).slice(0, 2), ['MAT', 'MRK']);
+  assert.deepEqual(S.librosDe({ s: 'ley' }), ['GEN', 'EXO', 'LEV', 'NUM', 'DEU']);
+  assert.deepEqual(S.librosDe({ s: 'pablo-prision' }), ['EPH', 'PHP', 'COL', 'PHM']);
+  assert.deepEqual(S.librosDe({ t: 'at', s: 'pablo' }), [], 'una parte del NT con el AT elegido: nada');
+  assert.deepEqual(S.librosDe({ s: 'no-existe' }), []);
+});
+ok('tramos: los libros seguidos se juntan (Efesios → Colosenses y Filemón)', () => {
+  assert.deepEqual(S.tramos(['EPH', 'PHP', 'COL', 'PHM']), [['EPH', 'COL'], ['PHM', 'PHM']]);
+  assert.deepEqual(S.tramos(['ACT']), [['ACT', 'ACT']]);
+  assert.deepEqual(S.tramos(['MAL', 'MAT']), [['MAL', 'MAT']], 'de un testamento al otro sigue siendo seguido');
+  assert.deepEqual(S.tramos([]), []);
+});
+ok('zoomDe: el testamento al que se acerca el mapa (el elegido, o el de la parte elegida)', () => {
+  assert.equal(S.zoomDe({}), null);
+  assert.equal(S.zoomDe({ t: 'at' }), 'at');
+  assert.equal(S.zoomDe({ s: 'pablo-tes' }), 'nt');
+  assert.equal(S.zoomDe({ s: 'menores' }), 'at');
+  assert.equal(S.zoomDe({ s: 'no-existe' }), null);
+});
+ok('librosCitados: los libros que el libro cita, sin repetir', () => {
+  assert.deepEqual([...IL.librosCitados(muestra)].slice(0, 3), ['GEN', 'EXO', 'PSA']);
+  assert.equal(IL.librosCitados([cita('MAT.5.3'), cita('MAT.6.9')]).size, 1);
+  assert.equal(IL.librosCitados(null).size, 0);
+});
 ok('los nombres del filtro estan en espanol y en ingles', async () => {
   const { UI } = await cargar('src/i18n/ui.js');
-  const claves = ['filtrar', 'todo', 'at', 'nt', 'atCorto', 'ntCorto', 'citasN', 'citasUna', ...[...S.SECCIONES, ...S.SUBSECCIONES].map((s) => 's.' + s.id)];
+  const claves = ['filtrar', 'todo', 'at', 'nt', 'atCorto', 'ntCorto', 'citasN', 'citasUna', 'quitarFiltro', 'cielo', 'toda', 'librosN',
+    'libroUno', 'citasCortoN', 'citaCorta', 'filtrarBoton', 'verTodo', 'verN', 'verUna', 'y', ...[...S.SECCIONES, ...S.SUBSECCIONES].map((s) => 's.' + s.id)];
   for (const idioma of ['es', 'en']) for (const k of claves) assert.ok(UI[idioma]['lector.' + k], `${idioma} lector.${k}`);
   assert.equal(UI.es['lector.at'], 'Antiguo Testamento');
   assert.equal(UI.es['lector.s.pablo-prision'], 'Cartas de prisión');
 });
-ok('la hoja del Índice trae el filtro justo antes de la lista, y site.js lo arma con filtrosDeCitas', () => {
+ok('la hoja del Índice trae UN boton «Filtrar» antes de la lista y su «cielo» (un dialogo dentro de la hoja)', () => {
   const panels = fs.readFileSync(path.join(raiz, 'src/components/Panels.astro'), 'utf8');
   const panel = panels.slice(panels.indexOf('data-lector-tabpanel'), panels.indexOf('data-lector-filas'));
-  assert.match(panel, /<div class="lector__filtro" role="group"[^>]*data-lector-filtro hidden/);
+  assert.match(panel, /<div class="lector__filtro"[^>]*data-lector-filtro hidden/);
+  const boton = (panel.match(/<button class="lector__filtrar"[^>]*>/) || [''])[0];
+  assert.ok(/aria-haspopup="dialog"/.test(boton) && /aria-controls="lector-cielo"/.test(boton) && /data-lector-filtrar\b/.test(boton), boton);
+  assert.match(panel, /<path d="M3\.5 5h17/, 'el embudo, no una estrella');
+  const hoja = panels.slice(panels.indexOf('id="lector-indice"'), panels.indexOf('<template id="book-mark"'));
+  assert.match(hoja, /class="lector__cielo" id="lector-cielo" role="dialog" aria-modal="true" aria-labelledby="lector-cielo-t"/);
+  for (const d of ['data-lector-cielo-cierra', 'data-lector-cielo-tes', 'data-lector-mapa', 'data-lector-partes', 'data-lector-cielo-todo', 'data-lector-cielo-ver']) assert.ok(hoja.includes(d), d);
   const site = fs.readFileSync(path.join(raiz, 'src/scripts/site.js'), 'utf8');
-  for (const f of ['filtrosDeCitas', 'filtrarCitas', 'gruposDeCitas']) assert.match(site, new RegExp(`modIndice\\.${f}\\(`));
+  for (const f of ['filtrosDeCitas', 'filtrarCitas', 'gruposDeCitas', 'librosCitados']) assert.match(site, new RegExp(`modIndice\\.${f}\\(`));
+  assert.match(site, /else if \(cieloAbierto\(\)\) cerrarCielo\(\);\s*else if \(indiceAbierto\(\)\)/, 'Escape cierra primero el cielo');
+  assert.ok(!/lector__chip/.test(site), 'la tira de botones se fue');
+  assert.match(site, /pon\(lz\('\[data-lector-cielo-cierra\]'\), tl\('cerrarHoja'\)\)/, 'la × del cielo tiene nombre');
+});
+ok('las letras: Young Serif solo en los testamentos, Bricolage en los pasajes, Montserrat en negrita en el filtro; sin dorado', () => {
   const css = fs.readFileSync(path.join(raiz, 'src/styles/base.css'), 'utf8');
   assert.match(css, /\.lector__testamento h4 \{[^}]*font-family: var\(--serif\)/);
-  const chips = css.slice(css.indexOf('.lector__filtro'), css.indexOf('.lector__testamento'));
-  assert.ok(chips.length > 0 && !/--l-oro/.test(chips), 'sin dorado en el filtro');
+  assert.match(css, /--l-filtro-letra: "Montserrat"/);
+  assert.match(css, /\.lector__filas\[data-citas\] \.lector__fila strong \{[^}]*font-family: var\(--sans\)/);
+  const filtro = css.slice(css.indexOf('/* «Referencias bíblicas»: el boton'), css.indexOf('.lector__testamento h4'));
+  assert.ok(filtro.length > 500, 'el bloque del filtro esta');
+  assert.ok(!/--l-oro/.test(filtro), 'sin dorado en el filtro');
+  assert.ok(!/font-family: var\(--serif\)/.test(filtro.replace(/\.lector__cielo-t span \{[^}]*\}/, '')), 'la serif solo en el nombre del testamento');
+  assert.match(css, /\.lector__mapa\[data-zoom="at"\] \.lector__mapa-g\[data-t="nt"\]/, 'el zoom del AT esconde el NT');
+  assert.match(css, /\.lector__mapa\[data-zoom="nt"\] \.lector__mapa-g\[data-t="at"\]/, 'y el del NT esconde el AT');
+  const site = fs.readFileSync(path.join(raiz, 'src/scripts/site.js'), 'utf8');
+  assert.match(site, /fonts\.googleapis\.com\/css2\?family=Montserrat:wght@700;800&display=swap/);
 });
 
 await Promise.all(pendientes);

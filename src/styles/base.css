@@ -5226,6 +5226,9 @@ main:has(> .camino:last-child) + .site-footer .site-footer__meta { color: rgb(24
   --l-velo-2: rgb(241 239 233 / .2);
   --l-riel: rgb(241 239 233 / .26);         /* lo que falta de la barra */
   --l-tenue: #B9C2B6;                       /* letra de segundo orden */
+  --l-luz: #FFF6DC;                         /* la luz del cielo del filtro: casi blanca, tibia (de dia, la tinta) */
+  --l-brillo: rgb(255 246 220 / .7);        /* su resplandor (de dia, ninguno) */
+  --l-polvo: .55;                           /* lo mas que brilla el polvo de estrellas */
   --l-oro: var(--ring-300);                 /* el oro que marca: fino sobre oscuro, hondo sobre claro */
   --l-mal: #E58A6B;                         /* «ese numero no»: un barro claro sobre el pinar (5.9:1), hondo sobre el papel */
   --l-lleno-sobre: #FFFFFF;                 /* un boton lleno al pasar por encima: un paso mas lejos del fondo */
@@ -5241,6 +5244,7 @@ main:has(> .camino:last-child) + .site-footer .site-footer__meta { color: rgb(24
 }
 /* El tema claro: el mismo mecanismo que el resto del sitio (tokens.css). Elegir oscuro gana siempre. */
 html[data-tema="claro"] .book-panel[data-lector] {
+  --l-luz: #16231A; --l-brillo: rgb(22 35 26 / 0); --l-polvo: .12;
   --l-fondo: #E7E4DB; --l-tinta: #16231A; --l-sobre: #F4F2EC; --l-noche: #F6F3EA;
   --l-hilo: rgb(22 35 26 / .18); --l-velo: rgb(22 35 26 / .07); --l-velo-2: rgb(22 35 26 / .14);
   --l-riel: rgb(22 35 26 / .2); --l-tenue: #55625A; --l-oro: var(--ring-700);
@@ -5248,6 +5252,7 @@ html[data-tema="claro"] .book-panel[data-lector] {
 }
 @media (prefers-color-scheme: light) {
   html:not([data-tema="oscuro"]) .book-panel[data-lector] {
+    --l-luz: #16231A; --l-brillo: rgb(22 35 26 / 0); --l-polvo: .12;
     --l-fondo: #E7E4DB; --l-tinta: #16231A; --l-sobre: #F4F2EC; --l-noche: #F6F3EA;
     --l-hilo: rgb(22 35 26 / .18); --l-velo: rgb(22 35 26 / .07); --l-velo-2: rgb(22 35 26 / .14);
     --l-riel: rgb(22 35 26 / .2); --l-tenue: #55625A; --l-oro: var(--ring-700);
@@ -5659,41 +5664,160 @@ button.lector__idioma-actual:hover, .lector__idioma-actual[aria-expanded="true"]
 .lector__fila mark { padding: 0 .1em; border-radius: 3px; background: color-mix(in srgb, var(--l-oro) 26%, transparent); color: var(--l-tinta); font-weight: 600; }
 .lector__fila-nota { padding: .75rem .65rem 0; font-size: .82rem; line-height: 1.45; color: var(--l-tenue); }
 .lector__vacio { margin: 1.1rem .65rem; max-width: 32ch; font-size: .95rem; line-height: 1.5; color: var(--l-tenue); text-wrap: pretty; }
-/* «Referencias bíblicas»: el filtro (Todo · AT · NT y las partes que el libro cita) y un titulo por testamento.
-   Los botones son de tinta: el elegido se llena, sin oro (el oro es del hilo de la pestaña y de lo que se corrige).
-   La tira es una sola linea que se desliza, como las pestañas, y se queda arriba al bajar por la lista. */
-.lector__filtro {
-  position: sticky; top: -.35rem; z-index: 1;
-  display: flex; gap: .4rem;
-  margin: -.35rem -.6rem 0; padding: .55rem .6rem .5rem;
-  background: var(--l-noche);
-  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
-}
+/* «Referencias bíblicas»: el boton «Filtrar» (un embudo) y su cielo, y un titulo por testamento.
+   Letras: Montserrat en negrita para lo que se escoge (jerarquia), la del sitio para lo de segundo orden y los pasajes; la
+   serif SOLO en el nombre del testamento. Sin oro: el oro es del hilo de la pestaña y de lo que se corrige. La luz del cielo
+   es --l-luz (casi blanca de noche, la tinta de dia). Montserrat la pide site.js (pedirLetraFiltro) al hacer falta. */
+.lector__hoja--indice { --l-filtro-letra: "Montserrat", var(--sans); }
+.lector__filtro { display: flex; align-items: center; gap: .5rem; padding: .3rem 0 .45rem; }
 .lector__filtro[hidden] { display: none; }
-.lector__filtro::-webkit-scrollbar { display: none; }
-.lector__hoja .lector__chip {
-  flex: none; min-height: var(--l-toque); padding: 0 .95rem;
+.book-panel[data-lector] .lector__filtrar {
+  display: inline-flex; align-items: center; gap: .55rem; min-width: 0;
+  min-height: var(--l-toque); padding: 0 1.05rem 0 .85rem;
   border: 1px solid var(--l-riel); border-radius: 999px;
-  background: transparent; color: var(--l-tinta);
-  font-size: .85rem; font-weight: 500; white-space: nowrap;
-  transition: background-color .2s var(--ease), color .2s var(--ease), border-color .2s var(--ease);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--l-luz) 7%, transparent), transparent);
+  color: var(--l-tinta);
+  font-family: var(--l-filtro-letra); font-size: .86rem; font-weight: 700; letter-spacing: .01em; white-space: nowrap;
+  transition: border-color .2s var(--ease), background-color .2s var(--ease), color .2s var(--ease);
 }
-.lector__hoja .lector__chip:hover { background: var(--l-velo); }
-.lector__hoja .lector__chip[aria-pressed="true"] { border-color: var(--l-tinta); background: var(--l-tinta); color: var(--l-noche); font-weight: 600; }
-/* Los grupos de las cartas de Pablo, recien abiertos despues de su parte: mas chicos y sobre un velo, para que se lean
-   como parte de ella */
-.lector__hoja .lector__chip--sub { padding: 0 .8rem; border-color: transparent; background: var(--l-velo); font-size: .8rem; }
-.book-panel[data-lector] .lector__chip:focus-visible { outline-offset: 2px; }
-/* En el cajon de la derecha (820 px o mas) la tira no se desliza (con raton no hay como): los botones bajan a otra linea;
-   con raton, un poco mas bajos */
-@media (min-width: 820px) {
-  .lector__filtro { position: static; flex-wrap: wrap; }   /* en varias lineas no se queda pegada arriba: se iria el alto */
+.book-panel[data-lector] .lector__filtrar:hover { border-color: color-mix(in srgb, var(--l-tinta) 55%, transparent); }
+.lector__filtrar svg { flex: none; width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.lector__filtrar span { overflow: hidden; text-overflow: ellipsis; }
+.lector__filtrar small { font-size: .74rem; font-weight: 700; opacity: .7; }
+.book-panel[data-lector] .lector__filtrar[data-puesto] { border-color: var(--l-tinta); background: var(--l-tinta); color: var(--l-noche); }
+.book-panel[data-lector] .lector__filtrar-quita {
+  display: grid; place-items: center; flex: none;
+  width: var(--l-toque); height: var(--l-toque); padding: 0;
+  border: 0; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1px var(--l-hilo); color: var(--l-tenue);
+  transition: background-color .2s var(--ease), color .2s var(--ease);
 }
-/* En el telefono la tira se queda arriba: lo que el teclado enfoca no se esconde debajo de ella */
-.lector__tabpanel:has(> .lector__filtro:not([hidden])) { scroll-padding-top: 4.5rem; }
-@media (min-width: 820px) and (pointer: fine) {
-  .lector__hoja .lector__chip { min-height: 2.25rem; }
+.book-panel[data-lector] .lector__filtrar-quita[hidden] { display: none; }
+.book-panel[data-lector] .lector__filtrar-quita:hover { background: var(--l-velo); color: var(--l-tinta); }
+.lector__filtrar-quita svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.lector__filtrar-n { margin-left: auto; padding-right: .5rem; font-size: .78rem; font-weight: 500; color: var(--l-tenue); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Los pasajes citados, todos en Bricolage (la letra del sitio): en esta pestaña no se pone la letra propia de cada nota */
+.lector__filas[data-citas] .lector__fila strong { font-family: var(--sans); font-weight: 600; letter-spacing: -.01em; }
+
+/* EL CIELO: sube dentro de la hoja (en el cajon de escritorio, tambien) y la tapa entera */
+.book-panel[data-lector] .lector__cielo {
+  position: absolute; inset: 0; z-index: 3;
+  display: flex; flex-direction: column;
+  border-radius: inherit; overflow: hidden;
+  color: var(--l-tinta);
+  background:
+    radial-gradient(120% 55% at 12% 0%, color-mix(in srgb, #96D2B9 16%, transparent), transparent 62%),
+    radial-gradient(90% 45% at 100% 12%, color-mix(in srgb, #78AADC 11%, transparent), transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--l-noche) 82%, #2F5A41), var(--l-fondo) 78%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--l-luz) 14%, transparent);
+  translate: 0 102%; visibility: hidden;
+  transition: translate .5s var(--l-sale), visibility 0s linear .5s;
 }
+.book-panel[data-lector] .lector__cielo.is-abierta { translate: 0 0; visibility: visible; transition-delay: 0s; }
+.lector__cielo-polvo { position: absolute; inset: 0; pointer-events: none; }
+.lector__cielo-polvo i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: var(--l-luz); opacity: 0; animation: lector-titila 4.5s ease-in-out infinite; }
+.lector__cielo-polvo i[data-grande] { width: 3px; height: 3px; }
+.lector__cielo:not(.is-abierta) .lector__cielo-polvo i { animation-play-state: paused; }
+@keyframes lector-titila { 0%, 100% { opacity: calc(var(--l-polvo) * .15); } 50% { opacity: var(--l-polvo); } }
+.lector__cielo-cab { position: relative; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 1rem .6rem .35rem 1.25rem; }
+.lector__cielo-cab h4 { margin: 0; font-family: var(--l-filtro-letra); font-size: 1.15rem; font-weight: 800; line-height: 1.25; letter-spacing: -.01em; color: inherit; text-wrap: balance; }
+.lector__cielo-cuerpo { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .35rem 1rem 1rem; }
+/* AT y NT: dos tarjetas; la elegida se enciende */
+.lector__cielo-tes { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.book-panel[data-lector] .lector__cielo-t {
+  position: relative; overflow: hidden;
+  display: grid; align-content: start; gap: .1rem;
+  padding: .85rem .85rem .75rem; text-align: left;
+  border: 1px solid var(--l-hilo); border-radius: 1.1rem;
+  background: color-mix(in srgb, var(--l-luz) 3%, transparent); color: var(--l-tinta);
+  transition: border-color .3s var(--ease), background-color .3s var(--ease), box-shadow .3s var(--ease);
+}
+.lector__cielo-t::after {
+  content: ""; position: absolute; top: -45%; right: -25%; width: 8rem; height: 8rem; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, color-mix(in srgb, var(--l-luz) 22%, transparent), transparent 70%);
+  opacity: 0; transition: opacity .4s var(--ease);
+}
+.lector__cielo-t b { font-family: var(--l-filtro-letra); font-size: 1.6rem; font-weight: 800; line-height: 1; letter-spacing: .02em; }
+.lector__cielo-t span { margin-top: .3rem; font-family: var(--serif); font-size: 1.02rem; font-weight: 400; line-height: 1.2; font-synthesis-weight: none; }
+.lector__cielo-t small { margin-top: .4rem; font-size: .72rem; line-height: 1.35; color: var(--l-tenue); }
+.book-panel[data-lector] .lector__cielo-t[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--l-luz) 60%, transparent);
+  background: color-mix(in srgb, var(--l-luz) 8%, transparent);
+  box-shadow: 0 10px 30px -14px var(--l-brillo);
+}
+.lector__cielo-t[aria-pressed="true"]::after { opacity: 1; }
+.book-panel[data-lector] .lector__cielo-t:disabled { opacity: .45; }
+/* EL MAPA DE LOS 66 LIBROS: una rayita por libro, del Genesis al Apocalipsis; un hueco entre partes y uno grande entre los
+   testamentos. Al elegir un testamento (o una de sus partes) el mapa se acerca: el otro testamento se encoge hasta no verse
+   y el elegido se estira hasta llenarlo todo. Lo elegido se enciende de su primer libro al ultimo (--d, uno tras otro) */
+.lector__mapa { margin: 1rem .1rem .25rem; }
+.lector__mapa-rio { display: flex; align-items: center; height: 2.2rem; }
+.lector__mapa-g {
+  flex: var(--n) 1 0; min-width: 0; height: 100%;
+  display: flex; align-items: center; gap: 1.5px; overflow: hidden;
+  transition: flex-grow .7s var(--l-sale), margin .7s var(--l-sale), gap .7s var(--l-sale), opacity .45s var(--ease);
+}
+.lector__mapa-g + .lector__mapa-g { margin-left: 4px; }
+.lector__mapa-g[data-otro] { margin-left: 11px; }
+.lector__mapa[data-zoom="at"] .lector__mapa-g[data-t="nt"],
+.lector__mapa[data-zoom="nt"] .lector__mapa-g[data-t="at"] { flex-grow: 0; margin-left: 0; gap: 0; opacity: 0; }
+.lector__mapa[data-zoom="nt"] .lector__mapa-g[data-otro] { margin-left: 0; }
+.lector__estrella { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: center; }
+.lector__estrella::before {
+  content: ""; width: min(3px, 100%); height: .7rem; border-radius: 2px;
+  background: color-mix(in srgb, var(--l-tinta) 22%, transparent);
+  transition: background-color .3s var(--ease), height .35s var(--l-sale), box-shadow .3s var(--ease), width .6s var(--l-sale);
+  transition-delay: var(--d, 0ms);
+}
+.lector__estrella[data-citado]::before { background: color-mix(in srgb, var(--l-tinta) 52%, transparent); }
+.lector__estrella[data-luz]::before { height: 1.25rem; background: var(--l-luz); box-shadow: 0 0 8px var(--l-brillo); }
+.lector__estrella[data-luz][data-citado]::before { height: 1.75rem; box-shadow: 0 0 13px var(--l-brillo); }
+.lector__mapa[data-zoom] .lector__estrella::before { width: min(4px, 100%); }
+.lector__mapa-rotulo { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; margin: .35rem 0 0; font-size: .7rem; font-weight: 600; letter-spacing: .02em; color: var(--l-tenue); }
+.lector__mapa-rotulo b { font-family: var(--l-filtro-letra); font-weight: 700; color: var(--l-tinta); text-align: center; }
+/* Las partes: nombre (testamento), de que libro a que libro, cuantas citas y una barrita de donde quedan en su testamento */
+.lector__hoja .lector__partes { display: grid; gap: .4rem; margin: .9rem 0 0; padding: 0; }
+.lector__hoja .lector__partes-sub ul { display: grid; gap: .3rem; margin: .1rem 0 .2rem .9rem; padding: 0; }
+.lector__hoja li button.lector__parte {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .2rem .75rem;
+  width: 100%; min-height: 0; padding: .7rem .85rem .75rem;
+  border: 1px solid transparent; border-radius: .9rem;
+  background: color-mix(in srgb, var(--l-luz) 4%, transparent); color: var(--l-tinta);
+  text-align: left; font-weight: 400;
+  transition: background-color .2s var(--ease), border-color .2s var(--ease);
+}
+.lector__hoja li button.lector__parte--sub { padding: .55rem .8rem .6rem; background: transparent; border-color: var(--l-hilo); }
+.lector__hoja li button.lector__parte:hover:not(:disabled) { background: color-mix(in srgb, var(--l-luz) 9%, transparent); }
+.lector__hoja li button.lector__parte[aria-pressed="true"] { border-color: color-mix(in srgb, var(--l-luz) 55%, transparent); background: color-mix(in srgb, var(--l-luz) 9%, transparent); }
+.lector__hoja li button.lector__parte:disabled { opacity: .42; }
+.lector__parte-n { font-family: var(--l-filtro-letra); font-size: .93rem; font-weight: 700; line-height: 1.25; }
+.lector__parte-n small { margin-left: .3rem; font-size: .7rem; font-weight: 700; letter-spacing: .04em; color: var(--l-tenue); }
+.lector__parte-de { grid-column: 1; font-size: .76rem; line-height: 1.35; color: var(--l-tenue); }
+.lector__parte-c {
+  grid-row: 1 / span 2; grid-column: 2;
+  display: grid; place-items: center; min-width: 1.9rem; height: 1.9rem; padding: 0 .4rem; border-radius: 999px;
+  background: color-mix(in srgb, var(--l-luz) 12%, transparent);
+  font-family: var(--l-filtro-letra); font-size: .78rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.lector__parte:disabled .lector__parte-c { background: transparent; }
+/* La letra chica sobre el cielo de dia: la tenue no llega a 4.5:1 sobre el verde claro de arriba; la tinta un poco velada si */
+html[data-tema="claro"] .lector__cielo-t small, html[data-tema="claro"] .lector__parte-de { color: color-mix(in srgb, var(--l-tinta) 80%, transparent); }
+@media (prefers-color-scheme: light) {
+  html:not([data-tema="oscuro"]) .lector__cielo-t small, html:not([data-tema="oscuro"]) .lector__parte-de { color: color-mix(in srgb, var(--l-tinta) 80%, transparent); }
+}
+.lector__parte-barra { grid-column: 1 / -1; position: relative; height: 3px; margin-top: .3rem; border-radius: 3px; background: color-mix(in srgb, var(--l-tinta) 10%, transparent); }
+.lector__parte-barra i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: color-mix(in srgb, var(--l-luz) 70%, transparent); }
+/* Abajo: «Ver todo» y «Ver N referencias» (lleno de luz) */
+.lector__cielo-pie {
+  position: relative; display: flex; gap: .6rem;
+  padding: .75rem 1rem calc(.85rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--l-hilo);
+  background: color-mix(in srgb, var(--l-fondo) 72%, transparent); backdrop-filter: blur(6px);
+}
+.book-panel[data-lector] .lector__cielo-todo,
+.book-panel[data-lector] .lector__cielo-ver { min-height: 3rem; border-radius: 999px; font-family: var(--l-filtro-letra); font-size: .88rem; font-weight: 700; transition: background-color .2s var(--ease), box-shadow .2s var(--ease); }
+.book-panel[data-lector] .lector__cielo-todo { padding: 0 1.1rem; border: 1px solid var(--l-riel); background: transparent; color: var(--l-tinta); }
+.book-panel[data-lector] .lector__cielo-todo:hover { background: var(--l-velo); }
+.book-panel[data-lector] .lector__cielo-ver { flex: 1; padding: 0 1rem; border: 0; background: var(--l-luz); color: var(--l-noche); box-shadow: 0 8px 24px -10px var(--l-brillo); }
 .lector__filas > li.lector__testamento, .lector__filas > li.lector__testamento + li { box-shadow: none; }
 .lector__filas > li.lector__testamento { padding: 1.4rem .65rem .35rem; }
 .lector__filas > li.lector__testamento:first-child { padding-top: .5rem; }
@@ -6087,7 +6211,10 @@ html[data-tema="claro"] .book-panel[data-lector] {
   .lector__volver, .lector__idioma-lista, .lector__campo.is-mal, .lector__compartir[data-hecho] .lector__compartir-hecho, .lector__elige { animation: none; }
   .book-panel[data-lector] .lector__hoja, .book-panel[data-lector] .lector__fondo,
   .book-panel[data-lector] .lector__hoja.lector__hoja--indice, .lector__nota { transition-duration: .01ms; }
-  .flip__cinta::before, .lector__marcar svg, .lector__elige-op svg, .lector__pestanas button::after, .lector__buscar, .lector__hoja .lector__chip { transition: none; }
+  .flip__cinta::before, .lector__marcar svg, .lector__elige-op svg, .lector__pestanas button::after, .lector__buscar, .book-panel[data-lector] .lector__filtrar,
+  .book-panel[data-lector] .lector__cielo, .lector__mapa-g, .lector__estrella::before, .book-panel[data-lector] .lector__cielo-t,
+  .lector__hoja li button.lector__parte { transition: none; }
+  .lector__cielo-polvo i { animation: none; opacity: calc(var(--l-polvo) * .5); }
   .lector__nota-cargando, .flip__copiado { animation: none; }
   .flip__boton-cara, .flip__boton-papel, .flip__boton-foto { transition: none; }
   .flip__boton[data-copiado] .flip__boton-rotulo { animation: none; }

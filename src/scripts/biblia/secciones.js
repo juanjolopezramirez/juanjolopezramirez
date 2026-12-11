@@ -35,3 +35,32 @@ export const testamentoDe = (usfm) => (PARTE.get(usfm) || {}).t || null;
 export const seccionDe = (usfm) => (PARTE.get(usfm) || {}).id || null;
 /* el id de su grupo ('pablo-prision'...) o null si su parte no tiene grupos */
 export const subseccionDe = (usfm) => (GRUPO.get(usfm) || {}).id || null;
+
+/* PARA EL «CIELO» DEL FILTRO (el mapa de los 66 libros y «de que libro a que libro» va cada parte) */
+export const ORDEN = Object.freeze(SECCIONES.flatMap((s) => s.libros));
+const POS = new Map(ORDEN.map((u, i) => [u, i]));
+const parteODeGrupo = (id) => SECCIONES.find((x) => x.id === id) || SUBSECCIONES.find((x) => x.id === id) || null;
+/* Los libros de un filtro { t, s } en el orden de la Biblia: sin filtro, los 66; una parte de otro testamento, ninguno */
+export function librosDe(f) {
+  const { t = null, s = null } = f || {};
+  let libros = ORDEN;
+  if (s) { const p = parteODeGrupo(s); libros = p ? p.libros : []; }
+  return t ? libros.filter((u) => testamentoDe(u) === t) : [...libros];
+}
+/* Los libros seguidos, juntos: ['EPH','PHP','COL','PHM'] → [['EPH','COL'], ['PHM','PHM']] (Efesios → Colosenses y Filemón) */
+export function tramos(libros) {
+  const r = [];
+  for (const u of [...libros].filter((x) => POS.has(x)).sort((a, b) => POS.get(a) - POS.get(b))) {
+    const ultimo = r.at(-1);
+    if (ultimo && POS.get(u) === POS.get(ultimo[1]) + 1) ultimo[1] = u;
+    else r.push([u, u]);
+  }
+  return r;
+}
+/* A que testamento se acerca el mapa: el elegido, o el de la parte elegida; sin nada, a ninguno (se ve la Biblia entera) */
+export function zoomDe(f) {
+  const { t = null, s = null } = f || {};
+  if (t) return t;
+  const p = s && parteODeGrupo(s);
+  return p ? testamentoDe(p.libros[0]) : null;
+}

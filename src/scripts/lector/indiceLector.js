@@ -11,6 +11,9 @@ export { tituloDeNota } from './notaEnPdf.js';
 import { deCanonica } from '../biblia/referencias.js';
 import { libroDe } from '../biblia/libros.js';
 import { SECCIONES, SUBSECCIONES, testamentoDe, seccionDe, subseccionDe } from '../biblia/secciones.js';
+/* Lo que el cielo del filtro necesita (site.js lo pide por aqui, que ya llega con import() al abrir el Índice) */
+export { SECCIONES, SUBSECCIONES, ORDEN, librosDe, tramos, zoomDe } from '../biblia/secciones.js';
+export { nombreLibro } from '../biblia/libros.js';
 
 export const BUSCA_MIN = 2;
 export const BUSCA_MAX = 100;
@@ -104,6 +107,10 @@ export function filtrarCitas(citas, filtro) {
     if (s && seccionDe(u) !== s && subseccionDe(u) !== s) return false;
     return true;
   });
+}
+/* Los libros que el libro cita (codigos USFM, sin repetir): son las estrellas que brillan mas en el mapa del filtro */
+export function librosCitados(citas) {
+  return new Set((Array.isArray(citas) ? citas : []).map(usfmDe).filter((u) => testamentoDe(u)));
 }
 
 /* Para buscar: sin tildes, sin mayusculas, y todo espacio (salto de linea, doble, el que no se parte) como uno solo */
