@@ -94,12 +94,14 @@ export const poner = (plantilla, hueco, valor) => plantilla.replace(hueco, () =>
 export function pintarVersos(caja, pasaje, tl, fv, peso) {
   const p = nodo('p', 'lector__nota-pasaje');
   ponerFuente(p, fv, peso);
-  pasaje.versos.forEach(({ cap, v, t, omitido }, i) => {
+  pasaje.versos.forEach(({ cap, v, t, omitido, jesus }, i) => {
     if (i) p.appendChild(document.createTextNode(' '));
     const n = nodo('sup', 'lector__nota-v', pasaje.varios ? `${cap}:${v}` : String(v));
     p.appendChild(n);
     p.appendChild(document.createTextNode(' '));
     if (omitido) p.appendChild(nodo('span', 'lector__nota-omitido', tl('omitido')));
+    /* Lo que dice Jesus, en rojo (biblia/rojo.js): el mismo texto, en trozos */
+    else if (Array.isArray(jesus)) for (const x of jesus) p.appendChild(x.rojo ? nodo('span', 'lector__nota-jesus', x.t) : document.createTextNode(x.t));
     else p.appendChild(document.createTextNode(t));
   });
   caja.replaceChildren(p);

@@ -4,10 +4,11 @@
    otra. Devuelve datos; quien pinta usa textContent. */
 import { cargarPasaje, cobertura, limitarVersos } from '../biblia/cargar.js';
 import { textoParaLeer } from '../biblia/mostrar.js';
+import { tramosDeJesus } from '../biblia/rojo.js';
 import { deCanonica } from '../biblia/referencias.js';
 import { NOMBRE_VERSION, versionDeIdioma } from './notaTexto.js';
 
-/* → { estado, version, nombre, versos: [{ cap, v, t, omitido }], recortado, parcial, varios }
+/* → { estado, version, nombre, versos: [{ cap, v, t, omitido, jesus }], recortado, parcial, varios }
      estado 'ok'          hay texto (`parcial`: solo una parte del pasaje existe en esta version)
             'numeracion'  esta version cuenta ese pasaje de otra manera: no hay texto que mostrar, no es un fallo
             'error'       no llego (sin red, archivo roto) o la cita no existe
@@ -25,7 +26,8 @@ export async function pasajeDeNota(nota, idioma, { base = '/', fetch } = {}) {
   const corto = limitarVersos(versos);
   const lista = corto.versos.map(({ cap, v, t }) => {
     const limpio = textoParaLeer(t, { version, libro: ref.libro, cap, v });
-    return { cap, v, t: limpio, omitido: !limpio };
+    /* `jesus`: los trozos del versiculo con lo que dice Jesus en rojo (biblia/rojo.js), o null */
+    return { cap, v, t: limpio, omitido: !limpio, jesus: limpio ? tramosDeJesus(limpio, { version, libro: ref.libro, cap, v }) : null };
   });
   return { ...salida, estado: 'ok', versos: lista, recortado: corto.recortado, parcial: c === 'parcial', varios: ref.cap2 != null };
 }

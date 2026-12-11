@@ -26,10 +26,11 @@ const FUENTES = 'https://fonts.googleapis.com/css2?family=Young+Serif&family=Bri
         --fondo: #E7E4DB; --papel: #F6F3EA; --tinta: #23302A; --tenue: #55625A; --oro: #9A6A1F; --hilo: rgb(35 48 42 / .16);
         --tenue-fondo: #4E5A52;   /* la letra de segundo orden sobre el fondo (no sobre el papel) */
         --velo: rgb(35 48 42 / .07); --borde: inset 0 0 0 0 transparent;
+        --rojo: #A82A1E;          /* lo que dice Jesus (biblia/rojo.js), el mismo rojo del lector */
       }
       /* De noche: el fondo del pinar y la hoja un paso por encima, con su hilo claro y el oro fino (como el lector) */
       @media (prefers-color-scheme: dark) {
-        :root { --fondo: #0E1711; --tenue-fondo: #B9C2B6; --papel: #1D2E1F; --tinta: #F1EFE9; --tenue: #B9C2B6; --oro: #E0B778; --hilo: rgb(241 239 233 / .14); --velo: rgb(241 239 233 / .1); --borde: inset 0 0 0 1px rgb(241 239 233 / .12); }
+        :root { --fondo: #0E1711; --tenue-fondo: #B9C2B6; --papel: #1D2E1F; --tinta: #F1EFE9; --tenue: #B9C2B6; --oro: #E0B778; --hilo: rgb(241 239 233 / .14); --velo: rgb(241 239 233 / .1); --borde: inset 0 0 0 1px rgb(241 239 233 / .12); --rojo: #FF9C8F; }
       }
       .lector__nota-otra { min-height: 2.75rem; padding: 0 .2rem; border: 0; background: none; color: var(--tinta); font: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: var(--oro); text-underline-offset: 3px; cursor: pointer; }
       .lector__nota-extra .lector__nota-enlace { display: inline-block; margin-top: .5rem; font-size: .9rem; }
@@ -54,6 +55,7 @@ const FUENTES = 'https://fonts.googleapis.com/css2?family=Young+Serif&family=Bri
       .lector__nota-pasaje { margin: 0; max-width: 60ch; color: var(--nota-x, inherit); font-family: var(--serif); font-size: 1.15rem; line-height: 1.6; text-wrap: pretty; }
       .lector__nota-v { margin-right: .05em; font-family: var(--sans); font-size: .62em; font-weight: 700; line-height: 0; color: var(--oro); font-variant-numeric: tabular-nums; vertical-align: .55em; }
       .lector__nota-omitido { font-size: .82em; font-style: italic; color: var(--tenue); font-family: var(--sans); }
+      .lector__nota-jesus { color: var(--rojo); }
       /* La letra de los versiculos del libro: Estonia y Petemoss con mas cuerpo; el numero no crece con ellas */
       .lector__nota-pasaje[data-fuente="estonia"], .lector__nota-pasaje[data-fuente="petemoss"] { font-size: 1.7rem; line-height: 1.4; }
       .lector__nota-pasaje[data-fuente="estonia"] .lector__nota-v, .lector__nota-pasaje[data-fuente="petemoss"] .lector__nota-v { font-size: .72rem; }

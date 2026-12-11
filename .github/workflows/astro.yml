@@ -88,6 +88,7 @@ jobs:
           node tools/test-pasaje-interlineado.mjs
           node tools/test-guardar-obra.mjs
           node tools/test-biblia.mjs
+          node tools/test-jesus.mjs
           node tools/test-lector.mjs
           node tools/test-marcas-notas.mjs
           node tools/test-estilo-notas.mjs

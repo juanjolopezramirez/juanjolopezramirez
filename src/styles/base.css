@@ -5918,17 +5918,20 @@ html[data-tema="claro"] :is(.lector__cielo-t small, .lector__parte-de, .lector__
   --l-papel: #1D2E1F; --l-papel-tinta: #F1EFE9; --l-papel-tenue: #B9C2B6; --l-papel-oro: var(--ring-300); --l-papel-hilo: rgb(241 239 233 / .14);
   --l-papel-velo: rgb(241 239 233 / .1); --l-papel-boton: #F1EFE9; --l-papel-boton-tinta: #16231A; --l-papel-boton-sobre: #FFFFFF;
   --l-papel-borde: inset 0 0 0 1px rgb(241 239 233 / .12);
+  --l-papel-rojo: #FF9C8F;
 }
 html[data-tema="claro"] .book-panel[data-lector] {
   --l-papel: #F6F3EA; --l-papel-tinta: #23302A; --l-papel-tenue: #55625A; --l-papel-oro: var(--ring-700); --l-papel-hilo: rgb(35 48 42 / .16);
   --l-papel-velo: rgb(35 48 42 / .08); --l-papel-boton: #263B28; --l-papel-boton-tinta: #F1EFE9; --l-papel-boton-sobre: #1D2E1F;
   --l-papel-borde: inset 0 0 0 0 transparent;
+  --l-papel-rojo: #A82A1E;
 }
 @media (prefers-color-scheme: light) {
   html:not([data-tema="oscuro"]) .book-panel[data-lector] {
     --l-papel: #F6F3EA; --l-papel-tinta: #23302A; --l-papel-tenue: #55625A; --l-papel-oro: var(--ring-700); --l-papel-hilo: rgb(35 48 42 / .16);
     --l-papel-velo: rgb(35 48 42 / .08); --l-papel-boton: #263B28; --l-papel-boton-tinta: #F1EFE9; --l-papel-boton-sobre: #1D2E1F;
     --l-papel-borde: inset 0 0 0 0 transparent;
+    --l-papel-rojo: #A82A1E;
   }
 }
 .lector__nota {
@@ -5958,6 +5961,9 @@ html[data-tema="claro"] .book-panel[data-lector] {
 .lector__nota-pasaje { margin: 0; max-width: 52ch; color: var(--nota-x, inherit); font-family: var(--serif); font-size: 1.12rem; line-height: 1.6; text-wrap: pretty; }
 .lector__nota-v { margin-right: .05em; font-family: var(--sans); font-size: .62em; font-weight: 700; line-height: 0; color: var(--l-papel-oro); font-variant-numeric: tabular-nums; vertical-align: .55em; }
 .lector__nota-omitido { font-family: var(--sans); font-size: .82em; font-style: italic; color: var(--l-papel-tenue); }
+/* Lo que dice Jesus (biblia/rojo.js): el rojo de las Biblias de letra roja, uno por papel (6:1 o mas sobre los dos). Va por
+   encima del color que eligio el libro para sus versiculos; la letra y el grosor son los mismos. */
+.lector__nota-jesus { color: var(--l-papel-rojo, #A82A1E); }
 /* La letra de los versiculos que eligio el libro (hojaNota.pintarVersos pone data-fuente). Estonia y Petemoss son de ojo
    chico: mas cuerpo y renglon mas suelto, como en las definiciones. El numero y «omitido» no crecen con ellas (en rem). */
 .lector__nota-pasaje[data-fuente="estonia"], .lector__nota-pasaje[data-fuente="petemoss"] { font-size: 1.6rem; line-height: 1.4; }

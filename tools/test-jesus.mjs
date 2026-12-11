@@ -1,0 +1,211 @@
+/* Pruebas de las palabras de Jesus en rojo. Sin dependencias:
+
+     node tools/test-jesus.mjs
+
+   Prueban el lector de USFM (tools/jesus-usfm.mjs) con un trozo como el de eBible, los datos generados
+   (src/scripts/biblia/jesus.js) contra el texto del sitio, y los trozos que pinta el lector (src/scripts/biblia/rojo.js) en
+   las dos versiones. Se para con codigo 1 si algo falla. */
+import assert from 'node:assert/strict';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import path from 'node:path';
+import fs from 'node:fs';
+
+const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const cargar = (ruta) => import(pathToFileURL(path.join(raiz, ruta)).href);
+const { versosDeUsfm, tramos, frasesDeVerso } = await cargar('tools/jesus-usfm.mjs');
+const { JESUS, PALABRAS_WEB, FRASES_WEB } = await cargar('src/scripts/biblia/jesus.js');
+const { tramosDeJesus, esDeJesus, palabrasWeb } = await cargar('src/scripts/biblia/rojo.js');
+const { pasajeDeNota } = await cargar('src/scripts/lector/pasajeNota.js');
+const { textoParaLeer } = await cargar('src/scripts/biblia/mostrar.js');
+
+let bien = 0, mal = 0;
+const ok = async (nombre, fn) => {
+  try { await fn(); bien++; console.log('  ok   ' + nombre); } catch (e) { mal++; console.log('  MAL  ' + nombre + '\n       ' + String(e && e.message).split('\n').slice(0, 6).join('\n       ')); }
+};
+const sitio = (version, archivo) => JSON.parse(fs.readFileSync(path.join(raiz, 'public', 'biblia', version, archivo), 'utf8')).caps;
+const juntar = (t) => t.map((x) => x.t).join('');
+const rojos = (t) => t.filter((x) => x.rojo).map((x) => x.t.trim());
+
+console.log('el lector de USFM');
+const MUESTRA = `\\id JHN
+\\c 3
+\\p
+\\v 9 \\w Nicodemus|strong="G3530"\\w* \\w answered|strong="G3004"\\w* \\w him|strong="G2532"\\w*, “\\w How|strong="G4459"\\w* \\w can|strong="G1410"\\w* \\w these|strong="G3778"\\w* \\w things|strong="G3778"\\w* \\w be|strong="G1096"\\w*?”
+\\p
+\\v 10 \\w Jesus|strong="G2424"\\w* \\w answered|strong="G3004"\\w* \\w him|strong="G3588"\\w*, \\wj “\\+w Are|strong="G1510"\\+w* \\+w you|strong="G4771"\\+w* don’\\+w t|strong="G3588"\\+w* \\+w know|strong="G1097"\\+w*? \\wj*
+\\v 11 \\wj \\+w The|strong="G2532"\\+w* \\+w wind|strong="G4154"\\+w*\\wj*\\f + \\fr 3:8 \\ft The same Greek word (πνεῦμα) means wind.\\f* \\wj \\+w blows|strong="G4154"\\+w*.\\wj*
+`;
+await ok('el texto sale como el del sitio: sin notas, sin Strong, un espacio entre palabras', () => {
+  const v = versosDeUsfm(MUESTRA);
+  assert.equal(v.get('3.9').plano, 'Nicodemus answered him, “How can these things be?”');
+  assert.equal(v.get('3.10').plano, 'Jesus answered him, “Are you don’t know?');
+  assert.equal(v.get('3.11').plano, 'The wind blows.', 'la nota a media frase no deja rastro');
+});
+await ok('las palabras de Jesus: la comilla que abre va en rojo; lo que dice el narrador no', () => {
+  const v = versosDeUsfm(MUESTRA);
+  assert.deepEqual(v.get('3.9').rojas, []);
+  assert.deepEqual(v.get('3.10').rojas, [4, 5, 6, 7]);
+  assert.equal(v.get('3.10').n, 7);
+  assert.deepEqual(v.get('3.11').rojas, [1, 2, 3]);
+});
+await ok('un numero raro o repetido detiene la lectura', () => {
+  assert.throws(() => versosDeUsfm('\\c 3\n\\v 1 a\n\\v 1 b'), /repetido/);
+  assert.throws(() => versosDeUsfm('\\c 999\n\\v 1 a'), /fuera de rango/);
+  assert.throws(() => versosDeUsfm('\\v 1 a'), /fuera de rango/);
+  assert.throws(() => versosDeUsfm('\\c x'), /sin numero/);
+});
+await ok('los tramos: seguidos juntos, y abiertos si llegan al final', () => {
+  assert.equal(tramos([3, 4, 5, 9]), '3-5,9');
+  assert.equal(tramos([4, 5, 6, 7], 7), '4-');
+  assert.equal(tramos([7], 7), '7');
+  assert.equal(tramos([]), '');
+});
+
+console.log('los datos generados');
+await ok('Mateo 5:3 entero; Juan 3:10 desde la palabra 4; Juan 3:16 entero; Lucas 17:36 (lo omite la WEB)', () => {
+  assert.ok(esDeJesus('MAT', 5, 3) && !palabrasWeb('MAT', 5, 3));
+  assert.equal(palabrasWeb('JHN', 3, 10), '4-');
+  assert.ok(esDeJesus('JHN', 3, 16) && !palabrasWeb('JHN', 3, 16));
+  assert.ok(esDeJesus('LUK', 17, 36));
+  assert.ok(!esDeJesus('JHN', 3, 9), 'Nicodemo');
+  assert.ok(!esDeJesus('GEN', 1, 3));
+});
+await ok('solo libros del canon, solo numeros, y un tamano razonable', () => {
+  const libros = JSON.parse(fs.readFileSync(path.join(raiz, 'public', 'biblia', 'web', 'indice.json'), 'utf8')).libros;
+  const caps = Object.fromEntries(libros.map((l) => [l.usfm, l.caps]));
+  let versos = 0;
+  for (const [l, porCap] of Object.entries(JESUS)) {
+    assert.ok(caps[l], l);
+    for (const [c, lista] of Object.entries(porCap)) {
+      assert.match(lista, /^\d+(-\d+)?(,\d+(-\d+)?)*$/, `${l} ${c}`);
+      for (const t of lista.split(',')) { const [a, b = a] = t.split('-').map(Number); assert.ok(a >= 1 && b >= a && b <= caps[l][c - 1], `${l} ${c}:${t}`); versos += b - a + 1; }
+    }
+  }
+  assert.ok(versos > 2000 && versos < 2200, String(versos));
+  for (const [l, porCap] of Object.entries(PALABRAS_WEB)) for (const [c, vs] of Object.entries(porCap)) for (const [v, t] of Object.entries(vs)) {
+    assert.match(t, /^\d+(-\d*)?(,\d+(-\d*)?)*$/, `${l} ${c}:${v}`);
+    assert.ok(esDeJesus(l, Number(c), Number(v)), `${l} ${c}:${v} esta en JESUS`);
+  }
+  assert.ok(fs.statSync(path.join(raiz, 'src', 'scripts', 'biblia', 'jesus.js')).size < 20000);
+});
+await ok('cada versiculo a medias cae en palabras que existen en el texto del sitio', () => {
+  const libros = JSON.parse(fs.readFileSync(path.join(raiz, 'public', 'biblia', 'web', 'indice.json'), 'utf8')).libros;
+  for (const [l, porCap] of Object.entries(PALABRAS_WEB)) {
+    const lib = libros.find((x) => x.usfm === l);
+    const caps = sitio('web', `${String(lib.n).padStart(2, '0')}-${l}.json`);
+    for (const [c, vs] of Object.entries(porCap)) for (const [v, t] of Object.entries(vs)) {
+      const n = caps[c - 1][v - 1].split(' ').length;
+      for (const x of t.split(',')) { const [a, b] = x.split('-'); assert.ok(Number(a) <= n && (b === undefined || b === '' || Number(b) <= n), `${l} ${c}:${v} ${t} (${n} palabras)`); }
+    }
+  }
+});
+
+console.log('lo que pinta el lector');
+const web = sitio('web', '43-JHN.json'), rv = sitio('rv1909', '43-JHN.json');
+await ok('WEB: Juan 3:10 en rojo desde la comilla; el texto queda intacto', () => {
+  const t = tramosDeJesus(web[2][9], { version: 'web', libro: 'JHN', cap: 3, v: 10 });
+  assert.equal(juntar(t), web[2][9]);
+  assert.deepEqual(t.map((x) => x.rojo), [false, true]);
+  assert.equal(t[0].t, 'Jesus answered him,');
+  assert.ok(t[1].t.startsWith(' “Are you'));
+});
+await ok('WEB: Juan 3:16 entero; Juan 3:9 (Nicodemo) nada', () => {
+  assert.deepEqual(tramosDeJesus(web[2][15], { version: 'web', libro: 'JHN', cap: 3, v: 16 }), [{ t: web[2][15], rojo: true }]);
+  assert.equal(tramosDeJesus(web[2][8], { version: 'web', libro: 'JHN', cap: 3, v: 9 }), null);
+});
+await ok('RV1909: Juan 3:10 desde despues de «díjole:»; Juan 3:16 entero', () => {
+  const t = tramosDeJesus(rv[2][9], { version: 'rv1909', libro: 'JHN', cap: 3, v: 10 });
+  assert.equal(juntar(t), rv[2][9]);
+  assert.equal(t[0].t, 'Respondió Jesús, y díjole:');
+  assert.deepEqual(rojos(t), ['¿Tú eres el maestro de Israel, y no sabes esto?']);
+  assert.deepEqual(tramosDeJesus(rv[2][15], { version: 'rv1909', libro: 'JHN', cap: 3, v: 16 }), [{ t: rv[2][15], rojo: true }]);
+});
+/* Como lo recibe el lector: limpio para leer (sin los corchetes del traductor) */
+const rvDe = (archivo, l, c, v) => {
+  const tx = textoParaLeer(sitio('rv1909', archivo)[c - 1][v - 1], { version: 'rv1909', libro: l, cap: c, v });
+  return { tx, t: tramosDeJesus(tx, { version: 'rv1909', libro: l, cap: c, v }) };
+};
+await ok('RV1909: cuando Jesus calla y vuelve el narrador, el rojo termina ahi', () => {
+  let x = rvDe('40-MAT.json', 'MAT', 8, 3);
+  assert.equal(juntar(x.t), x.tx);
+  assert.deepEqual(rojos(x.t), ['Quiero; sé limpio.'], 'no «Y luego su lepra fué limpiada.»');
+  x = rvDe('40-MAT.json', 'MAT', 3, 15);
+  assert.deepEqual(rojos(x.t), ['Deja ahora; porque así nos conviene cumplir toda justicia.']);
+  x = rvDe('42-LUK.json', 'LUK', 17, 14);
+  assert.deepEqual(rojos(x.t), ['Id, mostraos á los sacerdotes.']);
+  x = rvDe('40-MAT.json', 'MAT', 28, 20);
+  assert.ok(!rojos(x.t).join(' ').includes('Amén'), 'el «Amén» no es de Jesus');
+  x = rvDe('66-REV.json', 'REV', 22, 20);
+  assert.deepEqual(rojos(x.t), ['Ciertamente, vengo en breve.'], 'no «Amén, sea así. Ven, Señor Jesús.»');
+});
+await ok('RV1909: Jesus empieza el versiculo y luego habla otro (Juan 12:28: la voz del Padre no va en rojo)', () => {
+  const x = rvDe('43-JHN.json', 'JHN', 12, 28);
+  assert.equal(juntar(x.t), x.tx);
+  assert.deepEqual(rojos(x.t), ['Padre, glorifica tu nombre.']);
+});
+await ok('RV1909: si no se sabe donde empieza, nada (Juan 18:6, Marcos 7:20)', () => {
+  assert.equal(rvDe('43-JHN.json', 'JHN', 18, 6).t, null);
+  assert.equal(rvDe('41-MRK.json', 'MRK', 7, 20).t, null);
+});
+await ok('RV1909: en un dialogo, el rojo empieza en los dos puntos de Jesus, no en los del que hablo antes', () => {
+  assert.deepEqual(rojos(rvDe('40-MAT.json', 'MAT', 26, 25).t), ['Tú lo has dicho.'], 'no «¿Soy yo, Maestro?» (Judas)');
+  assert.deepEqual(rojos(rvDe('40-MAT.json', 'MAT', 17, 26).t), ['Luego los hijos son francos.'], 'no «De los extraños.» (Pedro)');
+  assert.deepEqual(rojos(rvDe('44-ACT.json', 'ACT', 22, 8).t), ['Yo soy Jesús de Nazaret, á quien tú persigues.']);
+});
+await ok('RV1909: cuando otro cita a Jesus, solo la cita (Juan 5:12, 8:22)', () => {
+  assert.deepEqual(rojos(rvDe('43-JHN.json', 'JHN', 5, 12).t), ['Toma tu lecho y anda?']);
+  assert.deepEqual(rojos(rvDe('43-JHN.json', 'JHN', 8, 22).t), ['A donde yo voy, vosotros no podéis venir?']);
+});
+await ok('RV1909: si la parte de Jesus tiene mas frases que en la WEB, el corte cayo mal: nada (Lucas 8:30, «Legión»)', () => {
+  assert.equal(rvDe('42-LUK.json', 'LUK', 8, 30).t, null);
+});
+await ok('como esta puesto lo que dice Jesus: frases antes, suyas, despues, y si otro lo cita', () => {
+  const v = versosDeUsfm('\\c 1\n\\v 1 He said, \\wj “Go. Be clean.”\\wj* They went. It was so.\n\\v 2 \\wj “Come.”\\wj*\n\\v 3 Peter said, “No.” \\wj “Wait,”\\wj* he said.\n\\v 4 They said, “Who said, \\wj ‘Rise’\\wj*?”\n\\v 5 Then he said, \\wj “Come.”\\wj*');
+  assert.deepEqual(frasesDeVerso(v.get('1.1')), [0, 2, 2, 0]);
+  assert.equal(frasesDeVerso(v.get('1.2')), null, 'habla todo el versiculo');
+  assert.deepEqual(frasesDeVerso(v.get('1.3')), [1, 0, 1, 0]);
+  assert.deepEqual(frasesDeVerso(v.get('1.4')), [0, 1, -1, 1], 'otro lo cita');
+  assert.deepEqual(frasesDeVerso(v.get('1.5')), [0, 1, -1, 0]);
+  for (const caps of Object.values(FRASES_WEB)) for (const vs of Object.values(caps)) for (const f of Object.values(vs)) {
+    assert.ok(Array.isArray(f) && f.length === 4 && f.every(Number.isInteger) && f[0] >= 0 && f[1] >= 0 && f[2] >= -1 && (f[3] === 0 || f[3] === 1), JSON.stringify(f));
+  }
+});
+await ok('RV1909: en ningun versiculo cambia el texto, solo se parte', () => {
+  const libros = JSON.parse(fs.readFileSync(path.join(raiz, 'public', 'biblia', 'rv1909', 'indice.json'), 'utf8')).libros;
+  for (const [l, porCap] of Object.entries(JESUS)) {
+    const lib = libros.find((x) => x.usfm === l);
+    const caps = sitio('rv1909', `${String(lib.n).padStart(2, '0')}-${l}.json`);
+    for (const [c, lista] of Object.entries(porCap)) for (const t of lista.split(',')) {
+      const [a, b = a] = t.split('-').map(Number);
+      for (let v = a; v <= b; v++) {
+        const tx = caps[c - 1] && caps[c - 1][v - 1];
+        if (!tx) continue;
+        const r = tramosDeJesus(tx, { version: 'rv1909', libro: l, cap: Number(c), v });
+        if (r) assert.equal(juntar(r), tx, `${l} ${c}:${v}`);
+      }
+    }
+  }
+});
+await ok('RV1909: Lucas 17:36 en rojo; un capitulo que las versiones numeran distinto, nada; sin texto, nada', () => {
+  const lc = sitio('rv1909', '42-LUK.json');
+  assert.ok(lc[16][35], 'la RV trae Lucas 17:36');
+  assert.deepEqual(rojos(tramosDeJesus(lc[16][35], { version: 'rv1909', libro: 'LUK', cap: 17, v: 36 })), [lc[16][35]]);
+  assert.equal(tramosDeJesus('Texto', { version: 'rv1909', libro: 'ACT', cap: 19, v: 1 }), null);
+  assert.equal(tramosDeJesus('', { version: 'web', libro: 'JHN', cap: 3, v: 16 }), null);
+  assert.equal(tramosDeJesus('Texto', { version: 'otra', libro: 'JHN', cap: 3, v: 16 }), null);
+  assert.equal(tramosDeJesus('Texto', { version: 'web', libro: '__proto__', cap: 3, v: 16 }), null);
+});
+await ok('el pasaje de una nota trae sus trozos en rojo (la hoja del lector y /nota/ los pintan)', async () => {
+  const fetch = async (url) => {
+    const m = /biblia\/(rv1909|web)\/(.+\.json)$/.exec(String(url));
+    const cuerpo = fs.readFileSync(path.join(raiz, 'public', 'biblia', m[1], m[2]), 'utf8');
+    return new Response(cuerpo, { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const p = await pasajeDeNota({ k: 'c', r: 'JHN.3.9-10' }, 'es', { base: '/', fetch });
+  assert.equal(p.estado, 'ok');
+  assert.equal(p.versos[0].jesus, null);
+  assert.deepEqual(rojos(p.versos[1].jesus), ['¿Tú eres el maestro de Israel, y no sabes esto?']);
+});
+
+console.log(`\n${bien} bien, ${mal} mal`);
+if (mal) process.exit(1);
