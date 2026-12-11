@@ -234,8 +234,9 @@ const nombre = (color) => color.slice(1);
 const contadorCss = (cuenta) => (cuenta ? 'counter(page, folio-libro)' : 'counter(page)');
 function cssCuenta(cuenta) {
   if (!cuenta) return '';
-  const hasta = cuenta.ultimo - cuenta.uno + 1;
-  const estilo = hasta >= 1 ? `system: extends decimal; range: 1 ${hasta}; fallback: folio-nada;` : 'system: cyclic; symbols: " ";';
+  /* `desde`: la portada y su respaldo cuentan pero no se escriben (la pagina 1 esta en ellas o antes) */
+  const hasta = cuenta.ultimo - cuenta.uno + 1, primero = cuenta.desde ? cuenta.desde - cuenta.uno + 1 : 1;
+  const estilo = hasta >= primero ? `system: extends decimal; range: ${primero} ${hasta}; fallback: folio-nada;` : 'system: cyclic; symbols: " ";';
   return `${cuenta.uno !== 1 ? `html { counter-reset: page ${1 - cuenta.uno}; }
 ` : ''}@counter-style folio-nada { system: cyclic; symbols: " "; }
 @counter-style folio-libro { ${estilo} }
@@ -258,12 +259,15 @@ function cssImpresion(config, usados, cuenta = null) {
   const reglas = l === 'pie-centro' ? `@page { ${numero('center')} }`
     : l === 'pie-izquierda' || l === 'pie-derecha' ? `@page { ${numero(lado[ladoDelNumero(l, 1)])} }`
       : `@page :left { ${numero(lado[ladoDelNumero(l, 2)])} } @page :right { ${numero(lado[ladoDelNumero(l, 1)])} }`;
-  /* Las paginas de texto de la portada no llevan numero, pero cuentan. Con su papel, la pagina con nombre lo lleva. */
+  /* Las paginas de texto de la portada cuentan. Sin cuenta (un libro de antes), ninguna lleva numero. Con ella, el contador decide:
+     la portada y su respaldo no se escriben, y las hojas de despues (una presentacion, una dedicatoria…) llevan el suyo.
+     Con su papel, la pagina con nombre lo lleva (y la tinta del numero, la que se lee sobre el). */
   const sinNumero = '@bottom-center { content: none; } @bottom-left { content: none; } @bottom-right { content: none; }';
+  const pieDePortada = (papel) => (!cuenta ? sinNumero : papel && !colorDeLetra(c, b.fuente) ? color3(tonosDe(papel).tinta) : '');
   const dePortada = usados.portada === undefined ? ''
-    : usados.portada ? `\n@page portada-${nombre(usados.portada)} { background: ${usados.portada}; ${sinNumero} }
+    : usados.portada ? `\n@page portada-${nombre(usados.portada)} { background: ${usados.portada}; ${pieDePortada(usados.portada)} }
 .capitulo.capitulo--portada.papel-${nombre(usados.portada)} { page: portada-${nombre(usados.portada)}; }`
-      : `\n@page portada { ${sinNumero} }
+      : `\n@page portada { ${pieDePortada('')} }
 .capitulo.capitulo--portada { page: portada; }`;
   /* La contraportada, lo mismo: su pagina con nombre no lleva numero (y con su papel, el color llega al borde) */
   const deContra = usados.contra === undefined ? ''
@@ -395,9 +399,10 @@ export function aHoja(obra, capitulos, o = {}) {
     /* La contraportada: sin numero ni encabezado, como la portada (la mesa hace lo mismo) */
     const esContra = !esPortada && esContraportada(caps[i]);
     if (esContra) usados.contra = propio || '';
-    /* Las paginas libres llevan encima el encabezado y el numero que el margen no les puede dar (nunca las tapas) */
+    /* Las paginas libres llevan encima el encabezado y el numero que el margen no les puede dar. Nunca la contraportada; la
+       portada, sin encabezado, y numero solo con cuenta (lo que la cuenta da: nada en la portada y su respaldo) */
     marcarLibres(hijos, Array.isArray(o.libres) && Array.isArray(o.libres[i]) ? o.libres[i] : [], {
-      config, cuenta, ctx: contextos && !esPortada && !esContra ? contextos[i] : null, tapa: esPortada || esContra,
+      config, cuenta, ctx: contextos && !esPortada && !esContra ? contextos[i] : null, tapa: esContra || (esPortada && !cuenta),
       datos: { titulo: obra.titulo, autor: config.autor }, papelCapitulo: propio || config.papel || PAPEL_BASE
     });
     /* El encabezado de sus hojas de texto (nunca el de la portada ni el de la contraportada) */

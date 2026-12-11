@@ -4,11 +4,14 @@
    Tres maneras (ConfigPagina.numeracion):
    - 'continua': la de siempre. Cada hoja lleva el numero de su lugar en el archivo; las tapas (la portada y la contraportada)
      no lo llevan, pero cuentan. Es la de los libros hechos antes de esto: un enlace ya compartido no cambia de numeros.
-   - 'libro': como un libro de papel. La portada y su respaldo no cuentan: la pagina 1 es la primera hoja de la derecha (una
-     impar) despues de la portada. Si el libro tiene contraportada, la hoja de antes es su respaldo y tampoco lleva numero.
+   - 'libro': como un libro de papel. La portada y su respaldo no cuentan: la pagina 1 es la hoja 3, la primera de la derecha
+     despues de ellos. Si el libro tiene contraportada, la hoja de antes es su respaldo y tampoco lleva numero.
      Es la de los libros nuevos.
    - 'hoja': la pagina 1 es la hoja que el autor elige (`hoja`, su lugar en el archivo: 1 es la primera). Las de antes no llevan
      numero; el final, como en 'libro'.
+
+   De la portada, solo sus dos primeras hojas (la portada y su respaldo) van sin numero: si el capitulo de la portada tiene mas
+   (una presentacion, una dedicatoria…), esas son hojas del libro y cuentan como las demas, en cualquiera de las tres maneras.
 
    `total`: las hojas del libro; `enPortada`: cuantas son de la portada (0 = el libro no tiene); `enContra`: cuantas son de la
    contraportada (0 = no tiene); `tras`: cuantas hojas van DESPUES de la contraportada (el contenido «Al final del libro»: la
@@ -35,11 +38,13 @@ export function cuentaDeHojas(numeracion, { total = 0, enPortada = 0, enContra =
   const ep = Math.min(t, entero(enPortada, 0, HOJA_MAX)), ec = Math.min(t - ep, entero(enContra, 0, HOJA_MAX));
   /* Las hojas de la contraportada: de `cd` a `ch` (las ultimas, salvo las que van despues de ella) */
   const tr = ec ? Math.min(t - ep - ec, entero(tras, 0, HOJA_MAX)) : 0, ch = t - tr, cd = ch - ec + 1;
+  /* Las hojas que nunca llevan numero al comienzo: la portada y su respaldo (si es del capitulo de la portada) */
+  const tapa = Math.min(ep, 2);
   /* 'continua': cada hoja su lugar (lo de antes, tambien el contenido que va despues de la contraportada) */
   let uno = 1, ultimo = t;
   if (n.modo !== 'continua') {
-    /* La primera de la derecha (impar) despues de la portada y su respaldo */
-    if (n.modo === 'libro') { uno = 1; if (ep) { uno = Math.max(3, ep + 1); if (uno % 2 === 0) uno += 1; } }
+    /* La primera de la derecha despues de la portada y su respaldo: la hoja 3 */
+    if (n.modo === 'libro') uno = ep ? 3 : 1;
     else uno = Math.max(1, Math.min(n.hoja, Math.max(1, t)));
     /* Hasta la contraportada; con una de una sola hoja, la de antes es su respaldo. Lo que va despues de ella no lleva numero
        (la hoja de impresion tampoco se lo pone: su cuenta llega solo hasta `ultimo`) */
@@ -47,9 +52,11 @@ export function cuentaDeHojas(numeracion, { total = 0, enPortada = 0, enContra =
   }
   const enLaContra = (h) => ec > 0 && h >= cd && h <= ch;
   const folioDe = (h) => {
-    if (!Number.isInteger(h) || h < 1 || h > t || h <= ep || enLaContra(h)) return 0;
+    if (!Number.isInteger(h) || h < 1 || h > t || h <= tapa || enLaContra(h)) return 0;
     return h >= uno && h <= ultimo ? h - uno + 1 : 0;
   };
+  /* La primera hoja que puede llevar numero (las de antes, aunque cuenten, no se escriben) */
+  const desde = Math.max(uno, tapa + 1);
   const etiquetaDe = (h) => {
     if (!Number.isInteger(h) || h < 1 || h > t || folioDe(h)) return '';
     if (ep && h === 1) return 'portada';
@@ -58,23 +65,32 @@ export function cuentaDeHojas(numeracion, { total = 0, enPortada = 0, enContra =
     if (ec && h === ch - 1) return 'respaldoContra';
     return '';
   };
-  return { modo: n.modo, uno, ultimo, total: t, folioDe, etiquetaDe };
+  return { modo: n.modo, uno, ultimo, desde, enPortada: ep, total: t, folioDe, etiquetaDe };
 }
 
-/* Lo que la hoja de impresion necesita: { uno, ultimo }, o null si la cuenta es la de siempre (asi un libro de antes se imprime
-   igual que antes, sin una regla de mas) */
-export const paraImpresion = (c) => (c && c.modo !== 'continua' ? { uno: c.uno, ultimo: c.ultimo } : null);
+/* Lo que la hoja de impresion necesita: { uno, ultimo } (y `desde`, la primera hoja que se escribe, si no es `uno`), o null si la
+   cuenta es la de siempre: asi un libro de antes se imprime igual que antes, sin una regla de mas. Un libro de antes cuya
+   portada tiene mas de dos hojas si la necesita: sus hojas de despues del respaldo llevan numero. */
+export function paraImpresion(c) {
+  if (!c || (c.modo === 'continua' && !(c.enPortada > 2))) return null;
+  const desde = Number.isInteger(c.desde) && c.desde > c.uno ? c.desde : 0;
+  return desde ? { uno: c.uno, ultimo: c.ultimo, desde } : { uno: c.uno, ultimo: c.ultimo };
+}
 
 /* Lo que llega a la hoja de impresion se revisa: dos enteros con tope (`ultimo` puede quedar antes de `uno`: ninguna hoja
-   lleva numero) */
+   lleva numero) y, si viene, `desde`: un entero despues de `uno` */
 export function cuentaDeImpresion(v) {
   if (!v || typeof v !== 'object') return null;
   const uno = entero(v.uno, 1, HOJA_MAX), ultimo = entero(v.ultimo, 0, HOJA_MAX);
-  return uno && Number.isInteger(v.ultimo) && v.ultimo === ultimo ? { uno, ultimo } : null;
+  if (!uno || !Number.isInteger(v.ultimo) || v.ultimo !== ultimo) return null;
+  if (v.desde === undefined) return { uno, ultimo };
+  const desde = entero(v.desde, uno + 1, HOJA_MAX);
+  return desde ? { uno, ultimo, desde } : null;
 }
 
 /* El numero de una hoja segun lo que la hoja de impresion recibio (`cuenta` ya revisada, o null: el de siempre) */
-export const folioDeImpresion = (cuenta, h) => (!cuenta ? h : h >= cuenta.uno && h <= cuenta.ultimo ? h - cuenta.uno + 1 : 0);
+export const folioDeImpresion = (cuenta, h) => (!cuenta ? h
+  : h >= cuenta.uno && h >= (cuenta.desde || 0) && h <= cuenta.ultimo ? h - cuenta.uno + 1 : 0);
 
 /* Para el enlace privado: un `true` por cada hoja que la mesa cuenta SIN numero (PaginasEdicion → sinFolio), si la mesa y el PDF
    tienen las mismas hojas; si no, null (el lector numera con lo que lee, como siempre). `folios`: el de cada hoja (0 = sin). */

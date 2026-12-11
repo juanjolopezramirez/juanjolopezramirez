@@ -4,7 +4,7 @@
    hoja de texto (CabezaLibro y ConfigPagina.ladoDelNumero). La mesa y la hoja de impresion arman el MISMO arbol
    (`arbolDeMarcas`) con el MISMO estilo (`CSS_MARCAS`, dentro de hoja.cssLibro): lo que se ve es lo que sale.
 
-   Nunca en las tapas (portada y contraportada). El libro las enciende o apaga todas (`ConfigPagina.enLibres`) y cada
+   Nunca en la contraportada; en la portada, solo el numero que la cuenta le da (ninguno a la portada y su respaldo). El libro las enciende o apaga todas (`ConfigPagina.enLibres`) y cada
    pagina puede quitarse el encabezado (`sinCabeza`) o el numero (`sinNumero`).
 
    Sobre una imagen el texto va en una etiqueta del papel del capitulo, con la tinta que se lee sobre ese papel (la misma
@@ -73,8 +73,17 @@ export function avisoDeLibres(pagina, capitulos, libres) {
   const portada = hayPortada(capitulos, config.portada);
   let lleva = 0, faltan = 0;
   capitulos.forEach((c, k) => {
-    if ((portada && k === 0) || esContraportada(c)) return;
+    if (esContraportada(c) && !(portada && k === 0)) return;
     const hojas = hijosDe(c.doc).filter((n) => tipoDe(n) === 'paginaLibre'), suyas = Array.isArray(libres) && Array.isArray(libres[k]) ? libres[k] : [];
+    /* La portada: sin encabezado nunca; numero solo en las hojas de despues de su respaldo (si la mesa las conto) */
+    if (portada && k === 0) {
+      if (!config.numeros.ver) return;
+      const conNumero = (n) => (n.attrs || {}).sinNumero !== true;
+      if (suyas.length === hojas.length) lleva += hojas.filter((n, i) => numeroDeHoja(suyas[i]) > 2 && conNumero(n)).length;
+      /* Sin ubicar: las dos primeras son la portada y su respaldo (o van antes que ellos); las demas pudieron llevarlo */
+      else faltan += hojas.filter((n, i) => i >= 2 && conNumero(n)).length;
+      return;
+    }
     const con = hojas.filter((n) => { const a = n.attrs || {}; return !(a.sinCabeza === true && a.sinNumero === true); }).length;
     if (suyas.length === hojas.length && suyas.every((n) => numeroDeHoja(n))) lleva += con; else faltan += con;
   });

@@ -3292,10 +3292,11 @@ console.log('la pagina 1, las tapas y las marcas por PDF (numeracion)');
     const c = N.cuentaDeHojas({ modo: 'libro' }, { total: 12, enPortada: 1, enContra: 1 });
     assert.deepEqual([c.uno, c.ultimo], [3, 10]);
     assert.deepEqual(nombres(c, 12), ['portada', 'respaldoPortada', 1, 2, 3, 4, 5, 6, 7, 8, 'respaldoContra', 'contraportada']);
-    /* Una portada de seis paginas («Jesús es la razón»): la 1 es la primera hoja de la derecha despues de ella */
+    /* Una portada de seis paginas («Jesús es la razón»): sus hojas de despues del respaldo son hojas del libro y llevan numero
+       (antes iban en blanco); la 1 es la hoja 3, la primera de la derecha despues de la portada y su respaldo */
     const larga = N.cuentaDeHojas({ modo: 'libro' }, { total: 20, enPortada: 6, enContra: 0 });
-    assert.equal(larga.uno, 7);
-    assert.deepEqual(nombres(larga, 8), ['portada', 'respaldoPortada', 0, 0, 0, 0, 1, 2]);
+    assert.equal(larga.uno, 3);
+    assert.deepEqual(nombres(larga, 8), ['portada', 'respaldoPortada', 1, 2, 3, 4, 5, 6]);
     /* Sin portada: la primera hoja es la 1; con una contraportada de dos hojas, su respaldo es la primera de ellas */
     assert.deepEqual(nombres(N.cuentaDeHojas({ modo: 'libro' }, { total: 6, enPortada: 0, enContra: 2 }), 6), [1, 2, 3, 4, 'respaldoContra', 'contraportada']);
   });
@@ -3332,6 +3333,78 @@ console.log('la pagina 1, las tapas y las marcas por PDF (numeracion)');
     const c = N.cuentaDeHojas({ modo: 'libro' }, { total: 12, enPortada: 1, enContra: 3 });
     assert.deepEqual(nombres(c, 12), ['portada', 'respaldoPortada', 1, 2, 3, 4, 5, 6, 7, 0, 'respaldoContra', 'contraportada']);
     assert.deepEqual(nombres(N.cuentaDeHojas({ modo: 'continua' }, { total: 8, enPortada: 1, enContra: 3 }), 8), ['portada', 2, 3, 4, 5, 0, 'respaldoContra', 'contraportada']);
+  });
+  await ok('una portada de varias hojas: solo la portada y su respaldo van sin numero; las demas cuentan segun «La página 1 es…»', () => {
+    /* Como un libro, portada de siete hojas: la 1 es la hoja 3 y no queda ninguna en blanco */
+    const siete = N.cuentaDeHojas({ modo: 'libro' }, { total: 12, enPortada: 7 });
+    assert.equal(siete.uno, 3);
+    assert.equal(siete.folioDe(8), 6);
+    /* La portada cuenta («continua»): cada hoja su lugar, tambien las de la portada despues del respaldo */
+    const seguida = N.cuentaDeHojas({ modo: 'continua' }, { total: 10, enPortada: 6 });
+    assert.deepEqual(nombres(seguida, 10), ['portada', 'respaldoPortada', 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert.deepEqual(N.paraImpresion(seguida), { uno: 1, ultimo: 10, desde: 3 }, 'la hoja de impresion tambien las numera');
+    /* Con una portada de una o dos hojas, un libro de antes se imprime exactamente como antes */
+    assert.equal(N.paraImpresion(N.cuentaDeHojas({ modo: 'continua' }, { total: 10, enPortada: 2 })), null);
+    assert.equal(N.paraImpresion(N.cuentaDeHojas({ modo: 'continua' }, { total: 10, enPortada: 1 })), null);
+    /* Otra hoja: desde la que se elija, tambien dentro de la portada */
+    const cinco = N.cuentaDeHojas({ modo: 'hoja', hoja: 5 }, { total: 20, enPortada: 6 });
+    assert.deepEqual(nombres(cinco, 8), ['portada', 'respaldoPortada', 0, 0, 1, 2, 3, 4]);
+    assert.deepEqual(N.paraImpresion(cinco), { uno: 5, ultimo: 20 });
+    /* Otra hoja = 1: la portada y su respaldo cuentan pero no se escriben */
+    const una = N.cuentaDeHojas({ modo: 'hoja', hoja: 1 }, { total: 20, enPortada: 6 });
+    assert.deepEqual(nombres(una, 4), ['portada', 'respaldoPortada', 3, 4]);
+    const p = N.paraImpresion(una);
+    assert.deepEqual(p, { uno: 1, ultimo: 20, desde: 3 });
+    assert.deepEqual([1, 2, 3, 20].map((h) => N.folioDeImpresion(N.cuentaDeImpresion(p), h)), [0, 0, 3, 20]);
+    /* Lo que llega a la hoja de impresion se revisa tambien en `desde` */
+    assert.deepEqual(N.cuentaDeImpresion({ uno: 1, ultimo: 20, desde: 3 }), { uno: 1, ultimo: 20, desde: 3 });
+    /* El borde: una portada de tres hojas es la primera que cambia (su tercera hoja lleva numero) */
+    assert.deepEqual(nombres(N.cuentaDeHojas({ modo: 'libro' }, { total: 6, enPortada: 3 }), 4), ['portada', 'respaldoPortada', 1, 2]);
+    assert.deepEqual(nombres(N.cuentaDeHojas({ modo: 'continua' }, { total: 6, enPortada: 3 }), 4), ['portada', 'respaldoPortada', 3, 4]);
+    for (const malo of [{ uno: 3, ultimo: 10, desde: 3 }, { uno: 3, ultimo: 10, desde: 2 }, { uno: 1, ultimo: 10, desde: '3' }, { uno: 1, ultimo: 10, desde: 2.5 }, { uno: 1, ultimo: 10, desde: 1e9 }]) assert.equal(N.cuentaDeImpresion(malo), null, JSON.stringify(malo));
+  });
+  await ok('una portada de varias hojas en el PDF: las de despues del respaldo llevan su numero (texto y PDF), nunca encabezado', () => {
+    const caps = [
+      capi('p', '', {}, hoja({ fondo: 'taller/o/p/1.webp' }), hoja({ fondo: 'taller/o/p/2.webp' }), hoja({ fondo: 'taller/o/p/3.webp' }), hoja({ fondo: 'taller/o/p/4.webp' })),
+      capi('d1', 'Uno', { titulo: 'Uno' }, hoja({ fondo: 'taller/o/p/5.webp' }), parrafo('Texto'))
+    ];
+    const pagina = { portada: 'si', cabeza: { ver: true }, numeracion: { modo: 'libro' } };
+    const obra = new Obra({ titulo: 'L', pagina }).aDatos();
+    const h = aHoja(obra, caps, { libres: [[1, 2, 3, 4], [5]], cuenta: { uno: 3, ultimo: 6 } });
+    h.nodos.forEach(permitido);
+    const libres = todos(h.nodos[0], (x) => (x.clase || '').split(' ').includes('pag-libre'));
+    const marcas = (k) => { const m = todos(libres[k], (x) => x.clase === 'marcas-libre')[0]; return m ? textos(m) : []; };
+    assert.deepEqual([0, 1, 2, 3].map(marcas), [[], [], ['1'], ['2']], 'la portada y su respaldo nada; las otras su numero, sin encabezado');
+    assert.ok(!/@page portada \{[^}]*content: none/.test(h.css), 'las hojas de texto de la portada pueden llevar numero (el contador decide)');
+    /* Otra hoja = 1: el contador no escribe la portada ni su respaldo */
+    const desde1 = aHoja(new Obra({ titulo: 'L', pagina: { portada: 'si', numeracion: { modo: 'hoja', hoja: 1 } } }).aDatos(), caps, { libres: [[1, 2, 3, 4], [5]], cuenta: { uno: 1, ultimo: 6, desde: 3 } });
+    assert.match(desde1.css, /@counter-style folio-libro \{ system: extends decimal; range: 3 6; fallback: folio-nada; \}/);
+    /* Un libro de antes sin cuenta: la portada sigue sin numero, como siempre */
+    const viejo = aHoja(new Obra({ titulo: 'L', pagina: { portada: 'si' } }).aDatos(), caps, { libres: [[1, 2, 3, 4], [5]] });
+    assert.match(viejo.css, /@page portada \{ @bottom-center \{ content: none; \}/);
+    assert.equal(todos(viejo.nodos[0], (x) => x.clase === 'marcas-libre').length, 1, 'solo la del capitulo');
+    /* Con papel en la portada: su pagina con nombre lleva el color del numero, no lo apaga */
+    const capsPapel = [{ ...caps[0], contenido: { ...caps[0].contenido, papel: '#1f3a5f' } }, caps[1]];
+    const conPapel = aHoja(obra, capsPapel, { libres: [[1, 2, 3, 4], [5]], cuenta: { uno: 3, ultimo: 6 } });
+    assert.match(conPapel.css, /@page portada-1f3a5f \{ background: #1f3a5f; @bottom-left \{ color: #ffffff; \}/);
+    assert.ok(!/@page portada-1f3a5f \{[^}]*content: none/.test(conPapel.css));
+    /* El aviso de «Sacar PDF» cuenta las de la portada que llevaran numero; si la mesa no las ubico, faltan */
+    assert.deepEqual(ML.avisoDeLibres(pagina, capitulosParaIndice(caps), [[1, 2, 3, 4], [5]]), { lleva: 3, faltan: 0 });
+    assert.deepEqual(ML.avisoDeLibres(pagina, capitulosParaIndice(caps), [[], [5]]), { lleva: 1, faltan: 2 });
+  });
+  await ok('el lector va por numero a las hojas de la portada despues del respaldo: el mismo numero de la mesa y del PDF', async () => {
+    const PE = await import('../src/scripts/contenido/taller/PaginasEdicion.js');
+    const L = await import('../src/scripts/lector/pliegos.js');
+    /* «Jesús es la razón»: portada de seis hojas, 14 hojas, contraportada de dos */
+    const c = N.cuentaDeHojas({ modo: 'libro' }, { total: 14, enPortada: 6, enContra: 2 });
+    const folios = Array.from({ length: 14 }, (_, i) => c.folioDe(i + 1));
+    const ed = N.edicionDeMesa(folios, 14);
+    const r = PE.hojasDeEdicion(Array.from({ length: 14 }, () => ({ texto: '' })), 600, 800, ed.folios, ed.sin);
+    const num = L.numeracion(14, { folios: PE.foliosDeHojas(PE.hojasSeguras(r.hojas, 14)) });
+    assert.deepEqual(Array.from({ length: 14 }, (_, i) => num.folioDe(i)), [null, null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, null, null]);
+    assert.equal(L.leerPagina('1', num, 14).indice, 2, '«1» lleva a la hoja 3 (la primera despues del respaldo)');
+    assert.equal(L.leerPagina('4', num, 14).indice, 5);
+    assert.deepEqual(['portada', 'respaldoPortada', 'respaldoContra', 'contratapa'], [0, 1, 12, 13].map((x) => L.etiquetaDeHoja(num, x, 14).clave), 'las tapas y sus respaldos no cuentan');
   });
   await ok('las marcas de una pagina libre: el lado por su lugar en el libro, el numero el que se ve', () => {
     const config = new ConfigPagina({ numeros: { lugar: 'pie-exterior' }, cabeza: { ver: true, lados: { izquierda: {}, derecha: { izq: { que: 'numero' } } } } });

@@ -200,14 +200,18 @@ export class Mesa {
   }
 
   /* Lo que cada pagina libre del capitulo k necesita para llevar encima su encabezado y su numero (MarcasLibre): lo
-     mismo que usa la hoja de impresion. Las tapas (portada y contraportada) no llevan nada. */
+     mismo que usa la hoja de impresion. La contraportada no lleva nada; la portada, ningun encabezado, y solo el numero que la
+     cuenta le da (ninguno a la portada y su respaldo: Numeracion.js). */
   paraLibres() {
     const c = new ConfigPagina(this.obra().pagina);
     if (!c.enLibres) return () => null;
     const caps = this.capitulosParaIndice(), portada = hayPortada(caps, c.portada);
     const contextos = c.cabeza.ver ? contextosDeCabeza(caps, { rotulo: c.rotulo, idioma: this.idioma(), portada }) : null;
     const datos = { titulo: this.obra().titulo, autor: c.autor };
-    return (k, v) => ({ config: c, ctx: contextos ? contextos[k] : null, datos, papelCapitulo: v.papel || '', tapa: (portada && k === 0) || v.rol === 'contraportada' });
+    return (k, v) => {
+      const esPortada = portada && k === 0;
+      return { config: c, ctx: contextos && !esPortada ? contextos[k] : null, datos, papelCapitulo: v.papel || '', tapa: !esPortada && v.rol === 'contraportada' };
+    };
   }
 
   /* La pagina de cada pagina libre, por capitulo y en orden: la hoja de impresion la escribe encima (hoja.aHoja → `libres`).
@@ -291,9 +295,10 @@ export class Mesa {
       this.vivos.forEach((v, k) => {
         if (k === antes) meterIndice();
         v.primera = n + 1;
-        /* El encabezado va en las hojas de texto de todos los capitulos menos la portada y la contraportada; ninguna de las dos lleva numero */
-        const sinPie = (portada && k === 0) || v.rol === 'contraportada';
-        n += v.medir(n + 1, p, this.z, this.segura, { ...conFolio, portada: sinPie }, cabeza && !sinPie ? cabeza(k) : null, libres(k, v));
+        /* El encabezado va en las hojas de texto de todos los capitulos menos la portada y la contraportada. La contraportada no
+           lleva numero; la portada, el que la cuenta le da (ninguno a la portada y su respaldo) */
+        const esPortada = portada && k === 0, sinCabeza = esPortada || v.rol === 'contraportada', sinPie = !esPortada && v.rol === 'contraportada';
+        n += v.medir(n + 1, p, this.z, this.segura, { ...conFolio, portada: sinPie }, cabeza && !sinCabeza ? cabeza(k) : null, libres(k, v));
         for (const f of v.filas) this.paginas.push({ vivo: v, ...f });
       });
       if (antes >= this.vivos.length) meterIndice();
