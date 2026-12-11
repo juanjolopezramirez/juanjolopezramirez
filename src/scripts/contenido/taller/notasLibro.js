@@ -94,8 +94,14 @@ export function marcaDeNota(nota) {
   return { type: MARCA_DE_TIPO[n.k], attrs };
 }
 
-/* La marca limpia, o null si no es una nota (marcas.js la usa al guardar: una nota mala no se guarda) */
-export const marcaLimpia = (m) => { const n = notaDeMarca(m); return n ? marcaDeNota(n) : null; };
+/* La marca limpia, o null si no es una nota (marcas.js la usa al guardar: una nota mala no se guarda).
+   «Solo aquí» (`s: 1`, solo en una definicion): esa nota no entra en la Bóveda de palabras (boveda.js), porque ahi la palabra
+   significa otra cosa. Es del Taller: se guarda con la marca, pero nunca llega a la nota del PDF (notaDeMarca no la lee). */
+export const marcaLimpia = (m) => {
+  const n = notaDeMarca(m), marca = n ? marcaDeNota(n) : null;
+  if (marca && marca.type === 'definicion' && objeto(objeto(m).attrs).s === 1) marca.attrs.s = 1;
+  return marca;
+};
 
 /* El enlace de la nota de una marca, o null (si no es nota, o no cabe en 8000 letras). `opciones`: { fv, estilo } (notaDeMarca).
    Una nota que llega justo al tope y no cabe con su estilo sale sin el: mejor la nota de siempre que la palabra sola. */

@@ -105,6 +105,7 @@ jobs:
           node tools/test-lectores.mjs
           node tools/test-idiomas.mjs
           node tools/test-nota-area.mjs
+          node tools/test-boveda.mjs
 
       # Astro 7.4 pide Node 22.23.4 o mas; 24 es el que se probo en local.
       - name: Install, build, and upload Site

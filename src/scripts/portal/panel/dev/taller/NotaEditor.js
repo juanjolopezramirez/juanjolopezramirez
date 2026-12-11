@@ -35,6 +35,8 @@ import { pesoMasCercano } from '../../../../lector/notaEnPdf.js';
 import { EstiloNotas, pedirConPesos } from './EstiloNotas.js';
 import { EVENTO_AREA } from './AreaNota.js';
 import { cajaNuevaNota } from '../../../../contenido/taller/NotaArea.js';
+import { claveDe, datosDe, entradasDe, firmaDe, libresDe, marcarLibres, sincronizar } from '../../../../contenido/taller/boveda.js';
+import { Boveda } from './Boveda.js';
 
 /* Las versiones que se ofrecen (Bible Gateway las conoce por estas siglas) */
 export const VERSIONES_RECOMENDADAS = Object.freeze({
@@ -62,6 +64,11 @@ function h(tag, attrs = {}, hijos = []) {
 }
 let cuenta = 0;
 const id = (s) => `tal-nota-${s}-${cuenta}`;
+/* Lo que dice una definicion escrita o de la Bóveda, para compararlas: la referencia por partes vacia cuenta como ninguna */
+const firmaEscrita = (n, t) => {
+  const r = n.r && typeof n.r === 'object' && Object.values(n.r).some((v) => String(v || '').trim()) ? n.r : null;
+  return firmaDe({ t, d: String(n.d || '').trim(), r, rf: r ? '' : String(n.rf || '').trim() });
+};
 const recortar = (s, tope) => { const l = Array.from(String(s || '').replace(/\s+/g, ' ').trim()); return l.length > tope ? l.slice(0, tope).join('').trim() : l.join(''); };
 
 export class NotaEditor {
@@ -70,8 +77,12 @@ export class NotaEditor {
      `letraVersos()`: la letra de los versiculos del libro ('' sin elegir). `alLetraVersos(id)`: la guarda en el libro.
      `notasLibro()`: ConfigPagina.notas del libro (o null). `alNotasLibro(parche)`: pone el parche en `pagina.notas` y guarda.
      `hojaLibre()`: la pagina libre elegida en la mesa (HojaLibre), o null: con una, «Nota ▾» pone un area en ella. */
-  constructor(raiz, { tx, editor, idioma, fuenteLibro, contenidos, alDecir, letraVersos = null, alLetraVersos = null, notasLibro = null, alNotasLibro = null, hojaLibre = null }) {
-    Object.assign(this, { raiz, tx, editor, idioma, fuenteLibro, contenidos, alDecir, letraVersos, alLetraVersos, notasLibro, alNotasLibro, hojaLibre });
+  /* `editores()`: los editores de todos los capitulos, en el orden del libro (la Bóveda de palabras, boveda.js). Sin el, cada
+     definicion es suya, como antes. */
+  constructor(raiz, { tx, editor, idioma, fuenteLibro, contenidos, alDecir, letraVersos = null, alLetraVersos = null, notasLibro = null, alNotasLibro = null, hojaLibre = null, editores = null }) {
+    Object.assign(this, { raiz, tx, editor, idioma, fuenteLibro, contenidos, alDecir, letraVersos, alLetraVersos, notasLibro, alNotasLibro, hojaLibre, editores });
+    this.recorrido = null;
+    this.siguiente = null;
     cuenta++;
     this.turno = 0;
     this.armar();
@@ -89,6 +100,11 @@ export class NotaEditor {
       this.bEstilo.hidden = false;
       this.ayudaLetras.hidden = false;
       this.quitar.style.marginRight = '0';
+    }
+    /* «Bóveda de palabras…» en «Nota ▾», despues de «Estilo de las notas…» */
+    if (editores) {
+      const tras = (this.estilo && this.estilo.botonMenu) || raiz.querySelector('[data-b-nota="citaBiblica"]');
+      this.boveda = new Boveda({ tx, notas: this, menu: tras, padre: this.dialogo.parentNode });
     }
     raiz.querySelectorAll('[data-b-nota]').forEach((b) => b.addEventListener('click', () => this.desdeBoton(b.dataset.bNota)));
     /* La marca avisa (clic o teclas) desde el texto del capitulo */
@@ -162,7 +178,19 @@ export class NotaEditor {
     if (this.ft.options[0]) this.ft.options[0].textContent = tx.ndLetraTodas;
     const letras = h('div', { clase: 'tal-nota__letras' }, [campo(tx.ndLetraPalabra, this.ft), campo(tx.ndLetraTexto, this.fd)]);
     this.ayudaLetras = h('p', { clase: 'tal-ayuda', texto: tx.ndLetraLibroAyuda, hidden: true });
-    this.parteD = h('div', { clase: 'tal-nota__parte' }, [campo(tx.ndPalabra, this.palabra), campo(tx.ndTexto, this.texto), ref, h('div', {}, [letras, this.ayudaLetras])]);
+    /* La Bóveda de palabras: lo que ya sabe de esta palabra (se llenó sola, cuantas veces esta, cuantas sin marcar) */
+    this.avisoTexto = h('p', { clase: 'tal-ayuda tal-nota__boveda-texto' });
+    this.bUsarBoveda = h('button', { clase: 'tal-btn', type: 'button', texto: tx.ndUsarBoveda, hidden: true });
+    this.bUsarBoveda.addEventListener('click', () => { const e = this.entradaDe(); if (e) { this.llenar(e.base); this.prellenada = true; this.clavePrellenada = e.clave; this.mirarBoveda(); this.texto.focus(); } });
+    this.avisoBoveda = h('div', { clase: 'tal-nota__boveda', 'aria-live': 'polite', hidden: true }, [this.avisoTexto, this.bUsarBoveda]);
+    const marcable = (etiqueta) => { const c = h('input', { type: 'checkbox' }), t = h('span', { texto: etiqueta }); return [c, t, h('label', { clase: 'tal-nota__marca' }, [c, t])]; };
+    let cajaSolo;
+    [this.soloAqui, , cajaSolo] = marcable(tx.ndSoloAqui);
+    [this.marcarTambien, this.marcarTambienTexto, this.cajaTambien] = marcable('');
+    this.cajaSolo = cajaSolo;
+    this.soloAqui.addEventListener('change', () => this.mirarBoveda());
+    this.palabra.addEventListener('input', () => { clearTimeout(this.relojBoveda); this.relojBoveda = setTimeout(() => this.mirarBoveda(), ESPERA_MS); });
+    this.parteD = h('div', { clase: 'tal-nota__parte' }, [campo(tx.ndPalabra, this.palabra), this.avisoBoveda, h('div', { clase: 'tal-nota__marcas' }, [this.cajaTambien, this.cajaSolo]), campo(tx.ndTexto, this.texto), ref, h('div', {}, [letras, this.ayudaLetras])]);
 
     /* Cita */
     this.cita = h('input', { clase: 'tal-nota__entrada', maxlength: 120, autocomplete: 'off', spellcheck: 'false', 'aria-describedby': id('cita-ayuda') });
@@ -186,8 +214,11 @@ export class NotaEditor {
     this.bEstilo.style.marginRight = 'auto';
     this.bEstilo.addEventListener('click', () => { if (this.estilo) this.estilo.abrir(); });
     this.cancelar = h('button', { clase: 'tal-btn', type: 'button', texto: tx.cancelar });
+    /* «Una por una» (la Bóveda): saltar esta vez y pasar a la siguiente sin marcar */
+    this.saltar = h('button', { clase: 'tal-btn', type: 'button', texto: tx.bvSaltar, hidden: true });
+    this.saltar.addEventListener('click', () => { this.siguiente = () => this.pasoRecorrido(); d.close(); });
     this.listo = h('button', { clase: 'tal-btn tal-btn--fuerte', type: 'submit' });
-    f.append(h('div', { clase: 'tal-nota__cabeza' }, [this.titulo, this.sobre]), this.cajaClase, this.parteD, this.parteC, this.error, h('div', { clase: 'tal-nota__botones' }, [this.quitar, this.bEstilo, this.cancelar, this.listo]));
+    f.append(h('div', { clase: 'tal-nota__cabeza' }, [this.titulo, this.sobre]), this.cajaClase, this.parteD, this.parteC, this.error, h('div', { clase: 'tal-nota__botones' }, [this.quitar, this.bEstilo, this.cancelar, this.saltar, this.listo]));
     d.append(f);
     (this.raiz.closest('[data-tal-mesa]') || document.body).append(d);
 
@@ -200,7 +231,13 @@ export class NotaEditor {
     f.addEventListener('submit', (e) => { e.preventDefault(); this.aceptar(); });
     this.cancelar.addEventListener('click', () => d.close());
     this.quitar.addEventListener('click', () => this.quitarNota());
-    d.addEventListener('close', () => this.alCerrar());
+    /* Despues de cerrar: en «Una por una», la siguiente (si se puso o se salto); si no, el recorrido termina */
+    d.addEventListener('close', () => {
+      this.alCerrar();
+      const sig = this.siguiente;
+      this.siguiente = null;
+      if (sig) sig(); else this.recorrido = null;
+    });
     /* Ctrl+Enter en un cuadro de varias lineas tambien guarda */
     f.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.aceptar(); } });
     for (const c of [this.palabra, this.texto, ...Object.values(P), this.escrita]) c.addEventListener('input', () => { c.removeAttribute('aria-invalid'); this.pintarVista(); });
@@ -282,7 +319,8 @@ export class NotaEditor {
     return textoConMapa(trozos);
   }
 
-  abrir(editor, tipo, { desde, hasta, attrs } = {}) {
+  /* `entrada`: la base de una palabra de la Bóveda que se pone aqui («Poner aquí», «Una por una»): llena la ventana con ella */
+  abrir(editor, tipo, { desde, hasta, attrs, entrada = null } = {}) {
     if (!editor || !editor.isEditable || (tipo !== 'definicion' && tipo !== 'citaBiblica')) return;
     const doc = editor.state.doc;
     if (!Number.isInteger(desde) || !Number.isInteger(hasta) || hasta <= desde || hasta > doc.content.size) { this.alDecir(this.tx.notaSinSeleccion); return; }
@@ -293,15 +331,24 @@ export class NotaEditor {
     const sel = hasta - desde > SELECCION_MAX ? { texto: '', mapa: [] } : this.textoDe(doc, desde, hasta);
     const corto = doc.textBetween(desde, Math.min(hasta, desde + 200), ' ', ' ');
     const leido = attrs ? notaDeMarca({ type: tipo, attrs }) : null;
-    this.objetivo = { editor, tipo, desde, hasta, existe: !!leido, sel };
+    /* Como era la nota (su palabra y si era «Solo aquí»): al guardar, su palabra vieja tambien se pone al dia en todo el libro.
+       Con una `entrada` de la Bóveda puesta a proposito, no: la palabra de antes no se toca. */
+    const soloVieja = !!(attrs && attrs.s === 1);
+    const claveVieja = leido && !entrada && !soloVieja ? claveDe(leido.t) : '';
+    this.objetivo = { editor, tipo, desde, hasta, existe: !!leido, sel, soloVieja, claveVieja, entrada };
     this.cajaClase.hidden = true;
     this.error.textContent = '';
     this.titulo.textContent = tipo === 'definicion' ? this.tx.notaDef : this.tx.notaCita;
-    this.sobre.textContent = poner(this.tx.notaSobre, { t: recortar(corto, 60) + (hasta - desde > 200 ? '…' : '') });
+    const r = this.recorrido;
+    this.sobre.textContent = r && tipo === 'definicion' ? poner(this.tx.bvDeTotal, { i: r.i, n: r.n }) : poner(this.tx.notaSobre, { t: recortar(corto, 60) + (hasta - desde > 200 ? '…' : '') });
     this.parteD.hidden = tipo !== 'definicion';
     this.parteC.hidden = tipo !== 'citaBiblica';
     this.quitar.hidden = !leido;
     this.listo.textContent = leido ? this.tx.notaGuardar : this.tx.notaPoner;
+    this.saltar.hidden = !(r && tipo === 'definicion');
+    if (r && tipo === 'definicion') this.listo.textContent = this.tx.bvPonerSeguir;
+    this.cajaSolo.hidden = false;
+    this.entradas = tipo === 'definicion' ? this.bovedaAhora() : null;
     if (tipo === 'definicion') this.prepararDefinicion(leido, sel.texto); else this.prepararCita(leido, sel);
     this.dialogo.showModal();
     (tipo === 'definicion' ? (leido ? this.texto : this.palabra) : (this.varias.hidden ? this.cita : this.listo)).focus();
@@ -316,7 +363,13 @@ export class NotaEditor {
     if (this.dialogo.open) this.dialogo.close();
     const leido = o && o.marca ? notaDeMarca(o.marca) : null;
     const clase = leido ? (leido.k === 'd' ? 'definicion' : 'citaBiblica') : tipo === 'citaBiblica' ? 'citaBiblica' : 'definicion';
-    this.objetivo = { area: { hoja, id: o ? o.id : '' }, tipo: clase, existe: !!o, leido, sel: { texto: '', mapa: [] } };
+    this.objetivo = { area: { hoja, id: o ? o.id : '' }, tipo: clase, existe: !!o, leido, sel: { texto: '', mapa: [] }, claveVieja: leido && leido.k === 'd' ? claveDe(leido.t) : '' };
+    this.recorrido = null;
+    this.saltar.hidden = true;
+    /* Un area no es «Solo aquí»: su definicion es la de la Bóveda (o la da) */
+    this.cajaSolo.hidden = true;
+    this.soloAqui.checked = false;
+    this.entradas = this.bovedaAhora();
     this.error.textContent = '';
     this.titulo.textContent = this.tx.notaAreaTitulo || this.tx.notaMenu;
     this.sobre.textContent = this.tx.notaAreaSobre || '';
@@ -374,17 +427,20 @@ export class NotaEditor {
     if (!hoja.hoja.isConnected || hoja.bloqueada) { this.dialogo.close(); return; }
     const marca = this.marcaDelArea(o);
     if (!marca) return;
+    /* Una definicion en un area tambien es la de la Bóveda: las notas del texto con esa palabra dicen lo mismo */
+    const b = o.tipo === 'definicion' && this.editores ? { claves: [claveDe(marca.attrs.t)], datos: datosDe(marca.attrs), attrs: marca.attrs, libres: '' } : null;
+    const conBoveda = (dicho) => { if (!b) return dicho; const r = this.propagar(b); return r.cambiadas ? this.dichoBoveda(o, r, b) : dicho; };
     if (id && hoja.objeto(id)) {
       hoja.elegir(id);
       hoja.cambiar({ marca });
-      this.cerrarCon(this.tx.notaGuardada);
+      this.cerrarCon(conBoveda(this.tx.notaGuardada));
       return;
     }
     const p = hoja.mesa && typeof hoja.mesa.config === 'function' ? hoja.mesa.config() : {};
     const antes = hoja.objetos.length;
     hoja.agregar({ tipo: 'nota', ...cajaNuevaNota(p.anchoMm, p.altoMm), marca });
     /* Si no cupo (200 objetos), la hoja ya lo dijo */
-    if (hoja.objetos.length > antes) this.cerrarCon(this.tx.notaAreaPuesta || this.tx.notaPuesta); else this.dialogo.close();
+    if (hoja.objetos.length > antes) this.cerrarCon(conBoveda(this.tx.notaAreaPuesta || this.tx.notaPuesta)); else this.dialogo.close();
   }
 
   quitarArea(o) {
@@ -397,16 +453,90 @@ export class NotaEditor {
 
   prepararDefinicion(n, elegido) {
     this.cargarLetras();
-    this.palabra.value = n ? n.t : recortar(elegido, TOPES.t);
-    this.texto.value = n && n.d ? n.d : '';
-    const r = (n && n.r) || {};
+    this.llenar(n || { t: recortar(elegido, TOPES.t) });
+    const o = this.objetivo || {};
+    this.soloAqui.checked = !!o.soloVieja;
+    this.marcarTambien.checked = false;
+    /* LA BÓVEDA: una palabra nueva que ya tiene definicion en el libro se llena sola (o la que se pidio poner aqui) */
+    this.prellenada = false;
+    const e = o.entrada ? { base: o.entrada } : !n ? this.entradaDe() : null;
+    if (e) {
+      this.llenar(n ? { ...e.base, ft: n.ft, fd: n.fd } : e.base);
+      this.prellenada = true;
+      this.clavePrellenada = claveDe(this.palabra.value);
+    }
+    this.mirarBoveda();
+  }
+
+  /* Pone una definicion en los campos (sin limpiar: la regla va al guardar) */
+  llenar(n) {
+    this.palabra.value = n.t || '';
+    this.texto.value = n.d || '';
+    const r = n.r || {};
     for (const k of ['a', 'y', 'ti', 'f', 'u']) { this.partes[k].value = r[k] || ''; this.partes[k].removeAttribute('aria-invalid'); }
-    this.escrita.value = (n && n.rf) || '';
-    this.ponerModo(n && n.rf && !n.r ? 'mano' : 'partes');
-    this.ft.value = (n && n.ft) || '';
-    this.fd.value = (n && n.fd) || '';
+    this.escrita.value = n.rf || '';
+    this.ponerModo(n.rf && !n.r ? 'mano' : 'partes');
+    this.ft.value = n.ft || '';
+    this.fd.value = n.fd || '';
     this.pintarLetras();
     this.pintarVista();
+  }
+
+  /* ---- La Bóveda de palabras (boveda.js) ---- */
+  documentos() {
+    try { return this.editores ? this.editores().map((e) => e.state.doc) : []; } catch { return []; }
+  }
+  bovedaAhora() { return this.editores ? entradasDe(this.documentos()) : null; }
+  /* La entrada de la palabra escrita en la ventana, o null */
+  entradaDe() {
+    const c = claveDe(this.palabra.value);
+    return c && this.entradas ? this.entradas.get(c) || null : null;
+  }
+  /* Las veces que esa palabra esta SIN marcar en el libro, menos lo elegido ahora (que se va a marcar) */
+  libresAhora(clave) {
+    if (!clave || !this.editores) return [];
+    const o = this.objetivo, salida = [];
+    let eds = [];
+    try { eds = this.editores(); } catch { eds = []; }
+    for (const ed of eds) {
+      for (const x of libresDe(ed.state.doc, new Set([clave]))) {
+        if (o && ed === o.editor && x.desde < o.hasta && x.hasta > o.desde) continue;
+        salida.push({ editor: ed, ...x });
+      }
+    }
+    return salida;
+  }
+
+  /* Lo que la ventana dice de la Bóveda, y lo que ofrece: «Usar la de la Bóveda», «Marcar también las N» */
+  mirarBoveda() {
+    clearTimeout(this.relojBoveda);
+    const o = this.objetivo, tx = this.tx;
+    if (!o || o.tipo !== 'definicion' || !this.entradas) { this.avisoBoveda.hidden = true; this.cajaTambien.hidden = true; return; }
+    const clave = claveDe(this.palabra.value), solo = this.soloAqui.checked && !o.area;
+    const e = clave ? this.entradas.get(clave) : null;
+    if (this.prellenada && clave !== this.clavePrellenada) this.prellenada = false;
+    const lineas = [];
+    let usar = false;
+    if (e && !solo) {
+      if (this.prellenada) lineas.push(tx.ndLlena);
+      else if (clave !== o.claveVieja && firmaEscrita(this.notaEscrita(), e.base.t) !== firmaEscrita(e.base, e.base.t)) { lineas.push(tx.ndYaEnBoveda); usar = true; }
+      /* Las notas de la palabra en el texto despues de guardar (esta incluida) */
+      const propia = o.existe && !o.area && !o.soloVieja && o.claveVieja === clave ? 1 : 0;
+      const total = e.lugares.length - propia + (o.area ? 0 : 1);
+      if (total > 1) lineas.push(poner(tx.ndVeces, { n: total }));
+      if (e.versiones > 1) lineas.push(poner(tx.ndVersiones, { n: e.versiones }));
+    }
+    this.avisoTexto.textContent = lineas.join(' ');
+    this.bUsarBoveda.hidden = !usar;
+    /* Una palabra que ya dice otra cosa en el libro: guardar la cambia en todas, y el boton lo dice (o «Solo aquí» la separa) */
+    this.listo.textContent = this.recorrido && !o.area ? tx.bvPonerSeguir : usar ? tx.ndReemplazar : o.existe ? tx.notaGuardar : tx.notaPoner;
+    this.avisoBoveda.hidden = !lineas.length;
+    /* Lo que se recomienda: las veces que aparece sin marcar (en «Una por una» ya se van recorriendo) */
+    const libres = !solo && !o.area && !this.recorrido ? this.libresAhora(clave) : [];
+    this.libres = libres;
+    this.cajaTambien.hidden = !libres.length;
+    if (!libres.length) this.marcarTambien.checked = false;
+    this.marcarTambienTexto.textContent = libres.length === 1 ? tx.ndMarcarTambienUna : poner(tx.ndMarcarTambien, { n: libres.length });
   }
 
   /* La nota que dice la ventana ahora (sin limpiar), para ver y para guardar */
@@ -548,7 +678,76 @@ export class NotaEditor {
     if (!n) { this.fallar(this.tx.notaSinPalabra, this.palabra); return; }
     if (escrita.r && escrita.r.u && !(n.r && n.r.u)) { this.fallar(this.tx.notaUrlMala, this.partes.u); return; }
     if (!enlaceDeNota({ ...n, l: this.idioma() === 'en' ? 'en' : 'es' })) { this.fallar(this.tx.notaMuyLarga, this.texto); return; }
-    this.poner(o, [{ desde: o.desde, hasta: o.hasta, marca: marcaDeNota(n) }]);
+    const marca = marcaDeNota(n);
+    if (this.recorrido) this.siguiente = () => this.pasoRecorrido();
+    /* «Solo aquí»: esta nota es suya y no toca la Bóveda. Si no, la palabra (y la que tenia antes) dice esto en todo el libro. */
+    if (this.soloAqui.checked) { marca.attrs.s = 1; this.poner(o, [{ desde: o.desde, hasta: o.hasta, marca }]); return; }
+    const clave = claveDe(n.t);
+    const boveda = this.editores ? {
+      /* Solo la palabra que queda: si se le cambio el nombre, esta nota se separa y las de la palabra vieja no se tocan */
+      claves: [clave], datos: datosDe(marca.attrs), attrs: marca.attrs,
+      libres: !this.cajaTambien.hidden && this.marcarTambien.checked ? clave : ''
+    } : null;
+    this.poner(o,[{ desde: o.desde, hasta: o.hasta, marca }], undefined, boveda);
+  }
+
+  /* Pone la definicion de la Bóveda en los demas capitulos (y, si se pidio, en las veces sin marcar). `salvo`: el editor ya
+     cambiado. Un capitulo que no se puede cambiar ahora (solo lectura) no se toca y se dice. */
+  propagar(b, salvo = null) {
+    const r = { cambiadas: 0, marcadas: 0, sinCambiar: false };
+    let eds = [];
+    try { eds = this.editores ? this.editores() : []; } catch { eds = []; }
+    for (const ed of eds) {
+      if (!ed || ed === salvo || ed.isDestroyed) continue;
+      const tr = ed.state.tr;
+      const c = sincronizar(tr, b.claves, b.datos);
+      const m = b.libres ? marcarLibres(tr, libresDe(tr.doc, new Set([b.libres])), b.attrs) : 0;
+      if (!tr.docChanged) continue;
+      if (!ed.isEditable) { r.sinCambiar = true; continue; }
+      ed.view.dispatch(tr);
+      r.cambiadas += c;
+      r.marcadas += m;
+    }
+    return r;
+  }
+
+  /* Lo que se dice al guardar una definicion de la Bóveda */
+  dichoBoveda(o, r, b) {
+    const tx = this.tx;
+    let t = r.marcadas ? poner(tx.notaYMarcadas, { n: r.marcadas }) : r.cambiadas ? poner(tx.notaEnLugares, { n: r.cambiadas + 1 }) : (o.existe ? tx.notaGuardada : tx.notaPuesta);
+    const e = this.entradas && this.entradas.get(b.claves[0]);
+    if (r.cambiadas && e && e.areas) t += ' ' + poner(tx.notaAreasSin, { n: e.areas });
+    if (r.sinCambiar) t += ' ' + tx.notaSinCambiar;
+    return t;
+  }
+
+  /* ---- «Una por una» (la Bóveda): cada vez que la palabra esta sin marcar, en el orden del libro ---- */
+  recorrer(clave, base, total) {
+    if (!clave || !base || !this.editores) return;
+    this.recorrido = { clave, base, i: 0, n: total, ed: 0, pos: 0 };
+    this.pasoRecorrido();
+  }
+  pasoRecorrido() {
+    const r = this.recorrido;
+    if (!r) return;
+    let eds = [];
+    try { eds = this.editores(); } catch { eds = []; }
+    for (let k = r.ed; k < eds.length; k++) {
+      const ed = eds[k];
+      if (!ed || ed.isDestroyed || !ed.isEditable) continue;
+      const x = libresDe(ed.state.doc, new Set([r.clave])).find((l) => k > r.ed || l.desde >= r.pos);
+      if (!x) continue;
+      r.ed = k;
+      r.pos = x.hasta;
+      r.i = Math.min(r.i + 1, r.n);
+      ed.chain().setTextSelection({ from: x.desde, to: x.hasta }).scrollIntoView().run();
+      this.abrir(ed, 'definicion', { desde: x.desde, hasta: x.hasta, entrada: r.base });
+      /* Si la ventana no se pudo abrir ahi, el recorrido termina (no queda a medias) */
+      if (!this.dialogo.open) this.recorrido = null;
+      return;
+    }
+    this.recorrido = null;
+    this.alDecir(this.tx.bvTerminado);
   }
 
   aceptarCita(o) {
@@ -571,13 +770,26 @@ export class NotaEditor {
   }
 
   /* Todo en un solo paso de Ctrl+Z. Si la nota ya estaba, se quita primero (en su tramo) y se pone la nueva. */
-  poner(o, tramos, dicho) {
+  /* `boveda` (una definicion): { claves, datos, attrs, libres }: en este capitulo, en el MISMO paso de Ctrl+Z, las demas notas de
+     la palabra dicen lo mismo (y se marcan las veces sin marcar, si se pidio); luego los demas capitulos (propagar), cada uno en
+     su propio Ctrl+Z (cada capitulo tiene su historia). Lo que quede distinto lo muestra la Bóveda («2 definiciones distintas»). */
+  poner(o, tramos, dicho, boveda = null) {
     const ed = o.editor, tipo = ed.schema.marks[o.tipo];
-    if (!tipo || !tramos.length) return;
+    if (!tipo || !tramos.length) { this.siguiente = null; return; }
     const tr = ed.state.tr;
     if (o.existe) tr.removeMark(o.desde, o.hasta, tipo);
     for (const t of tramos) tr.addMark(t.desde, t.hasta, tipo.create(t.marca.attrs));
+    const r = { cambiadas: 0, marcadas: 0, sinCambiar: false };
+    if (boveda) {
+      r.cambiadas = sincronizar(tr, boveda.claves, boveda.datos, { excepto: tramos[0] });
+      if (boveda.libres) r.marcadas = marcarLibres(tr, libresDe(tr.doc, new Set([boveda.libres])), boveda.attrs);
+    }
     ed.view.dispatch(tr);
+    if (boveda) {
+      const otras = this.propagar(boveda, ed);
+      r.cambiadas += otras.cambiadas; r.marcadas += otras.marcadas; r.sinCambiar = otras.sinCambiar;
+      dicho = this.dichoBoveda(o, r, boveda);
+    }
     this.cerrarCon(dicho || (o.existe ? this.tx.notaGuardada : this.tx.notaPuesta), tramos[tramos.length - 1].hasta);
   }
 

@@ -23,7 +23,8 @@ export const EVENTO_AVISO = 'tal-nota-aviso';
 const ESPERA_CLIC_MS = 260;
 /* En la pista que sale al pasar sobre una nota (como el resto de la mesa, en español) */
 const AYUDA_CLIC = 'Toca para ver o cambiar la nota';
-const LLAVES = { definicion: ['t', 'd', 'r', 'rf', 'ft', 'fd'], citaBiblica: ['r', 'x', 'rv'] };
+/* `s`: «Solo aquí» (boveda.js): esta definicion no es la de la Bóveda. Se queda en el Taller; el PDF no la lleva. */
+const LLAVES = { definicion: ['t', 'd', 'r', 'rf', 'ft', 'fd', 's'], citaBiblica: ['r', 'x', 'rv'] };
 
 /* Los datos de un <span data-nota> (pegado o cortado dentro del editor), ya limpios; null si no son una nota de este tipo */
 const leidos = new WeakMap();

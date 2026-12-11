@@ -644,6 +644,22 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
 .tal-nota__quitar { margin-right: auto; color: var(--alerta); }
 .tal-nota__quitar:hover { background: rgb(var(--sombra-rgb) / .1); border-color: var(--alerta); }
 .tal-nota .tal-btn:focus-visible { outline: 2px solid var(--prompt); outline-offset: 2px; }
+/* LA BÓVEDA DE PALABRAS: lo que ya sabe de la palabra, bajo ella; y las dos casillas de abajo */
+.tal-nota__boveda { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; margin-top: -.35rem; padding: .45rem .65rem; background: rgb(var(--prompt-rgb) / .08); border-left: 2px solid var(--prompt); border-radius: 0 8px 8px 0; }
+.tal-nota__boveda .tal-ayuda { margin: 0; flex: 1 1 14rem; font-size: 12px; color: var(--tiza); }
+.tal-nota__marcas { display: grid; gap: .1rem; margin-top: -.4rem; }
+.tal-nota .tal-nota__marca { display: flex; gap: .5rem; align-items: center; min-height: 32px; font-size: 12.5px; color: var(--tiza); cursor: pointer; }
+.tal-nota__marca input { width: 16px; height: 16px; margin: 0; accent-color: var(--prompt); flex: none; }
+.tal-boveda { width: min(38rem, calc(100vw - 2rem)); }
+.tal-boveda__lista { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; max-height: min(55dvh, 30rem); overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--raya); }
+.tal-boveda__fila { display: grid; gap: .3rem; padding: .7rem .1rem .75rem; border-bottom: 1px solid var(--raya); }
+.tal-boveda__cabeza { display: flex; flex-wrap: wrap; gap: .2rem .7rem; align-items: baseline; margin: 0; }
+.tal-boveda__palabra { font: 400 18px/1.2 "Young Serif", Georgia, serif; color: var(--tiza); overflow-wrap: anywhere; }
+.tal-boveda__datos { font-size: 11.5px; color: var(--tiza-2); font-variant-numeric: tabular-nums; }
+.tal-boveda__def { margin: 0; font: 13.5px/1.5 Georgia, "Times New Roman", serif; color: var(--tiza-2); overflow-wrap: anywhere; }
+.tal-boveda__acciones { display: flex; flex-wrap: wrap; gap: .4rem; padding-top: .2rem; }
+.tal-boveda__acciones .tal-btn { min-height: 32px; }
+.tal-boveda__vacio { margin: 0; font-size: 12.5px; }
 @media (max-width: 30rem) {
   .tal-nota__partes, .tal-nota__letras { grid-template-columns: minmax(0, 1fr); }
 }
