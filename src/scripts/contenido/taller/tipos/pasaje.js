@@ -6,7 +6,9 @@
    su figura y gana al del libro. Un pasaje que no lo pide no cambia ni una clave. */
 import { el, txt } from './ayuda.js';
 import { LINEA_MAX, datosDeEspacio, estiloDeEspacio } from '../Renglones.js';
-import { enlaceDeMarcaEnLibro, marcaDePasaje } from '../notasLibro.js';
+import { citaEscrita, enlaceDeMarcaEnLibro, marcaDePasaje, referenciaDePasaje } from '../notasLibro.js';
+import { deCanonica } from '../../../biblia/referencias.js';
+import { rojoDePasaje } from '../../../biblia/rojo.js';
 
 export const tipo = 'pasaje';
 export const nodos = ['pasaje'];
@@ -45,6 +47,14 @@ export function interlineaDePasaje(v, hebreo) {
   return { 'line-height': String(x) };
 }
 
+/* Lo que dice Jesus en rojo (biblia/rojo.js, rojoDePasaje): se alinea por la referencia, en la lengua del libro. Una
+   referencia que no se entiende, o un texto que no cuadra con ella, queda sin rojo. */
+export function jesusDePasaje(a, idioma) {
+  const c = a.referencia ? citaEscrita(referenciaDePasaje(a.referencia), idioma) : null;
+  const ref = c ? deCanonica(c.r) : null;
+  return ref ? rojoDePasaje(a.texto, ref, idioma === 'en' ? 'en' : 'es') : null;
+}
+
 /* El mismo arbol en la mesa, la web y el PDF, y siempre del texto ya limpio: un renglon vacio de mas en la
    mesa haria que las paginas se cortaran distinto que en el papel.
    Al sacar el libro (`o`: las opciones de la hoja, con su idioma y sus notas) la referencia es ademas el enlace /nota/ de su
@@ -52,10 +62,13 @@ export function interlineaDePasaje(v, hebreo) {
    bíblicas) y se abre al tocarla. El enlace cubre solo el renglon de la referencia (nunca el pasaje entero: un enlace de mas de
    ¼ de pagina lo tiran los lectores) y no cambia como se ve: el estilo del libro le quita color y subrayado (hoja.js). Una
    referencia que no se entiende queda como texto. La mesa lo llama sin `o`: alli no hay enlace. */
-export function piezaDePasaje(crudo, o = null) {
+export function piezaDePasaje(crudo, o = null, idiomaMesa = 'es') {
   const a = datos(null, crudo || {});
   const hebreo = esHebreo(a.texto);
-  const cita = el('blockquote', '', [txt(a.texto)], hebreo ? { dir: 'rtl', lang: 'he' } : {}, interlineaDePasaje(a.interlinea, hebreo));
+  const idioma = o && typeof o === 'object' && o.idioma ? o.idioma : idiomaMesa;
+  const rojo = hebreo ? null : jesusDePasaje(a, idioma);
+  const hijos = rojo ? rojo.map((x) => (x.rojo ? el('span', 'pasaje__jesus', [txt(x.t)]) : txt(x.t))) : [txt(a.texto)];
+  const cita = el('blockquote', '', hijos, hebreo ? { dir: 'rtl', lang: 'he' } : {}, interlineaDePasaje(a.interlinea, hebreo));
   const m = o && typeof o === 'object' && a.referencia ? marcaDePasaje(a, o.idioma) : null;
   const href = m ? enlaceDeMarcaEnLibro(m, o) : null;
   const ref = href ? el('a', 'pasaje__nota', [txt(a.referencia)], { href }) : txt(a.referencia);

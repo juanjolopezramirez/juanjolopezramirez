@@ -68,7 +68,23 @@ const SNAPSHOT = [["3d820c8f3770a0bea8d934f6f40dac42071b6d12", "bf9edee52d2edf45
 await ok('un pasaje de antes (sin interlinea) da lo MISMO que origin/main: datos y arbol, por SHA1', () => {
   const entradas = [{}, { texto: 'Uno\nDos', referencia: 'Juan 3:16' }, { texto: 'שְׁמַע', referencia: '' }, { texto: 'Solo texto' }, { texto: 'x', referencia: 'Génesis 1:1', otro: 1 }];
   const o = { idioma: 'es', notas: {} };
-  assert.deepEqual(entradas.map((e) => [sha(JSON.stringify(P.datos(null, e))), sha(JSON.stringify(P.piezaDePasaje(e))), sha(JSON.stringify(P.piezaDePasaje(e, o)))]), SNAPSHOT);
+  /* Desde 2026-12-11 lo que dice Jesus va en su trozo rojo (biblia/rojo.js; Juan 3:16 entero). Sin ese trozo, todo lo demas
+     tiene que seguir dando EXACTAMENTE lo de antes. */
+  const sinRojo = (n) => {
+    if (!n || typeof n !== 'object' || !Array.isArray(n.hijos)) return n;
+    const hijos = [];
+    for (const h of n.hijos.map((x) => (x && x.clase === 'pasaje__jesus' ? { texto: x.hijos.map((y) => y.texto).join('') } : sinRojo(x)))) {
+      const u = hijos[hijos.length - 1];
+      if (u && 'texto' in u && 'texto' in h && Object.keys(u).length === 1 && Object.keys(h).length === 1) u.texto += h.texto; else hijos.push(h);
+    }
+    return { ...n, hijos };
+  };
+  assert.deepEqual(entradas.map((e) => [sha(JSON.stringify(P.datos(null, e))), sha(JSON.stringify(sinRojo(P.piezaDePasaje(e)))), sha(JSON.stringify(sinRojo(P.piezaDePasaje(e, o))))]), SNAPSHOT);
+  const cita = P.piezaDePasaje(entradas[1]).hijos[0];
+  assert.deepEqual(cita.hijos.map((h) => h.clase), ['pasaje__jesus'], 'Juan 3:16 lo dice Jesus entero: en rojo');
+  /* Y ninguna otra muestra trae rojo: quitarlo no puede esconder un rojo de mas */
+  const conRojo = (n) => !!n && typeof n === 'object' && (n.clase === 'pasaje__jesus' || (Array.isArray(n.hijos) && n.hijos.some(conRojo)));
+  entradas.forEach((e, i) => { if (i !== 1) assert.ok(!conRojo(P.piezaDePasaje(e)) && !conRojo(P.piezaDePasaje(e, o)), `muestra ${i} sin rojo`); });
 });
 await ok('sin interlinea ninguna pieza lleva estilo propio (gana el del libro)', () => {
   for (const e of [{ texto: 'Uno', referencia: 'R' }, { texto: 'שְׁמַע', referencia: 'R' }]) {

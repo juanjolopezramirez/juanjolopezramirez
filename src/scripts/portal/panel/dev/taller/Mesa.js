@@ -16,7 +16,7 @@ import { FIGURA_NUEVA } from '../../../../contenido/taller/Figuras.js';
 import { AL_FINAL, debeFijarPortada, entradasDe, hayPortada, hojasDeIndice, lugarDelIndice as lugarDelIndiceDe, conMinis, opcionesDeIndice as opcionesDe, palabraLimpia, PALABRA_MAX, ROLES, rolLimpio, rotulosDe, tituloDeIndice } from '../../../../contenido/taller/IndiceLibro.js';
 import { grupoDe, gruposDe, planCambio } from '../../../../contenido/taller/OrigenPdf.js';
 import { contextosDeCabeza, lugaresDeCabeza } from '../../../../contenido/taller/CabezaLibro.js';
-import { variablesDe } from '../../../../contenido/taller/colores.js';
+import { VARIABLES_HOJA, variablesDe } from '../../../../contenido/taller/colores.js';
 import { cuentaDeHojas, HOJA_MAX, paraImpresion } from '../../../../contenido/taller/Numeracion.js';
 import { bordesDeBloque, marcasDe, trBlanca, trMarcas } from './Varias.js';
 import { fueraDeMargen } from '../../../../contenido/taller/tipos/paginaLibre.js';
@@ -148,6 +148,13 @@ export class Mesa {
   coloresUsados() { return this.obra().pagina.colores; }
 
   repintarHojas() { this.aplicarPagina(); this.vistas.forEach((v) => v.pintar()); this.medir(); }
+  /* Los «Pasaje bíblico» de todos los capitulos, otra vez: cambio la lengua del libro y con ella el rojo de lo que dice Jesus */
+  repintarPasajes() {
+    for (const v of this.vivos) for (const d of v.editor.view.dom.querySelectorAll('figure.pasaje-ed')) {
+      const vista = vistaDePasaje.get(d);
+      if (vista && typeof vista.repintar === 'function') vista.repintar();
+    }
+  }
 
   /* ---- Medir ---- */
   /* Cuantas filas lleva cada hoja del indice. Se miden: un titulo largo ocupa dos renglones y la letra
@@ -1902,7 +1909,7 @@ export class Mesa {
       /* Fuera de su capitulo la copia no hereda su papel: se lo lleva puesto */
       d = p.vista.hoja.cloneNode(true);
       const puesto = getComputedStyle(p.vista.hoja);
-      for (const k of ['--hoja-papel', '--hoja-tinta', '--hoja-enlace']) d.style.setProperty(k, puesto.getPropertyValue(k));
+      for (const k of VARIABLES_HOJA) d.style.setProperty(k, puesto.getPropertyValue(k));
     }
     else {
       d = p.vivo.caja.cloneNode(true);

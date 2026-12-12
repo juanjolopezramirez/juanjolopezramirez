@@ -913,6 +913,7 @@ export class Taller extends Seccion {
     /* «Otra…» sin escribir aun: se queda elegida mientras se escribe la palabra */
     if (f.elements.rotuloPalabra.value !== '*') this.ponerRotulo(nueva.rotulo); else { f.elements.rotuloOtro.value = nueva.rotulo.palabra; this.mostrarRotulo(); }
     this.mesa.vivos.forEach((v) => v.editor.view.dom.setAttribute('lang', this.obra.idioma));
+    this.mesa.repintarPasajes();
     this.guardarObra();
     this.mesa.repintarHojas();
     /* La portada y la lista de «Va antes de» como quedaron */

@@ -194,6 +194,8 @@ const cssBaseDe = (letra, b, capital, conCapital, cita, hilo) => `.libro, .libro
 /* La referencia de un pasaje es el enlace de su nota (tipos/pasaje.js): se ve igual que antes, sin color de enlace ni subrayado */
 .libro .pasaje figcaption a { color: inherit; text-decoration: none; }
 .libro .pasaje--hebreo blockquote { font: 1.25em/1.55 ${familiaCss(FUENTE_HEBREO)}; }
+/* Lo que dice Jesus (tipos/pasaje.js): el rojo que se lee sobre el papel de esa hoja (colores.js, tonosDe) */
+.libro .pasaje__jesus { color: var(--hoja-rojo, #a82a1e); }
 .libro hr { border: 0; border-top: 1px solid #888; margin: 1.4em 0; }
 .libro ul, .libro ol { margin: 0 0 .7em; padding-left: 1.4em; }
 .libro a { color: var(--hoja-enlace); }

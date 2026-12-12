@@ -43,7 +43,15 @@ await ok('un libro de antes da lo MISMO que origin/main 3395758 + resaltado: css
   assert.equal(MUESTRAS.length, SNAPSHOT.length);
   MUESTRAS.forEach((m, i) => {
     const h = aHoja(new Obra({ titulo: 'L', pagina: m }).aDatos(), CAPITULO, { libres: [[1, 2]] });
-    assert.deepEqual([sha(cssLibro(m)), sha(h.css), sha(JSON.stringify(h.nodos))], SNAPSHOT[i], `configuracion ${i + 1}`);
+    /* Desde 2026-12-11 la hoja trae el rojo de lo que dice Jesus (su variable --hoja-rojo y la regla .pasaje__jesus, hoja.js).
+       Sin esas dos cosas, el CSS tiene que seguir dando EXACTAMENTE lo de antes. */
+    const sinRojo = (css) => {
+      const x = css.replace(/\n\/\* Lo que dice Jesus \(tipos\/pasaje\.js\)[^\n]*\n\.libro \.pasaje__jesus \{[^}\n]*\}/g, '').replace(/ --hoja-rojo: #[0-9a-f]{6};/g, '');
+      assert.ok(!x.includes('hoja-rojo') && !x.includes('pasaje__jesus'), 'el rojo se quito entero');
+      return x;
+    };
+    assert.ok(cssLibro(m).includes('.libro .pasaje__jesus { color: var(--hoja-rojo'), 'la regla del rojo esta');
+    assert.deepEqual([sha(sinRojo(cssLibro(m))), sha(sinRojo(h.css)), sha(JSON.stringify(h.nodos))], SNAPSHOT[i], `configuracion ${i + 1}`);
   });
 });
 await ok('sin renglones, cssLibro es el de siempre; con ellos, lo unico que cambia es un bloque al final', () => {

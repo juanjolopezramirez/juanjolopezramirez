@@ -44,7 +44,9 @@ export const Pasaje = Node.create({
       const dom = document.createElement('figure');
       dom.contentEditable = 'false';
       const poner = (n) => {
-        const a = datos(null, n.attrs), pieza = armar(piezaDePasaje(a));
+        /* La lengua del libro: con ella se alinea lo que dice Jesus en rojo (tipos/pasaje.js) */
+        const idioma = mesa && typeof mesa.idioma === 'function' ? mesa.idioma() : 'es';
+        const a = datos(null, n.attrs), pieza = armar(piezaDePasaje(a, null, idioma));
         /* Rehacer la clase no puede quitar la que ProseMirror pone al elegirlo */
         const elegido = dom.classList.contains('ProseMirror-selectednode');
         dom.className = `${pieza.className} pasaje-ed${a.texto ? '' : ' pasaje--falta'}${elegido ? ' ProseMirror-selectednode' : ''}`;
@@ -56,7 +58,8 @@ export const Pasaje = Node.create({
       };
       let actual = node;
       poner(node);
-      const vista = { getPos, updateAttributes, get node() { return actual; }, dom };
+      /* `repintar`: lo pide la mesa cuando cambia la lengua del libro (el rojo de Jesus se alinea en esa lengua) */
+      const vista = { getPos, updateAttributes, get node() { return actual; }, dom, repintar: () => poner(actual) };
       vistaDePasaje.set(dom, vista);
       dom.addEventListener('click', () => mesa.elegirPasaje(vista));
       return {

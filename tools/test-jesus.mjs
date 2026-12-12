@@ -207,5 +207,72 @@ await ok('el pasaje de una nota trae sus trozos en rojo (la hoja del lector y /n
   assert.deepEqual(rojos(p.versos[1].jesus), ['¿Tú eres el maestro de Israel, y no sabes esto?']);
 });
 
+console.log('el «Pasaje bíblico» del Taller');
+const { rojoDePasaje } = await cargar('src/scripts/biblia/rojo.js');
+const { deCanonica } = await cargar('src/scripts/biblia/referencias.js');
+const { piezaDePasaje } = await cargar('src/scripts/contenido/taller/tipos/pasaje.js');
+const { tonosDe, contraste, VARIABLES_HOJA } = await cargar('src/scripts/contenido/taller/colores.js');
+const rvJn = (v) => textoParaLeer(rv[2][v - 1], { version: 'rv1909', libro: 'JHN', cap: 3, v });
+await ok('un versiculo: el texto entero es ese versiculo', () => {
+  assert.deepEqual(rojoDePasaje('Porque de tal manera amó Dios al mundo…', deCanonica('JHN.3.16'), 'es'), [{ t: 'Porque de tal manera amó Dios al mundo…', rojo: true }]);
+  assert.deepEqual(rojos(rojoDePasaje(rvJn(10), deCanonica('JHN.3.10'), 'es')), ['¿Tú eres el maestro de Israel, y no sabes esto?']);
+  assert.equal(rojoDePasaje('Respondió Nicodemo…', deCanonica('JHN.3.9'), 'es'), null);
+});
+await ok('en ingles empieza en la comilla (va en rojo) y la de cierre va con el', () => {
+  const t = rojoDePasaje(web[2][9], deCanonica('JHN.3.10'), 'en');
+  assert.equal(juntar(t), web[2][9]);
+  assert.equal(t[0].t, 'Jesus answered him, ');
+  assert.ok(t[1].rojo && t[1].t.startsWith('“Are you'));
+  const lc = sitio('web', '42-LUK.json')[16][13];
+  assert.deepEqual(rojos(rojoDePasaje(lc, deCanonica('LUK.17.14'), 'en')), ['“Go and show yourselves to the priests.”']);
+});
+await ok('en ingles con comillas rectas, la que cierra lo que dijo otro no abre lo de Jesus (Mateo 17:25)', () => {
+  const curvas = sitio('web', '40-MAT.json')[16][24], rectas = curvas.replace(/[“”]/g, '"').replace(/[‘’]/g, "'");
+  const c = rojos(rojoDePasaje(curvas, deCanonica('MAT.17.25'), 'en'));
+  const r = rojoDePasaje(rectas, deCanonica('MAT.17.25'), 'en');
+  assert.equal(c.length, 1);
+  assert.ok(c[0].startsWith('“What do you think'), c[0]);
+  assert.ok(r === null || (rojos(r).length === 1 && rojos(r)[0].startsWith('"What do you think')), JSON.stringify(r));
+  assert.ok(!(r ? rojos(r).join('') : '').includes('When he came into the house'), 'el narrador no va en rojo');
+});
+await ok('tantos renglones como versiculos: el renglon i es el versiculo i', () => {
+  const texto = `${rvJn(9)}\n${rvJn(10)}`;
+  const t = rojoDePasaje(texto, deCanonica('JHN.3.9-10'), 'es');
+  assert.equal(juntar(t), texto);
+  assert.deepEqual(rojos(t), ['¿Tú eres el maestro de Israel, y no sabes esto?']);
+  assert.ok(!rojos(t).join('').includes('Nicodemo'));
+});
+await ok('si los renglones no cuadran: rojo solo si Jesus dice entero cada versiculo', () => {
+  assert.deepEqual(rojoDePasaje('Bienaventurados los pobres… Bienaventurados los que lloran…', deCanonica('MAT.5.3-4'), 'es'), [{ t: 'Bienaventurados los pobres… Bienaventurados los que lloran…', rojo: true }]);
+  assert.equal(rojoDePasaje('Respondió Nicodemo… Respondió Jesús…', deCanonica('JHN.3.9-10'), 'es'), null);
+  assert.equal(rojoDePasaje('', deCanonica('JHN.3.16'), 'es'), null);
+  assert.equal(rojoDePasaje('Texto', null, 'es'), null);
+  assert.equal(rojoDePasaje('Texto', deCanonica('PSA.119'), 'es'), null, 'un salmo entero: nada de Jesus');
+});
+await ok('el bloque: el rojo va en su trozo, la referencia sigue igual, el hebreo nunca, y sin cita nada cambia', () => {
+  const p = piezaDePasaje({ texto: rvJn(10), referencia: 'Juan 3:10' }, null, 'es');
+  const q = p.hijos[0];
+  assert.equal(q.tag, 'blockquote');
+  assert.deepEqual(q.hijos.map((h) => h.tag || 'texto'), ['texto', 'span']);
+  assert.equal(q.hijos[1].clase, 'pasaje__jesus');
+  assert.equal(q.hijos[1].hijos[0].texto, ' ¿Tú eres el maestro de Israel, y no sabes esto?');
+  assert.equal(p.hijos[1].hijos[0].texto, 'Juan 3:10');
+  assert.deepEqual(piezaDePasaje({ texto: 'En el principio', referencia: 'Génesis 1:1' }).hijos[0].hijos, [{ texto: 'En el principio' }]);
+  const heb = piezaDePasaje({ texto: 'בְּרֵאשִׁית בָּרָא', referencia: 'Juan 3:16' });
+  assert.deepEqual(heb.hijos[0].hijos, [{ texto: 'בְּרֵאשִׁית בָּרָא' }]);
+  /* Al sacar el libro manda el idioma de la hoja */
+  const en = piezaDePasaje({ texto: web[2][15], referencia: 'John 3:16' }, { idioma: 'en' });
+  assert.equal(en.hijos[0].hijos[0].clase, 'pasaje__jesus');
+});
+await ok('el rojo de cada papel se lee, y si ninguno se lee, la tinta', () => {
+  for (const papel of ['#ffffff', '#fbf6e9', '#111111', '#1f2a44', '#1e3a34', '#7a1f2b', '#2f7bff', '#b8860b']) {
+    const t = tonosDe(papel);
+    assert.ok(contraste(t.rojo, t.papel) >= 4.5 || t.rojo === t.tinta, papel);
+  }
+  assert.equal(tonosDe('#ffffff').rojo, '#a82a1e');
+  assert.equal(tonosDe('#111111').rojo, '#ff9c8f');
+  assert.ok(VARIABLES_HOJA.includes('--hoja-rojo') && Object.isFrozen(VARIABLES_HOJA));
+});
+
 console.log(`\n${bien} bien, ${mal} mal`);
 if (mal) process.exit(1);

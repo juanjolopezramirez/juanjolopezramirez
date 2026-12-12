@@ -32,16 +32,27 @@ export function tintaPara(papel) {
   return mejor || '#000000';
 }
 
-/* Las tres variables de estilo de una hoja de este papel */
+/* Lo que dice Jesus (biblia/rojo.js): el rojo de siempre sobre papel claro, uno suave sobre papel oscuro (los mismos del
+   lector). Si ninguno se lee sobre ese papel (un vino, un rojo), la tinta: mejor sin rojo que sin letra. */
+const ROJOS = ['#a82a1e', '#ff9c8f'];
+
+/* Las variables de estilo de una hoja de este papel */
 export function tonosDe(color) {
   const papel = colorValido(color) || PAPEL_BASE, tinta = tintaPara(papel);
-  return { papel, tinta, enlace: contraste(ENLACE, papel) >= LEGIBLE ? ENLACE : tinta };
+  return {
+    papel, tinta,
+    enlace: contraste(ENLACE, papel) >= LEGIBLE ? ENLACE : tinta,
+    rojo: ROJOS.find((r) => contraste(r, papel) >= LEGIBLE) || tinta
+  };
 }
 
 export const variablesDe = (color) => {
   const t = tonosDe(color);
-  return { '--hoja-papel': t.papel, '--hoja-tinta': t.tinta, '--hoja-enlace': t.enlace };
+  return { '--hoja-papel': t.papel, '--hoja-tinta': t.tinta, '--hoja-enlace': t.enlace, '--hoja-rojo': t.rojo };
 };
+/* Sus nombres, para quien las copia o las borra (una hoja sin papel propio hereda el de su capitulo) */
+export const VARIABLES_HOJA = Object.freeze(Object.keys(variablesDe(PAPEL_BASE)));
+export const variablesVacias = () => Object.fromEntries(VARIABLES_HOJA.map((k) => [k, '']));
 
 /* Lo pintado a mano no sigue al papel: cuantos textos ya casi no se ven sobre su hoja */
 export function textosPocoVisibles(contenido, base) {
