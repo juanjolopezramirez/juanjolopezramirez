@@ -28,3 +28,10 @@ Lo que se baja con la web y no es nuestro. Las versiones exactas están en `pack
 
 - `@supabase/supabase-js` (MIT), `page-flip` (MIT) y `astro` (MIT): ver sus licencias en
   `node_modules/<paquete>/LICENSE`.
+
+## La paloma del Espíritu Santo — Twemoji, CC BY 4.0
+
+- Para qué: el dibujo del Espíritu Santo en «¿Quién habla?» (lector) y en la burbuja del Taller. Está en `src/data/trazosVoz.js`.
+- Autor: Twitter, Inc. y otros colaboradores. https://github.com/jdecked/twemoji
+- Licencia: https://creativecommons.org/licenses/by/4.0/ — el aviso también se publica en `public/biblia/licencia-paloma.txt`.
+- Cambios: sin la rama de olivo, de un solo color, más pequeña y con las alas separadas para que aletee.

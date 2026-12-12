@@ -1,0 +1,7 @@
+Dove drawing / Dibujo de la paloma
+
+Based on the "dove" emoji from Twemoji (https://github.com/jdecked/twemoji)
+Copyright Twitter, Inc and other contributors.
+Graphics licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+
+Changes: olive branch removed, single colour, resized, wings split into separate pieces so they can move.
