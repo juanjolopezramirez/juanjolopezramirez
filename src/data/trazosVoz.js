@@ -1,5 +1,5 @@
 /* LOS DIBUJOS DE LAS TRES PERSONAS, en la caja de 24, de una misma familia: siluetas llenas en dos tonos, lo de atras mas suave. La zarza que
-   arde y no se consume (Éxodo 3): la llama detras y las hojas enteras delante. La cruz vacia con el lienzo al viento. La paloma que baja
+   arde y no se consume (Éxodo 3): la llama detras y las hojas enteras delante. La cruz vacia con el lienzo blanco al viento. La paloma que baja
    (Mateo 3:16), en tres piezas para que aletee: es la de Twemoji (CC BY 4.0, THIRD-PARTY.md), sin la rama. Los usan el filtro del lector
    (components/Voz.astro) y la burbuja del Taller (panel/dev/taller/Burbuja.js), que las pinta en este orden. */
 export const TRAZOS_VOZ = Object.freeze({

@@ -5231,6 +5231,7 @@ main:has(> .camino:last-child) + .site-footer .site-footer__meta { color: rgb(24
   /* «¿Quién habla?»: la brasa de la zarza, el rojo de la hoja de la nota y el cielo de la paloma; claros de noche, hondos de dia */
   --l-dios: #FFB257; --l-jesus: #FF9C8F; --l-espiritu: #8FC4FF;
   --l-dios-lleno: #9A4B00; --l-jesus-lleno: #A82A1E; --l-espiritu-lleno: #1D5FA8;   /* los mismos, sobre el boton «Filtrar» lleno de tinta */
+  --l-lienzo: 0; --l-lienzo-lleno: .55;     /* el borde del lienzo blanco de la cruz: solo donde el fondo es claro */
   --l-polvo: .55;                           /* lo mas que brilla el polvo de estrellas */
   --l-oro: var(--ring-300);                 /* el oro que marca: fino sobre oscuro, hondo sobre claro */
   --l-mal: #E58A6B;                         /* «ese numero no»: un barro claro sobre el pinar (5.9:1), hondo sobre el papel */
@@ -5247,7 +5248,7 @@ main:has(> .camino:last-child) + .site-footer .site-footer__meta { color: rgb(24
 }
 /* El tema claro: el mismo mecanismo que el resto del sitio (tokens.css). Elegir oscuro gana siempre. */
 html[data-tema="claro"] .book-panel[data-lector] {
-  --l-jesus: #A82A1E; --l-jesus-lleno: #FF9C8F; --l-dios: #9A4B00; --l-dios-lleno: #FFB257; --l-espiritu: #1D5FA8; --l-espiritu-lleno: #8FC4FF;
+  --l-jesus: #A82A1E; --l-jesus-lleno: #FF9C8F; --l-dios: #9A4B00; --l-dios-lleno: #FFB257; --l-espiritu: #1D5FA8; --l-espiritu-lleno: #8FC4FF; --l-lienzo: .55; --l-lienzo-lleno: 0;
   --l-luz: #16231A; --l-brillo: rgb(22 35 26 / 0); --l-polvo: .12;
   --l-fondo: #E7E4DB; --l-tinta: #16231A; --l-sobre: #F4F2EC; --l-noche: #F6F3EA;
   --l-hilo: rgb(22 35 26 / .18); --l-velo: rgb(22 35 26 / .07); --l-velo-2: rgb(22 35 26 / .14);
@@ -5256,7 +5257,7 @@ html[data-tema="claro"] .book-panel[data-lector] {
 }
 @media (prefers-color-scheme: light) {
   html:not([data-tema="oscuro"]) .book-panel[data-lector] {
-    --l-jesus: #A82A1E; --l-jesus-lleno: #FF9C8F; --l-dios: #9A4B00; --l-dios-lleno: #FFB257; --l-espiritu: #1D5FA8; --l-espiritu-lleno: #8FC4FF;
+    --l-jesus: #A82A1E; --l-jesus-lleno: #FF9C8F; --l-dios: #9A4B00; --l-dios-lleno: #FFB257; --l-espiritu: #1D5FA8; --l-espiritu-lleno: #8FC4FF; --l-lienzo: .55; --l-lienzo-lleno: 0;
     --l-luz: #16231A; --l-brillo: rgb(22 35 26 / 0); --l-polvo: .12;
     --l-fondo: #E7E4DB; --l-tinta: #16231A; --l-sobre: #F4F2EC; --l-noche: #F6F3EA;
     --l-hilo: rgb(22 35 26 / .18); --l-velo: rgb(22 35 26 / .07); --l-velo-2: rgb(22 35 26 / .14);
@@ -5693,7 +5694,7 @@ button.lector__idioma-actual:hover, .lector__idioma-actual[aria-expanded="true"]
 .lector__filtrar:is([data-q*="d"], [data-q*="j"], [data-q*="e"]) .lector__filtrar-voces { display: flex; }
 .lector__filtrar .voz { display: none; width: 1.35rem; height: 1.35rem; fill: var(--voz); stroke: none; }
 .lector__filtrar[data-q*="d"] .voz--d, .lector__filtrar[data-q*="j"] .voz--j, .lector__filtrar[data-q*="e"] .voz--e { display: block; }
-.lector__filtrar { --l-dios: var(--l-dios-lleno); --l-jesus: var(--l-jesus-lleno); --l-espiritu: var(--l-espiritu-lleno); }
+.lector__filtrar { --l-dios: var(--l-dios-lleno); --l-jesus: var(--l-jesus-lleno); --l-espiritu: var(--l-espiritu-lleno); --l-lienzo: var(--l-lienzo-lleno); }
 .lector__filtrar-t { min-width: 0; display: grid; line-height: 1.2; text-align: left; }
 .lector__filtrar-t > b, .lector__filtrar-lugar { overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
 .lector__filtrar-t > b ~ .lector__filtrar-lugar { font-size: .74rem; opacity: .78; }
@@ -5930,14 +5931,15 @@ html[data-tema="claro"] :is(.lector__cielo-t small, .lector__parte-de, .lector__
   .lector__voz-luz .voz { width: 1.5rem; height: 1.5rem; }
   .lector__voz b { font-size: .72rem; }
 }
-/* Los dibujos (Voz.astro): siluetas llenas del color de cada uno; lo de atras (la llama, el lienzo, el ala lejana), mas suave. */
+/* Los dibujos (Voz.astro): siluetas llenas del color de cada uno; lo de atras (la llama, el ala lejana), mas suave. El lienzo de la cruz
+   es blanco; sobre claro (el tema claro, o el boton «Filtrar» lleno del oscuro) lleva un borde fino del color de la cruz para que se vea. */
 .voz { display: block; fill: var(--voz); overflow: visible; }
 .voz__atras { opacity: .55; }
 .voz__llama { transform-origin: 12px 23px; transition: opacity .4s var(--ease); }
 .lector__voz[aria-pressed="false"] .voz__llama { opacity: .34; }      /* sin elegir, el fuego esta bajo; elegida, queda encendida */
 .voz__mata { transform-origin: 12px 23px; }
 .voz__cruz { transform-origin: 12px 23.5px; }
-.voz__lienzo { transform-origin: 7px 7.8px; }
+.voz__lienzo { transform-origin: 7px 7.8px; fill: #fff; stroke: var(--voz); stroke-width: var(--l-lienzo, 0); stroke-linejoin: round; }
 .voz__lienzo--2 { transform-origin: 17.2px 7.8px; }
 .voz__ave { transform-origin: 12px 12px; }
 .voz__ala { transform-origin: 12.5px 14.5px; }
@@ -5956,7 +5958,7 @@ html[data-tema="claro"] :is(.lector__cielo-t small, .lector__parte-de, .lector__
   [data-enciende] .lector__voz-luz::before { animation: vozLuz 1.1s .35s var(--l-sale) both; }
 }
 @keyframes vozLevanta { 0% { opacity: 0; transform: translateY(5px) scale(.9, .5); } 45% { opacity: 1; } 100% { opacity: 1; transform: none; } }
-@keyframes vozOndea { 0% { opacity: 0; transform: scaleY(.1); } 30% { opacity: .55; transform: scaleY(1.06) skewX(9deg); } 55% { transform: scaleY(.97) skewX(-6deg); } 78% { transform: skewX(3deg); } 100% { opacity: .55; transform: none; } }
+@keyframes vozOndea { 0% { opacity: 0; transform: scaleY(.1); } 30% { opacity: 1; transform: scaleY(1.06) skewX(9deg); } 55% { transform: scaleY(.97) skewX(-6deg); } 78% { transform: skewX(3deg); } 100% { opacity: 1; transform: none; } }
 @keyframes vozBrota { 0% { opacity: 0; transform: scale(.4, .2); } 40% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 @keyframes vozPrende {
   0% { opacity: 0; transform: scale(.55, .12); }
