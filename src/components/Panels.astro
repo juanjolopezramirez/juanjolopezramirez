@@ -374,6 +374,8 @@ const creditos = [...new Set(VIDEOS.map((v) => v.for).filter(Boolean))]
       <div class="lector__filtro" data-lector-filtro hidden>
         <button class="lector__filtrar" type="button" aria-haspopup="dialog" aria-controls="lector-cielo" aria-expanded="false" data-lector-filtrar>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 5h17l-6.5 7.6v5.6l-4 1.9v-7.5z" /></svg>
+          <!-- con «Palabras de Jesús» puesto, la cruz en lugar del embudo -->
+          <svg class="lector__cruz" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v17M6.8 8.9h10.4" /></svg>
           <span data-lector-filtrar-texto></span>
         </button>
         <button class="lector__filtrar-quita" type="button" data-lector-filtrar-quita hidden>
@@ -412,6 +414,14 @@ const creditos = [...new Set(VIDEOS.map((v) => v.for).filter(Boolean))]
         <ul class="lector__partes" data-lector-partes></ul>
       </div>
       <div class="lector__cielo-pie">
+        <!-- «Palabras de Jesús»: aparte de la linea y de los testamentos; se suma a lo que se haya escogido arriba. Solo si el libro
+             cita algo que dijo Jesus (site.js, pintarCielo) -->
+        <button class="lector__jesus" type="button" aria-pressed="false" data-f="j" data-lector-jesus hidden>
+          <svg class="lector__cruz" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v17M6.8 8.9h10.4" /></svg>
+          <span data-lector-jesus-t></span>
+          <small aria-hidden="true" data-lector-jesus-n></small>
+          <span class="sr-only" data-lector-jesus-voz></span>
+        </button>
         <button class="lector__cielo-todo" type="button" data-lector-cielo-todo></button>
         <button class="lector__cielo-ver" type="button" data-lector-cielo-ver></button>
       </div>

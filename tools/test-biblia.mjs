@@ -22,6 +22,8 @@ const { leerReferencias, canonica, deCanonica, rotulo, enlaceGateway, idiomaDeVe
 const { cargarPasaje, rutaLibro, libroValido, vaciarMemoria, enMemoria, MAX_BYTES, VERSIONES, baseSegura, existeEn, cobertura, esParcial, motivoSinTexto, limitarVersos, MAX_VERSOS_MOSTRAR } = await cargar('src/scripts/biblia/cargar.js');
 const { textoParaLeer } = await cargar('src/scripts/biblia/mostrar.js');
 const { versosEn, COMUNES } = await cargar('src/scripts/biblia/libros.js');
+const textos = await cargar('src/i18n/ui.js');
+const { jesusEnRef } = await cargar('src/scripts/biblia/jesusEnCita.js');
 
 let n = 0;
 let mal = 0;
@@ -838,7 +840,8 @@ ok('filtrosDeCitas: solo las etapas que el libro cita, en orden, con cuantas', (
   assert.deepEqual(f.testamentos, [{ t: 'at', n: 4 }, { t: 'nt', n: 8 }]);
   assert.deepEqual(f.secciones.map((s) => s.id), ['ley', 'poesia', 'mayores', 'evangelios', 'pablo-grandes', 'pablo-prision', 'pablo-pastorales', 'generales', 'profecia']);
   assert.equal(f.secciones.find((s) => s.id === 'pablo-prision').n, 2);
-  assert.deepEqual(IL.filtrosDeCitas(null), { testamentos: [], secciones: [] });
+  assert.equal(f.jesus, 2, 'Mateo 5:3 y Juan 3:16');
+  assert.deepEqual(IL.filtrosDeCitas(null), { testamentos: [], secciones: [], jesus: 0 });
 });
 ok('filtrarCitas: por testamento, por etapa y por un solo libro; sin filtro, todas', () => {
   const r = (f) => IL.filtrarCitas(muestra, f).map((x) => x.nota.r);
@@ -852,6 +855,26 @@ ok('filtrarCitas: por testamento, por etapa y por un solo libro; sin filtro, tod
   assert.deepEqual(r({ l: 'LEV' }), [], 'un libro sin citas: nada');
   assert.deepEqual(r({ l: 'XYZ' }), []);
   assert.deepEqual(r({ t: 'at', l: 'EPH' }), [], 'todo lo puesto tiene que cumplirse');
+});
+ok('filtrarCitas con «Palabras de Jesús»: si habla en un versiculo al menos, o si el autor lo marco a mano; se suma a lo demas', () => {
+  const r = (l, f) => IL.filtrarCitas(l, f).map((x) => x.nota.r);
+  assert.deepEqual(r(muestra, { j: true }), ['MAT.5.3', 'JHN.3.16']);
+  assert.deepEqual(r(muestra, { j: true, l: 'JHN' }), ['JHN.3.16']);
+  assert.deepEqual(r(muestra, { j: true, t: 'at' }), []);
+  assert.equal(r(muestra, { j: false }).length, 12);
+  const otras = ['ACT.20.35', '1CO.11.23-26', 'REV.3.20', 'MAT.1.1', 'JHN.3'].map((x) => cita(x));
+  assert.deepEqual(r(otras, { j: true }), ['ACT.20.35', '1CO.11.23-26', 'REV.3.20', 'JHN.3']);
+  assert.deepEqual(r([{ ...cita('ISA.61.1'), mano: true }, cita('ISA.53.5')], { j: true }), ['ISA.61.1']);
+  assert.deepEqual(IL.jesusDeCita(cita('1CO.11.23-26')), { n: 2, de: 4 });
+  assert.deepEqual(IL.jesusDeCita(cita('MAT.5.3')), { n: 1, de: 1 });
+});
+ok('jesusEnRef: versiculos, capitulo entero, tramo de capitulos y una referencia rota', () => {
+  assert.deepEqual(jesusEnRef({ libro: 'JHN', cap: 3, v1: 1, v2: 11 }), { n: 7, de: 11 });
+  assert.deepEqual(jesusEnRef({ libro: 'JHN', cap: 15, v1: null, v2: null }), { n: 27, de: 27 });
+  assert.deepEqual(jesusEnRef({ libro: 'MAT', cap: 5, v1: null, v2: null, cap2: 7 }), { n: 46 + 34 + 27, de: 48 + 34 + 29 });
+  assert.deepEqual(jesusEnRef({ libro: 'MAT', cap: 4, v1: 25, cap2: 5, v2: 3 }), { n: 1, de: 4 }, 'de un capitulo a otro');
+  assert.deepEqual(jesusEnRef({ libro: 'GEN', cap: 1, v1: 1, v2: 3 }), { n: 0, de: 3 });
+  for (const x of [null, {}, { libro: 'XYZ', cap: 1 }, 'JHN.3.16']) assert.deepEqual(jesusEnRef(x), { n: 0, de: 0 });
 });
 ok('ORDEN y librosDe: los 66 en el orden de la Biblia; un filtro da sus libros (testamento, parte, grupo o los dos)', () => {
   assert.equal(S.ORDEN.length, 66);
@@ -913,6 +936,12 @@ ok('la hoja del Índice trae UN boton «Filtrar» antes de la lista y su «cielo
   assert.match(hoja, /class="lector__cielo" id="lector-cielo" role="dialog" aria-modal="true" aria-labelledby="lector-cielo-t"/);
   for (const d of ['data-lector-cielo-cierra', 'data-lector-cielo-tes', 'data-lector-mapa', 'data-lector-partes', 'data-lector-cielo-todo', 'data-lector-cielo-ver']) assert.ok(hoja.includes(d), d);
   const site = fs.readFileSync(path.join(raiz, 'src/scripts/site.js'), 'utf8');
+  const { UI } = textos;
+  /* «Palabras de Jesús»: en la barra de abajo, lejos de la linea y de los testamentos; con su cruz, escondido hasta saber si hay */
+  const pie = hoja.slice(hoja.indexOf('class="lector__cielo-pie"'));
+  assert.match(pie, /<button class="lector__jesus" type="button" aria-pressed="false" data-f="j" data-lector-jesus hidden>\s*<svg class="lector__cruz"/);
+  assert.ok(!hoja.slice(hoja.indexOf('data-lector-cielo-tes'), hoja.indexOf('class="lector__cielo-pie"')).includes('data-lector-jesus'));
+  for (const idioma of ['es', 'en']) for (const k of ['jesus', 'noTieneJesus', 'versosJesus']) assert.ok(UI[idioma]['lector.' + k], idioma + ' ' + k);
   for (const f of ['filtrosDeCitas', 'filtrarCitas', 'gruposDeCitas', 'librosCitados']) assert.match(site, new RegExp(`modIndice\\.${f}\\(`));
   assert.match(site, /else if \(cieloAbierto\(\)\) cerrarCielo\(\);\s*else if \(indiceAbierto\(\)\)/, 'Escape cierra primero el cielo');
   assert.ok(!/lector__chip/.test(site), 'la tira de botones se fue');

@@ -13,7 +13,7 @@ import { colorValido, limpiarMarcas } from './marcas.js';
 import { el, txt } from './tipos/ayuda.js';
 import { VERSION_CONTENIDO } from './Migrar.js';
 import { palabraLimpia, rolLimpio } from './IndiceLibro.js';
-import { enlaceDeMarca, esMarcaNota, estiloDeNotas, letraDeVersos } from './notasLibro.js';
+import { citasConJesus, enlaceDeMarca, esMarcaNota, estiloDeNotas, letraDeVersos } from './notasLibro.js';
 import { nombreDeTono, tonoSobrePapel } from '../../lector/resalteNota.js';
 import { esOscuro, leerColor } from '../../lector/colorNota.js';
 import { conContextoBoton } from './tipos/boton.js';
@@ -168,7 +168,7 @@ function conNota(nodo, m, o) {
      (la mesa), el del libro. */
   const estilo = libro ? estiloDeNotas(libro) : undefined;
   const papel = leerColor(o.papelCapitulo);
-  const href = enlaceDeMarca(m, o.idioma, { fv, estilo, impreso: true, ...(papel ? { oscuro: esOscuro(papel) } : {}) });
+  const href = enlaceDeMarca(m, o.idioma, { fv, estilo, impreso: true, jesus: o.citaJesus === true, ...(papel ? { oscuro: esOscuro(papel) } : {}) });
   const deClase = estilo ? estilo[m.type === 'definicion' ? 'd' : 'c'] : null;
   const marcador = href && papel && deClase && deClase.h === 'r' ? { 'background-color': tonoSobrePapel(nombreDeTono(deClase.hc), o.papelCapitulo) } : {};
   return href ? el('a', `nota ${m.type === 'definicion' ? 'nota--def' : 'nota--cita'}`, [nodo], { href }, marcador) : nodo;
@@ -204,12 +204,14 @@ function aArbol(n, salida, o) {
   if (n.type === 'hardBreak') return el('br');
   const tipo = POR_NODO.get(n.type);
   if (!tipo) return null;
-  const hijos = (n.content || []).map((h) => aArbol(h, salida, o)).filter(Boolean);
+  /* Una cita junto a palabras de Jesus marcadas a mano lo dice en su enlace (el filtro «Palabras de Jesús» del lector) */
+  const deJesus = citasConJesus(n.content);
+  const hijos = (n.content || []).map((h) => aArbol(h, salida, deJesus.has(h) ? { ...o, citaJesus: true } : o)).filter(Boolean);
   return tipo[salida]({ ...n, attrs: n.attrs || {} }, hijos, o);
 }
 
 /* `salida` es 'pdf' o 'web'. Se vuelve a limpiar: esto no depende de que alguien haya limpiado antes.
-   `o.idioma` (el del libro) va en cada nota, y `o.notas.letraVersos` en cada cita; `o.paginaMm`, `o.cuerpo` y `o.papelCapitulo` dicen a los botones como se ven
+   `o.citaJesus` lo pone aArbol, no quien llama. `o.idioma` (el del libro) va en cada nota, y `o.notas.letraVersos` en cada cita; `o.paginaMm`, `o.cuerpo` y `o.papelCapitulo` dicen a los botones como se ven
    y `o.notas.botones` que efectos tienen (tipos/boton.js: su aspecto viaja en su enlace). */
 export function aNodos(contenido, salida, o = {}) {
   /* `botones`: lo que el libro eligio para sus botones (notas.botones, lector/efectoBoton.js). Sin `o.notas` queda sin definir: no se

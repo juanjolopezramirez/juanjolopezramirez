@@ -948,8 +948,8 @@ function initBook() {
   let pestana = 'palabras';
   let hojasLibro = [];        // el texto y los enlaces de cada pagina del libro abierto (pages.json o el enlace privado)
   let datosIndice = null;     // { palabras, citas }, armado la primera vez que se abre el indice de este libro
-  const SIN_FILTRO = Object.freeze({ t: null, s: null, l: null });
-  let filtroCitas = SIN_FILTRO;    // «Referencias bíblicas»: t 'at' | 'nt', s una etapa (biblia/secciones.js), l un libro (USFM). Cada libro vuelve a «Todo».
+  const SIN_FILTRO = Object.freeze({ t: null, s: null, l: null, j: false });
+  let filtroCitas = SIN_FILTRO;    // «Referencias bíblicas»: t 'at' | 'nt', s una etapa (biblia/secciones.js), l un libro (USFM), j solo lo que dijo Jesus (se suma a lo demas). Cada libro vuelve a «Todo».
   let cieloElegido = SIN_FILTRO;   // lo que se va escogiendo en el cielo; pasa a filtroCitas solo con «Ver N referencias»
   let notasDelLibro = null;   // { d, c }: cuantas definiciones y citas trae el libro abierto (null: aun sin contar). Esconde las pestañas vacias.
   let modIndice = null;       // lector/indiceLector.js, cuando ya llego
@@ -3148,8 +3148,14 @@ function initBook() {
     filasIndice.replaceChildren(...filas.map(([li]) => li));
     ponerLetras(filas);
   }
-  function filaDeNota({ nota, paginas }) {
-    const resto = nota.k === 'd' && nota.d ? h('span', '', nota.d) : null;
+  function filaDeNota(c) {
+    const { nota, paginas } = c;
+    let resto = nota.k === 'd' && nota.d ? h('span', '', nota.d) : null;
+    /* con «Palabras de Jesús» puesto, una cita que es suya solo en parte lo dice: «3 de 11 versículos» */
+    if (nota.k === 'c' && filtroCitas.j) {
+      const { n, de } = modIndice.jesusDeCita(c);
+      if (n && n < de) resto = h('span', '', tl('versosJesus').replace('{n}', n).replace('{de}', de));
+    }
     return filaIndice(modIndice.tituloDeNota(nota, lectorLang), rotuloPaginas(paginas), resto, () => irANota(nota, Math.min(...paginas)));
   }
   /* Cada nombre en la letra de su titulo (la que eligio el libro o la nota): la pide la misma pieza que la hoja de la nota
@@ -3164,11 +3170,13 @@ function initBook() {
   function pintarCitas(citas) {
     const f = modIndice.filtrosDeCitas(citas);
     const citados = modIndice.librosCitados(citas);
-    if (filtroCitas.t && !f.testamentos.some((x) => x.t === filtroCitas.t)) filtroCitas = SIN_FILTRO;
+    if (filtroCitas.j && !f.jesus) filtroCitas = { ...filtroCitas, j: false };
+    if (filtroCitas.t && !f.testamentos.some((x) => x.t === filtroCitas.t)) filtroCitas = { ...SIN_FILTRO, j: filtroCitas.j };
     if (filtroCitas.s && !f.secciones.some((x) => x.id === filtroCitas.s)) filtroCitas = { ...filtroCitas, s: null };
     if (filtroCitas.l && !citados.has(filtroCitas.l)) filtroCitas = { ...filtroCitas, l: null };
     const vistas = modIndice.filtrarCitas(citas, filtroCitas);
-    pintarFiltro(citados, vistas.length);
+    /* de donde escoger: dos libros de la Biblia o mas, o unas citas de Jesus y otras no */
+    if (citados.size > 1 || (f.jesus && f.jesus < citas.length)) pintarFiltro(vistas.length);
     filasIndice.toggleAttribute('data-citas', true);
     const filas = [];
     for (const g of modIndice.gruposDeCitas(vistas)) {
@@ -3185,21 +3193,22 @@ function initBook() {
     /* Todos los pasajes en Bricolage, iguales (lo pidio el): aqui no va la letra propia de cada nota (ponerLetras) */
     filasIndice.replaceChildren(...filas);
   }
-  /* EL BOTON «FILTRAR» (un embudo): se ve solo si hay de donde escoger (el libro cita dos libros de la Biblia o mas). Con un
+  /* EL BOTON «FILTRAR» (un embudo): se ve solo si hay de donde escoger (pintarCitas). Con un
      filtro puesto dice cual, con su testamento entre parentesis («Cartas generales (NT)», «Romanos (NT)»), y trae su × para
-     quitarlo. A la derecha, cuantas referencias se ven. Su letra (Montserrat en negrita) se pide la primera vez que hace falta. */
-  function pintarFiltro(citados, n) {
-    if (citados.size < 2) return;
+     quitarlo; con «Palabras de Jesús», la cruz en vez del embudo. A la derecha, cuantas referencias se ven. Su letra (Montserrat en negrita) se pide la primera vez que hace falta. */
+  function pintarFiltro(n) {
     pedirLetraFiltro();
-    const { t, s, l } = filtroCitas;
-    const puesto = !!(t || s || l);
+    const { t, s, l, j } = filtroCitas;
+    const lugar = !!(t || s || l), puesto = lugar || j;
     const texto = lz('[data-lector-filtrar-texto]');
     if (!puesto) texto.replaceChildren(tl('filtrarBoton'));
     else {
-      texto.replaceChildren(h('span', 'sr-only', tl('filtrarBoton') + ': '), l ? modIndice.nombreLibro(l, lectorLang) : s ? tl('s.' + s) : tl(t + 'Corto'));
+      texto.replaceChildren(h('span', 'sr-only', tl('filtrarBoton') + ': ' + (j && lugar ? tl('jesus') + ', ' : '')),
+        l ? modIndice.nombreLibro(l, lectorLang) : s ? tl('s.' + s) : t ? tl(t + 'Corto') : tl('jesus'));
       if (s || l) texto.append(' ', h('small', '', '(' + tl(modIndice.zoomDe(filtroCitas) + 'Corto') + ')'));
     }
     filtrarBtn.toggleAttribute('data-puesto', puesto);
+    filtrarBtn.toggleAttribute('data-jesus', j);
     filtrarQuita.hidden = !puesto;
     filtrarQuita.setAttribute('aria-label', tl('quitarFiltro'));
     lz('[data-lector-filtrar-n]').textContent = n === 1 ? tl('citasUna') : tl('citasN').replace('{n}', n);
@@ -3219,7 +3228,7 @@ function initBook() {
   /* Poner un filtro (o quitarlo): la lista se pinta de nuevo desde arriba, el foco vuelve a «Filtrar» y se dice cuantas
      referencias quedaron (en otra vuelta: pintarIndice vacio el aviso, y asi se anuncia aunque diga lo mismo que antes) */
   function ponerFiltro(f) {
-    filtroCitas = { t: f.t || null, s: f.s || null, l: f.l || null };
+    filtroCitas = { t: f.t || null, s: f.s || null, l: f.l || null, j: f.j === true };
     cerrarCielo(true);
     pintarIndice();
     tabpanel.scrollTop = 0;
@@ -3361,7 +3370,9 @@ function initBook() {
   const referenciasCorto = (n) => (n === 1 ? tl('citaCorta') : n ? tl('citasCortoN').replace('{n}', n) : tl('sinCitasCorto'));
   function pintarCielo(barrido) {
     const M = modIndice, citas = datosIndice.citas, el = cieloElegido;
-    const cuantas = (f) => M.filtrarCitas(citas, f).length;
+    /* «Palabras de Jesús» se suma a todo: con ella puesta, cada cuenta es solo de lo suyo, y escoger un lugar no la quita */
+    const con = (f) => ({ ...SIN_FILTRO, j: el.j, ...f });
+    const cuantas = (f) => M.filtrarCitas(citas, con(f)).length;
     const nombre = (u) => M.nombreLibro(u, lectorLang);
     const deA = (libros) => M.tramos(libros).map(([a, b]) => (a === b ? nombre(a) : nombre(a) + ' → ' + nombre(b))).join(' ' + tl('y') + ' ');
     const libros = (n) => (n === 1 ? tl('libroUno') : tl('librosN').replace('{n}', n));
@@ -3375,15 +3386,16 @@ function initBook() {
       b.setAttribute('aria-pressed', String(el.t === t));
       b.disabled = !n;
       b.append(h('b', '', tl(t + 'Corto')), h('span', '', tl(t)), h('small', '', deA(ls) + ' · ' + libros(ls.length) + ' · ' + referenciasCorto(n)));
-      b.addEventListener('click', () => elegirEnCielo(el.t === t && !el.s && !el.l ? SIN_FILTRO : { ...SIN_FILTRO, t }, b.dataset.f));
+      b.addEventListener('click', () => elegirEnCielo(con(el.t === t && !el.s && !el.l ? {} : { t }), b.dataset.f));
       return b;
     }));
     /* La linea: se acerca al testamento elegido (o al de la etapa o el libro elegido); lo elegido se enciende de su primer
        libro al ultimo, uno tras otro; los libros que este libro cita brillan mas */
-    const zoom = M.zoomDe(el);
     const algo = !!(el.t || el.s || el.l);
-    const luz = new Set(algo ? M.librosDe(el) : []);
-    const citados = M.librosCitados(citas);
+    const citados = M.librosCitados(M.filtrarCitas(citas, con({})));
+    /* solo «Palabras de Jesús»: se encienden los libros que las traen y, si todos son del Nuevo, la linea se acerca a el */
+    const zoom = M.zoomDe(el) || (el.j && !cuantas({ t: 'at' }) ? 'nt' : null);
+    const luz = new Set(algo ? M.librosDe(el) : el.j ? citados : []);
     let k = 0;
     for (const g of rioDelMapa().children) for (const x of g.firstChild.children) {
       const si = luz.has(x.dataset.u);
@@ -3398,9 +3410,9 @@ function initBook() {
     /* Arriba de la linea, lo elegido: «Romanos · Grandes cartas (NT) · 1 referencia»; sin nada, «Toda la Biblia · 66 libros
        · desliza para verlos». Es tambien lo que dice el control (aria-valuetext) cuando no se esta deslizando */
     const n = cuantas(el);
-    const titulo = el.l ? nombre(el.l) : el.s ? tl('s.' + el.s) : el.t ? tl(el.t) : tl('toda');
+    const titulo = el.l ? nombre(el.l) : el.s ? tl('s.' + el.s) : el.t ? tl(el.t) : el.j ? tl('jesus') : tl('toda');
     const detalle = el.l ? etapaDeLibro(el.l) + ' · ' + referenciasCorto(n)
-      : algo ? libros(luz.size) + ' · ' + referenciasCorto(n) : tl('desliza').replace('{n}', M.ORDEN.length);
+      : algo || el.j ? libros(luz.size) + ' · ' + referenciasCorto(n) : tl('desliza').replace('{n}', M.ORDEN.length);
     const lectura = lz('[data-lector-mapa-lectura]');
     lectura.firstChild.textContent = titulo;
     lectura.lastChild.textContent = detalle;
@@ -3438,14 +3450,24 @@ function initBook() {
         barra.appendChild(raya);
       }
       b.append(nom, h('span', 'lector__parte-de', deA(p.libros)), c, h('span', 'sr-only', ', ' + referenciasCorto(c0)), barra);
-      b.addEventListener('click', () => elegirEnCielo(el.s === p.id ? { ...SIN_FILTRO, t: el.t } : { ...SIN_FILTRO, t: el.t, s: p.id }, b.dataset.f));
+      b.addEventListener('click', () => elegirEnCielo(con(el.s === p.id ? { t: el.t } : { t: el.t, s: p.id }), b.dataset.f));
       const li = h('li');
       li.appendChild(b);
       return li;
     };
-    lz('[data-lector-partes]').replaceChildren(...M.SECCIONES.filter((p) => !zoom || p.t === zoom).map(filaParte));
+    /* con «Palabras de Jesús», solo las etapas donde hay alguna (y la elegida): las demas serian una fila apagada tras otra */
+    const seVe = (p) => (!zoom || p.t === zoom) && (!el.j || el.s === p.id || cuantas({ s: p.id }) > 0);
+    lz('[data-lector-partes]').replaceChildren(...M.SECCIONES.filter(seVe).map(filaParte));
+    /* «Palabras de Jesús» (la cruz): cuantas quedarian con ella en lo escogido; si ahi no hay ninguna, todas las suyas */
+    const jesus = lz('[data-lector-jesus]'), suyas = M.filtrarCitas(citas, { ...SIN_FILTRO, j: true }).length;
+    const nJesus = M.filtrarCitas(citas, { ...el, j: true }).length || (el.j ? 0 : suyas);
+    jesus.hidden = !suyas;
+    jesus.setAttribute('aria-pressed', String(el.j));
+    lz('[data-lector-jesus-t]').textContent = tl('jesus');
+    lz('[data-lector-jesus-n]').textContent = String(nJesus);
+    lz('[data-lector-jesus-voz]').textContent = ', ' + referenciasCorto(nJesus);
     const ver = lz('[data-lector-cielo-ver]');
-    ver.textContent = n === 1 ? tl('verUna') : n ? tl('verN').replace('{n}', n) : tl('noTiene').replace('{libro}', titulo);
+    ver.textContent = n === 1 ? tl('verUna') : n ? tl('verN').replace('{n}', n) : tl(el.j ? 'noTieneJesus' : 'noTiene').replace('{libro}', titulo);
     ver.disabled = !n;
     lz('[data-lector-cielo-todo]').textContent = tl('verTodo');
     return ver.textContent;
@@ -3475,7 +3497,7 @@ function initBook() {
     x.setAttribute('data-dedo', '');
     lz('[data-lector-mapa]').setAttribute('data-arrastre', '');
     const M = modIndice, u = x.dataset.u, id = M.seccionDe(u);
-    const quien = M.nombreLibro(u, lectorLang), donde = etapaDeLibro(u) + ' · ' + referenciasCorto(M.filtrarCitas(datosIndice.citas, { l: u }).length);
+    const quien = M.nombreLibro(u, lectorLang), donde = etapaDeLibro(u) + ' · ' + referenciasCorto(M.filtrarCitas(datosIndice.citas, { l: u, j: cieloElegido.j }).length);
     mapaGlobo.firstChild.textContent = quien;
     mapaGlobo.lastChild.textContent = donde;
     /* el globo sobre el libro, sin salirse de la linea; el pico siempre apunta al libro */
@@ -3510,7 +3532,7 @@ function initBook() {
   function elegirLibro(x, alternar = true) {
     const u = x.dataset.u, el = cieloElegido;
     soltarDedo();
-    elegirEnCielo(alternar && el.l === u ? { ...SIN_FILTRO, t: modIndice.testamentoDe(u) } : { ...SIN_FILTRO, l: u }, 'pista');
+    elegirEnCielo({ ...SIN_FILTRO, j: el.j, ...(alternar && el.l === u ? { t: modIndice.testamentoDe(u) } : { l: u }) }, 'pista');
   }
   const mapaListo = () => !!(modIndice && datosIndice && cieloAbierto());
   mapaPista.addEventListener('pointerdown', (e) => {
@@ -3566,6 +3588,12 @@ function initBook() {
   }
   filtrarBtn.addEventListener('click', abrirCielo);
   filtrarQuita.addEventListener('click', () => ponerFiltro({}));
+  /* «Palabras de Jesús» se pone o se quita sin tocar lo demas; si en lo escogido no hay ninguna (el AT), eso se suelta */
+  lz('[data-lector-jesus]').addEventListener('click', () => {
+    if (!mapaListo()) return;
+    const f = { ...cieloElegido, j: !cieloElegido.j };
+    elegirEnCielo(f.j && !modIndice.filtrarCitas(datosIndice.citas, f).length ? { ...SIN_FILTRO, j: true } : f, 'j');
+  });
   lz('[data-lector-cielo-cierra]').addEventListener('click', () => cerrarCielo());
   lz('[data-lector-cielo-ver]').addEventListener('click', () => ponerFiltro(cieloElegido));
   lz('[data-lector-cielo-todo]').addEventListener('click', () => ponerFiltro({}));

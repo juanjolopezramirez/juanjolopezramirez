@@ -11,6 +11,7 @@ export { tituloDeNota } from './notaEnPdf.js';
 import { deCanonica } from '../biblia/referencias.js';
 import { libroDe } from '../biblia/libros.js';
 import { SECCIONES, testamentoDe, seccionDe } from '../biblia/secciones.js';
+import { jesusEnRef } from '../biblia/jesusEnCita.js';
 /* Lo que el cielo del filtro necesita (site.js lo pide por aqui, que ya llega con import() al abrir el Índice) */
 export { SECCIONES, FAMILIAS, ORDEN, librosDe, tramos, corridas, zoomDe, testamentoDe, seccionDe, familiaDe } from '../biblia/secciones.js';
 export { nombreLibro } from '../biblia/libros.js';
@@ -51,7 +52,8 @@ export function palabrasDe(hojas, opciones = {}) {
 /* [{ nota, paginas }] en el orden de la Biblia (libro, capitulo, versiculo); el mismo pasaje dos veces es una fila */
 export function citasDe(hojas, opciones = {}) {
   const mapa = new Map();
-  for (const { nota, p } of notasDe(hojas, 'c', opciones)) agregar(mapa, nota.r, nota, p);
+  /* `mano`: alguna de sus veces esta junto a palabras de Jesus marcadas a mano en el Taller (nota.j) */
+  for (const { nota, p } of notasDe(hojas, 'c', opciones)) { agregar(mapa, nota.r, nota, p); if (nota.j) mapa.get(nota.r).mano = true; }
   const lugar = (r) => {
     const ref = deCanonica(r);
     const l = ref && libroDe(ref.libro);
@@ -78,33 +80,51 @@ export function gruposDeCitas(citas) {
   return [['at', grupos.at], ['nt', grupos.nt], [null, grupos.otro]].filter(([, f]) => f.length).map(([t, filas]) => ({ t, filas }));
 }
 
+/* LO QUE DIJO JESUS en una cita: { n, de } versiculos (biblia/jesusEnCita.js). Cuenta para el filtro si habla en uno al menos, o
+   si el autor marco a mano sus palabras junto a ella (`mano`). Se calcula una vez por referencia. */
+const deJesus = new Map();
+export function jesusDeCita(c) {
+  const r = c && c.nota ? c.nota.r : null;
+  if (typeof r !== 'string') return { n: 0, de: 0 };
+  if (!deJesus.has(r)) {
+    if (deJesus.size > 5000) deJesus.clear();      // muchos libros abiertos en la misma visita: no crece sin fin
+    deJesus.set(r, jesusEnRef(deCanonica(r)));
+  }
+  return deJesus.get(r);
+}
+export const esCitaDeJesus = (c) => !!c && (c.mano === true || jesusDeCita(c).n > 0);
+
 /* Lo que el filtro puede ofrecer para ESTE libro, con cuantas citas tiene cada cosa:
-   { testamentos: [{ t, n }], secciones: [{ id, t, n }] }, todo en el orden de la Biblia */
+   { testamentos: [{ t, n }], secciones: [{ id, t, n }], jesus }, todo en el orden de la Biblia */
 export function filtrosDeCitas(citas) {
   const cuenta = new Map();
+  let jesus = 0;
   const sumar = (k) => { if (k) cuenta.set(k, (cuenta.get(k) || 0) + 1); };
   for (const c of Array.isArray(citas) ? citas : []) {
     const u = usfmDe(c);
     sumar(testamentoDe(u) && 't:' + testamentoDe(u));
     sumar(seccionDe(u));
+    if (esCitaDeJesus(c)) jesus++;
   }
   return {
     testamentos: ['at', 'nt'].filter((t) => cuenta.has('t:' + t)).map((t) => ({ t, n: cuenta.get('t:' + t) })),
     secciones: SECCIONES.filter((s) => cuenta.has(s.id)).map((s) => ({ id: s.id, t: s.t, n: cuenta.get(s.id) })),
+    jesus,
   };
 }
 
-/* filtro { t?: 'at' | 'nt', s?: id de etapa, l?: un libro (USFM) }; todo lo puesto se cumple; sin filtro, todas. Una etapa
+/* filtro { t?: 'at' | 'nt', s?: id de etapa, l?: un libro (USFM), j?: solo lo que dijo Jesus }; todo lo puesto se cumple; sin filtro, todas. Una etapa
    o un libro que no existe no muestra nada. */
 export function filtrarCitas(citas, filtro) {
   const lista = Array.isArray(citas) ? citas : [];
-  const { t, s, l } = filtro || {};
-  if (!t && !s && !l) return lista;
+  const { t, s, l, j } = filtro || {};
+  if (!t && !s && !l && !j) return lista;
   return lista.filter((c) => {
     const u = usfmDe(c);
     if (t && testamentoDe(u) !== t) return false;
     if (s && seccionDe(u) !== s) return false;
     if (l && u !== l) return false;
+    if (j && !esCitaDeJesus(c)) return false;
     return true;
   });
 }

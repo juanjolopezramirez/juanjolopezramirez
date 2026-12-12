@@ -4,14 +4,15 @@
    libro; un visor de PDF cualquiera lo abre en /nota/, que muestra lo mismo.
 
      definicion  { v:1, k:'d', t, d, r:{ a, y, ti, f, u } | rf, ft, fd, l? }
-     cita        { v:1, k:'c', r:'JER.1.4-5', x:'Jeremías 1:4-5', rv:'NVI', ft?, fv?, l? }
+     cita        { v:1, k:'c', r:'JER.1.4-5', x:'Jeremías 1:4-5', rv:'NVI', j?, ft?, fv?, l? }
      las dos     ... wt?, wd?, cl?, cd?, ee?, el?
 
    t titulo (80) · d descripcion (1200) · r referencia APA por partes (200 cada una; u solo https, 300) · rf referencia
    escrita a mano (400) · ft/fd la letra del titulo y de la descripcion (solo las de FUENTES_NOTA; otra cualquiera = la del
    libro) · r de la cita en forma canonica (biblia/referencias.js) · x como se lee (120; el titulo NO sale de aqui: puede ser
    solo «4:3» en «Mateo 3:17 y 4:3») · rv la version que recomienda el
-   autor en Bible Gateway · fv la letra del texto de los versiculos (una para todo el libro; solo las de FUENTES_NOTA; sin
+   autor en Bible Gateway · j 1 si el autor marco a mano palabras de Jesus junto a esta cita (notasLibro.citasConJesus; solo la
+   usa el filtro «Palabras de Jesús» del Índice: la hoja de la nota no cambia) · fv la letra del texto de los versiculos (una para todo el libro; solo las de FUENTES_NOTA; sin
    ella, la de siempre: Young Serif) · l el idioma del libro ('es' | 'en'), opcional: la pagina /nota/ lo usa para elegir la version.
    cl / cd los colores del libro para el tema CLARO / OSCURO del lector: [titulo, texto] ('#rrggbb' o '' = el de siempre) ·
    ee / el el efecto de entrada y el de movimiento suave (solo los de ENTRADAS_NOTA / BUCLES_NOTA). Una nota sin ellos se
@@ -153,6 +154,7 @@ export function limpiarNota(x) {
     if (etiqueta) n.x = etiqueta;
     const rv = version(x.rv);
     if (rv) n.rv = rv;
+    if (x.j === 1) n.j = 1;
     if (fuenteValida(x.ft)) n.ft = x.ft;
     if (fuenteValida(x.fv)) n.fv = x.fv;
     if (pesoValido(n.ft, x.wt)) n.wt = x.wt;
@@ -244,7 +246,7 @@ export function enlaceDeNota(nota, { origen = ORIGEN_NOTA } = {}) {
   const ruta = rutaDeNota(origen);
   if (!n || !ruta) return null;
   /* Siempre en el mismo orden: la misma nota da el mismo enlace */
-  const orden = n.k === 'd' ? ['v', 'k', 't', 'd', 'r', 'rf', 'ft', 'fd', 'wt', 'wd', 'cl', 'cd', 'ee', 'el', 'h', 'hc', 'hz', 'hn', 'hb', 'l'] : ['v', 'k', 'r', 'x', 'rv', 'ft', 'fv', 'wt', 'wd', 'cl', 'cd', 'ee', 'el', 'h', 'hc', 'hz', 'hn', 'hb', 'l'];
+  const orden = n.k === 'd' ? ['v', 'k', 't', 'd', 'r', 'rf', 'ft', 'fd', 'wt', 'wd', 'cl', 'cd', 'ee', 'el', 'h', 'hc', 'hz', 'hn', 'hb', 'l'] : ['v', 'k', 'r', 'x', 'rv', 'j', 'ft', 'fv', 'wt', 'wd', 'cl', 'cd', 'ee', 'el', 'h', 'hc', 'hz', 'hn', 'hb', 'l'];
   const plano = {};
   for (const k of orden) if (n[k] !== undefined) plano[k] = n.k === 'd' && k === 'r' ? { ...n.r } : Array.isArray(n[k]) ? [...n[k]] : n[k];
   const href = ruta + '#n=' + aBase64Url(new TextEncoder().encode(JSON.stringify(plano)));

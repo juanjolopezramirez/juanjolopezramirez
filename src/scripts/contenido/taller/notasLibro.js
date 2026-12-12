@@ -12,7 +12,7 @@
 import { enlaceDeNota, fuenteValida, limpiarNota, parDeColores, entradaValida, bucleValido, pesoMasCercano } from '../../lector/notaEnPdf.js';
 import { sellosDeResalte, resalteDeLibro, cssImpreso } from '../../lector/resalteNota.js';
 import { esOscuro, leerColor } from '../../lector/colorNota.js';
-import { canonica, leerReferencias, rotulo } from '../../biblia/referencias.js';
+import { canonica, deCanonica, leerReferencias, rotulo } from '../../biblia/referencias.js';
 
 export const TIPO_DE_MARCA = Object.freeze({ definicion: 'd', citaBiblica: 'c' });
 export const MARCA_DE_TIPO = Object.freeze({ d: 'definicion', c: 'citaBiblica' });
@@ -72,15 +72,16 @@ export const cssResalteDeLibro = (notas) => { const o = objeto(notas); return cs
    con la letra que de verdad usa la nota (la propia de la definicion o la del libro; fd; fv), el mas cercano que ella tenga;
    una letra de un solo grosor no lleva ninguno. `impreso`: la nota sale del TEXTO del libro, donde el PDF ya trae el marcador del
    «Resaltador» en la pagina (hb: el lector no lo pinta dos veces); en un area de nota o un pasaje no. `oscuro` (true / false): el
-   papel de donde va la nota (el de su capitulo); sin el, el del libro (estilo.hn). */
-export function notaDeMarca(m, idioma, { fv, estilo, impreso = false, oscuro } = {}) {
+   papel de donde va la nota (el de su capitulo); sin el, el del libro (estilo.hn). `jesus`: la cita esta junto a palabras de
+   Jesus marcadas a mano (citasConJesus); va en la nota como `j`, para el filtro del Índice. */
+export function notaDeMarca(m, idioma, { fv, estilo, impreso = false, oscuro, jesus = false } = {}) {
   const o = objeto(m), k = typeof o.type === 'string' && Object.hasOwn(TIPO_DE_MARCA, o.type) ? TIPO_DE_MARCA[o.type] : null;
   if (!k) return null;
   const a = objeto(o.attrs), e = objeto(estilo), deTipo = objeto(e[k]);
   const extra = { cl: deTipo.cl, cd: deTipo.cd, ee: e.ee, el: e.el, h: deTipo.h, hc: deTipo.hc, hz: deTipo.hz, hn: typeof oscuro === 'boolean' ? (oscuro ? 1 : undefined) : deTipo.hn, ...(impreso === true && deTipo.h === 'r' ? { hb: 1 } : {}) };
   const ft = k === 'd' ? (fuenteValida(a.ft) ? a.ft : deTipo.ft) : deTipo.ft;
   const pesos = { wt: pesoMasCercano(ft, deTipo.wt), wd: pesoMasCercano(k === 'd' ? a.fd : fv, deTipo.wd) };
-  const n = limpiarNota({ ...(k === 'd' ? { t: a.t, d: a.d, r: a.r, rf: a.rf, ft, fd: a.fd } : { r: a.r, x: a.x, rv: a.rv, ft, fv }), ...pesos, ...extra, v: 1, k, ...(idioma ? { l: idiomaLibro(idioma) } : {}) });
+  const n = limpiarNota({ ...(k === 'd' ? { t: a.t, d: a.d, r: a.r, rf: a.rf, ft, fd: a.fd } : { r: a.r, x: a.x, rv: a.rv, ft, fv, ...(jesus === true ? { j: 1 } : {}) }), ...pesos, ...extra, v: 1, k, ...(idioma ? { l: idiomaLibro(idioma) } : {}) });
   return n;
 }
 
@@ -144,8 +145,49 @@ export function marcaDePasaje(attrs, idioma) {
   return c ? marcaLimpia({ type: 'citaBiblica', attrs: { r: c.r, x: sinAdorno(ref) || ref } }) : null;
 }
 
-/* Recorre el texto de los capitulos (el JSON del editor, o `{ doc }`) y da cada marca de nota que encuentra como [marca, impreso]
-   (impreso: sale del texto del libro, donde el PDF ya trae el marcador; un area o un pasaje no), EN EL ORDEN DEL
+/* LAS CITAS JUNTO A PALABRAS DE JESUS MARCADAS A MANO (boton «Palabras de Jesús», marca `jesus`). `linea`: lo que hay dentro de
+   UN parrafo (n.content). Da un Set con los trozos de texto cuya cita cuenta en el filtro «Palabras de Jesús» del Índice: la
+   cita marcada encima de esas palabras o, si no hay, la mas cercana del mismo parrafo a JESUS_CERCA letras o menos (a igual
+   distancia, la de despues: «Yo soy el camino» (Juan 14:6)). Una cita partida en varios trozos (una palabra en negrita) es una
+   sola. Lo usan el PDF (TextoLibro) y la cuenta del libro (marcasDe): asi los dos escriben el mismo enlace. */
+export const JESUS_CERCA = 120;
+const NADA = new Set();
+export function citasConJesus(linea) {
+  const citas = [], rojos = [];
+  let pos = 0;
+  for (const n of Array.isArray(linea) ? linea : []) {
+    const o = objeto(n);
+    if (o.type !== 'text' || typeof o.text !== 'string') continue;
+    const marcas = Array.isArray(o.marks) ? o.marks : [], fin = pos + o.text.length;
+    const cita = marcas.find((m) => objeto(m).type === 'citaBiblica'), r = cita ? objeto(cita.attrs).r : null;
+    if (r && deCanonica(r)) {      // una cita mala no sale en el PDF: tampoco le quita el sitio a la de al lado
+      const u = citas[citas.length - 1];
+      if (u && u.r === r && u.b === pos) { u.b = fin; u.trozos.push(n); } else citas.push({ r, a: pos, b: fin, trozos: [n] });
+    }
+    if (marcas.some((m) => objeto(m).type === 'jesus')) {
+      const u = rojos[rojos.length - 1];
+      if (u && u.b === pos) u.b = fin; else rojos.push({ a: pos, b: fin });
+    }
+    pos = fin;
+  }
+  if (!citas.length || !rojos.length) return NADA;
+  const salida = new Set();
+  const poner = (c) => c.trozos.forEach((x) => salida.add(x));
+  /* Las dos listas van en orden: `i` es la primera cita que termina despues de empezar lo rojo, y solo avanza */
+  let i = 0;
+  for (const j of rojos) {
+    while (i < citas.length && citas[i].b <= j.a) i++;
+    let k = i;
+    while (k < citas.length && citas[k].a < j.b) poner(citas[k++]);
+    if (k > i) continue;
+    const despues = i < citas.length ? citas[i].a - j.b : Infinity, antes = i ? j.a - citas[i - 1].b : Infinity;
+    if (Math.min(despues, antes) <= JESUS_CERCA) poner(despues <= antes ? citas[i] : citas[i - 1]);
+  }
+  return salida;
+}
+
+/* Recorre el texto de los capitulos (el JSON del editor, o `{ doc }`) y da cada marca de nota que encuentra como [marca, impreso, jesus]
+   (impreso: sale del texto del libro, donde el PDF ya trae el marcador; un area o un pasaje no; jesus: citasConJesus), EN EL ORDEN DEL
    LIBRO (capitulo por capitulo, de arriba abajo): la pila se llena al reves para sacar primero lo primero. Cuentan tambien las
    areas de nota de una pagina de PDF o de diseño y la referencia de un «Pasaje bíblico», con la misma limpieza que al sacar el
    PDF: de una pagina solo sus primeros OBJETOS_HOJA objetos (tipos/objetos.limpiarObjetos), y la nota del area limpia.
@@ -156,12 +198,12 @@ function* marcasDe(contenidos, idioma) {
   const pila = [];
   const lista = Array.isArray(contenidos) ? contenidos : [];
   for (let i = lista.length - 1; i >= 0; i--) { const x = objeto(lista[i]); pila.push(objeto(x.doc || x)); }
-  const leidas = new Map();
+  const leidas = new Map(), conJesus = new Set();
   let vistos = 0, pasajes = 0;
   while (pila.length && vistos < 200000) {
     const n = pila.pop();
     vistos++;
-    if (n.type === 'text') { for (const m of Array.isArray(n.marks) ? n.marks : []) if (esMarcaNota(objeto(m).type)) yield [m, true]; continue; }
+    if (n.type === 'text') { for (const m of Array.isArray(n.marks) ? n.marks : []) if (esMarcaNota(objeto(m).type)) yield [m, true, conJesus.has(n)]; continue; }
     if (n.type === 'paginaLibre') {
       const objetos = objeto(n.attrs).objetos;
       for (const o of Array.isArray(objetos) ? objetos.slice(0, OBJETOS_HOJA) : []) {
@@ -179,7 +221,9 @@ function* marcasDe(contenidos, idioma) {
       if (m) yield [m, false];
       continue;
     }
-    if (Array.isArray(n.content)) for (let i = n.content.length - 1; i >= 0; i--) pila.push(objeto(n.content[i]));
+    if (!Array.isArray(n.content)) continue;
+    for (const x of citasConJesus(n.content)) conJesus.add(x);
+    for (let i = n.content.length - 1; i >= 0; i--) pila.push(objeto(n.content[i]));
   }
 }
 
@@ -187,7 +231,7 @@ function* marcasDe(contenidos, idioma) {
    versiculos y el mismo estilo que lleva el PDF (asi la cuenta de «Compartir» sale igual que la del PDF) */
 export function hrefsDeNotas(contenidos, idioma, opciones) {
   const salida = new Set();
-  for (const [m, impreso] of marcasDe(contenidos, idioma)) { const h = enlaceDeMarca(m, idioma, { ...opciones, impreso }); if (h) salida.add(h); }
+  for (const [m, impreso, jesus] of marcasDe(contenidos, idioma)) { const h = enlaceDeMarca(m, idioma, { ...opciones, impreso, jesus }); if (h) salida.add(h); }
   return salida;
 }
 

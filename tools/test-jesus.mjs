@@ -355,6 +355,33 @@ await ok('la hoja que se imprime lleva el color ajustado al libro, a cada capitu
   assert.notEqual(C.legibleSobre('#2f7bff', '#ffffff'), '#2f7bff', 'un azul que no se lee en blanco se oscurece');
   assert.equal(antes.replace(/--hoja-rojo: #[0-9a-f]{6};/g, ''), h.replace(/--hoja-rojo: #[0-9a-f]{6};/g, ''), 'lo demas no cambia');
 });
+await ok('lo marcado a mano: la cita encima, o la mas cercana del parrafo, lo dice en su enlace (`j`); el libro y el PDF, igual', async () => {
+  const NL = await cargar('src/scripts/contenido/taller/notasLibro.js'), N = await cargar('src/scripts/lector/notaEnPdf.js'), IL = await cargar('src/scripts/lector/indiceLector.js');
+  const { aNodos } = await cargar('src/scripts/contenido/taller/TextoLibro.js');
+  const t = (text, ...marks) => ({ type: 'text', text, ...(marks.length ? { marks } : {}) });
+  const J = { type: 'jesus' }, B = { type: 'bold' }, c = (r) => ({ type: 'citaBiblica', attrs: { r } });
+  const p = (...content) => ({ type: 'paragraph', content });
+  const enlaces = (n, s = []) => { if (Array.isArray(n)) n.forEach((x) => enlaces(x, s)); else if (n && typeof n === 'object') { if (n.attrs && n.attrs.href) s.push(n.attrs.href); enlaces(n.hijos, s); } return s; };
+  const de = (...content) => {
+    const doc = { type: 'doc', content }, hrefs = enlaces(aNodos({ doc }, 'pdf', { idioma: 'es' }));
+    assert.deepEqual([...NL.hrefsDeNotas([{ doc }], 'es')].sort(), [...new Set(hrefs)].sort(), 'la cuenta del libro y el PDF, el mismo enlace');
+    return hrefs.map((h) => { const n = N.notaDeEnlace(h); return n.r + (n.j ? '+' : ''); });
+  };
+  assert.deepEqual(de(p(t('«El Espíritu está sobre mí»', J), t(' ('), t('Isaías 61:1', c('ISA.61.1')), t(')'))), ['ISA.61.1+'], 'la que sigue');
+  assert.deepEqual(de(p(t('Isaías 61:1', c('ISA.61.1')), t(': '), t('El Espíritu está sobre mí', J))), ['ISA.61.1+'], 'la de antes');
+  assert.deepEqual(de(p(t('Salmo 1:1', c('PSA.1.1')), t(' y '), t('Escrito está', J), t(' '), t('Isaías 61:1', c('ISA.61.1')))), ['PSA.1.1', 'ISA.61.1+'], 'solo la mas cercana');
+  assert.deepEqual(de(p(t('Isaías ', c('ISA.61.1'), J), t('61:1', c('ISA.61.1'), B), t(' y '), t('Salmo 1:1', c('PSA.1.1')))), ['ISA.61.1+', 'ISA.61.1+', 'PSA.1.1'], 'encima: solo esa, y entera aunque este partida');
+  assert.deepEqual(de(p(t('Escrito está', J)), p(t('Isaías 61:1', c('ISA.61.1')))), ['ISA.61.1'], 'otro parrafo no cuenta');
+  assert.deepEqual(de(p(t('Escrito está', J), t('x'.repeat(NL.JESUS_CERCA + 1)), t('Isaías 61:1', c('ISA.61.1')))), ['ISA.61.1'], 'lejos no cuenta');
+  assert.deepEqual(de(p(t('Isaías 61:1', c('ISA.61.1')), t(' sin rojo'))), ['ISA.61.1']);
+  assert.deepEqual(de(p(t('Escrito está', J), t(' mala ', c('ZZZ.1.1')), t('Isaías 61:1', c('ISA.61.1')))), ['ISA.61.1+'], 'una cita mala no le quita el sitio a la buena');
+  /* El lector: basta con que una de sus veces lo diga; un valor raro no pasa; una nota sin `j` da el enlace de siempre */
+  const nota = (j) => N.enlaceDeNota({ v: 1, k: 'c', r: 'ISA.61.1', ...(j === undefined ? {} : { j }) });
+  const citas = IL.citasDe([{ links: [{ href: nota() }] }, { links: [{ href: nota(1) }] }]);
+  assert.deepEqual([citas.length, citas[0].mano, IL.filtrarCitas(citas, { j: true }).length, IL.filtrosDeCitas(citas).jesus], [1, true, 1, 1]);
+  for (const x of [0, '1', true, {}]) assert.equal(nota(x), nota());
+  assert.ok(!('j' in N.limpiarNota({ v: 1, k: 'd', t: 'Ahavá', j: 1 })), 'una definicion no lo lleva');
+});
 await ok('en el editor la marca va de ultima: por dentro de las demas (prioridad 90 en nodos/jesus.js)', async () => {
   const sk = await import('@tiptap/starter-kit'), ts = await import('@tiptap/extension-text-style');
   const sub = await import('@tiptap/extension-subscript'), sup = await import('@tiptap/extension-superscript');
