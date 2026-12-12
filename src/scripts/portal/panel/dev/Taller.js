@@ -126,7 +126,7 @@ export class Taller extends Seccion {
       alBorrar: async (aviso) => { try { await this.cargarLista(); } catch (e) { /* la lista vieja se queda */ } finally { this.avisar(aviso); } }
     });
     m('[data-tal-volver]').addEventListener('click', () => this.volver());
-    m('[data-tal-titulo]').addEventListener('change', (e) => { this.obra.titulo = e.target.value.trim() || this.obra.titulo; e.target.value = this.obra.titulo; this.guardarObra(); if (this.mesa && this.obra.pagina.cabeza.ver) this.mesa.repintarHojas(); /* el encabezado puede decir el titulo */ });
+    m('[data-tal-titulo]').addEventListener('change', (e) => { this.obra.titulo = e.target.value.trim() || this.obra.titulo; e.target.value = this.obra.titulo; this.guardarObra(); if (this.mesa && this.obra.pagina.cabeza.ver) { this.mesa.repintarHojas(); if (this.mesa.hojaActiva) this.mesa.alElegir(this.mesa.hojaActiva); } else if (this.mesa) this.mesa.refrescarCreditos(); /* el encabezado puede decir el titulo */ });
     m('[data-tal-deshacer]').addEventListener('click', () => this.historia('undo'));
     m('[data-tal-rehacer]').addEventListener('click', () => this.historia('redo'));
     m('[data-tal-libro]').addEventListener('click', (e) => this.vistaLibro.abrir(e.currentTarget));
@@ -288,6 +288,15 @@ export class Taller extends Seccion {
     /* «Es la portada» / «No es la portada» desde el menu del primer capitulo: es un ajuste del libro */
     this.mesa.alPortada = (valor, callado) => this.ponerPortada(valor, callado);
     this.mesa.alPaginaUno = (n) => this.ponerPaginaUno(n);
+    /* El autor del libro, escrito desde el panel de los creditos: es el mismo del encabezado */
+    this.mesa.alAutor = (t) => {
+      this.obra.pagina = new ConfigPagina({ ...this.obra.pagina.aDatos(), autor: t });
+      this.ponerCabeza(this.obra.pagina);
+      this.guardarObra();
+      this.mesa.repintarHojas();
+      /* Las frases de fondo del panel tambien dicen el autor nuevo */
+      if (this.mesa.hojaActiva) this.mesa.alElegir(this.mesa.hojaActiva);
+    };
     this.mesa.alPedirPortada = () => this.cinta.pedirPdf('portada');
     /* «Cambiar el PDF…»: el selector de archivos; lo que pasa despues lo hace `traerPdf` con { cambiar } */
     this.mesa.alPedirCambioPdf = () => this.cinta.pedirPdf('cambiar');
@@ -1246,6 +1255,7 @@ export class Taller extends Seccion {
     /* Las paginas de PDF y de diseño llevan encima el numero que la mesa les cuenta. La primera vez que un libro las lleva se
        dice (una vez por libro mientras la pestaña siga abierta); si la mesa no pudo contar alguna, sale sin marcas y se dice. */
     const libres = this.mesa.numerosDeLibres(), datos = this.obra.aDatos();
+    const cred = this.mesa.avisosDeCreditos();
     const marcas = avisoDeLibres(datos.pagina, capitulosParaIndice(caps.map((c) => c.aDatos())), libres);
     this.avisadosLibres = this.avisadosLibres || new Set();
     const avisarLibres = marcas.lleva > 0 && !this.avisadosLibres.has(this.obra.id);
@@ -1256,6 +1266,9 @@ export class Taller extends Seccion {
       marcas.faltan === 1 ? this.tx.libreSinMarcas || '1 página de PDF o de diseño saldrá sin encabezado ni número: cierra el libro, ábrelo de nuevo y saca el PDF otra vez.' : '',
       marcas.faltan > 1 ? (this.tx.libresSinMarcas || '{n} páginas de PDF o de diseño saldrán sin encabezado ni número: cierra el libro, ábrelo de nuevo y saca el PDF otra vez.').replace('{n}', String(marcas.faltan)) : '',
       sangran ? this.tx.imprentaSangre : '',
+      cred.noCaben ? this.tx.credNoCabe : '',
+      cred.sinAviso.length ? this.tx.credSinAviso.replace('{n}', cred.sinAviso.join(', ')) : '',
+      cred.sinRojo ? this.tx.credSinRojo : '',
       tenues ? this.tx.colorPocoVisible.replace('{n}', String(tenues)) : '',
       /* El color elegido para las palabras de Jesus casi no se distingue de la letra */
       colorDeJesus(this.obra.pagina) && this.papelesDelLibro().some((x) => casiComoLaTinta(colorDeJesus(this.obra.pagina), x)) ? this.tx.jesusComoTinta : '',

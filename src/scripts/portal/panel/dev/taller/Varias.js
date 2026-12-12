@@ -6,6 +6,7 @@
 import { Selection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { paginaEnBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
+import { limpiarObjetos } from '../../../../contenido/taller/tipos/objetos.js';
 
 /* Solo quien dice que borra una pagina puede bajar la cuenta de paginas (la guarda de Editor.js) */
 export const META_PAGINA = 'tallerPagina';
@@ -147,6 +148,13 @@ export function trBlanca(state, pos, nombre = '') {
   const tipo = state.schema.nodes.paginaLibre;
   if (!tipo || !Number.isInteger(pos) || pos < 0 || pos > state.doc.content.size) return null;
   return closeHistory(state.tr.insert(pos, tipo.create(paginaEnBlanco(nombre))));
+}
+
+/* UNA PAGINA DE CREDITOS en el lugar `pos`: como la blanca (sin encabezado ni numero, pero cuenta), con su bloque ya puesto (Creditos.js) */
+export function trCreditos(state, pos, nombre, bloque) {
+  const tipo = state.schema.nodes.paginaLibre;
+  if (!tipo || !Number.isInteger(pos) || pos < 0 || pos > state.doc.content.size) return null;
+  return closeHistory(state.tr.insert(pos, tipo.create({ ...paginaEnBlanco(nombre), objetos: limpiarObjetos([bloque]) })));
 }
 
 /* Los bordes de unas paginas elegidas: donde cae una pagina «antes» de la primera y «despues» de la ultima, en el orden del

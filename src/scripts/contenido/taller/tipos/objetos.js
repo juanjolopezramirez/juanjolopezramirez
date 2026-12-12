@@ -1,4 +1,4 @@
-/* LOS OBJETOS DE UNA PAGINA LIBRE: imagen, cuadro de texto, boton, figura y zona. Todo va en % de la pagina: asi cae
+/* LOS OBJETOS DE UNA PAGINA LIBRE: imagen, cuadro de texto, boton, figura, creditos, nota y zona. Todo va en % de la pagina: asi cae
    en el mismo lugar a cualquier tamaño, en pantalla y al imprimir.
 
    Cada clase de objeto trae sus partes: limpiar (datos), web y pdf. Una zona no sale en el PDF: es el
@@ -13,6 +13,7 @@ import { Zona } from '../Zona.js';
 import { arbolFigura, limpiarFigura, num, opacidadCss } from '../Figuras.js';
 import { limpiarNotaArea, pdfNotaArea } from '../NotaArea.js';
 import { datosDeEspacio, estiloDeEspacio } from '../Renglones.js';
+import { arbolCreditos, claseDeCreditos, datosDeCreditos } from '../Creditos.js';
 
 export const OBJETOS_MAX = 200;
 export const TEXTO_CUADRO_MAX = 5000;
@@ -68,6 +69,11 @@ export const OBJETOS = {
     pdf: (o, salida = {}) => el('div', 'obj obj--figura', [arbolFigura(o, salida.paginaMm)], o.alt ? { role: 'img', 'aria-label': o.alt } : { 'aria-hidden': 'true' }, {
       ...estiloCaja(o), ...(o.opacidad < 100 ? { opacity: opacidadCss(o.opacidad) } : {})
     })
+  },
+  /* Los creditos del libro (Creditos.js): `salida.creditos` trae lo que las frases necesitan del libro. No giran. */
+  creditos: {
+    limpiar: (o) => ({ id: idValido(o.id), tipo: 'creditos', ...caja(o), rot: 0, ...datosDeCreditos(o) }),
+    pdf: (o, salida = {}) => el('div', `obj obj--creditos ${claseDeCreditos(o)}`, [arbolCreditos(o, salida.creditos || {})], {}, { ...estiloCaja(o), 'font-size': o.tam })
   },
   zona: {
     limpiar: (o) => ({ ...new Zona(o).aDatos(), id: idValido(o.id), tipo: 'zona', rot: 0 }),

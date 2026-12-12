@@ -458,6 +458,18 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
 .tal-medida input:focus-visible { outline: none; }
 .tal-pliegue summary { display: flex; align-items: center; gap: .35rem; min-height: 24px; font-size: 11px; color: var(--tiza-2); cursor: pointer; list-style: none; }
 .tal-pliegue summary::-webkit-details-marker { display: none; }
+/* Los creditos (PanelCreditos.js): cada Biblia en su tarjeta, y lo que hay que leer antes de publicar, en la tinta clara */
+.tal-cred__biblia { display: grid; gap: .4rem; padding: .5rem; border: 1px solid var(--raya-fuerte); border-radius: 9px; }
+/* Al ponerlos, la mesa baja hasta ellos (Mesa.ponerCreditos) y les deja un poco de aire */
+.tal-lienzo .creditos { scroll-margin-block: 24px; }
+.tal-cred__anio { display: grid; grid-template-columns: 4.8rem minmax(0, 1fr); gap: .4rem; }
+.tal-cred__cab { display: flex; align-items: center; justify-content: space-between; gap: .4rem; font-size: 12px; }
+.tal-cred__cab strong { min-width: 0; overflow-wrap: anywhere; }
+.tal-panel .tal-cred__ojo { color: var(--tiza); font-weight: 600; }
+.tal-cred__frase { display: grid; gap: .25rem; margin-top: .5rem; }
+.tal-cred__biblia textarea, .tal-cred__frase textarea { width: 100%; box-sizing: border-box; display: block; resize: vertical; padding: .3rem .35rem; font: inherit; font-size: 11px; line-height: 1.4; color: var(--tiza); background: var(--consola); border: 1px solid var(--raya-fuerte); border-radius: 7px; scrollbar-width: thin; transition: border-color .12s var(--ease); }
+.tal-cred__biblia textarea:hover, .tal-cred__frase textarea:hover { border-color: var(--tiza-2); }
+.tal-pliegue > .tal-par { margin-top: .4rem; }
 /* Los iconos del boton: una rejilla de seis, del alto de un dedo en pantalla tactil */
 .tal-iconos { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: .35rem 0; }
 .tal-icono-b { display: grid; place-items: center; aspect-ratio: 1; min-height: 30px; padding: 0; background: transparent; border: 1px solid var(--raya); border-radius: 7px; color: var(--tiza-2); cursor: pointer; }

@@ -22,6 +22,7 @@ import { cuentaDeImpresion, folioDeImpresion } from './Numeracion.js';
 import { cssRenglones } from './Renglones.js';
 import { cssResalteDeLibro } from './notasLibro.js';
 import { CSS_TABLA } from './tipos/tabla.js';
+import { contextoDeCreditos, CSS_CREDITOS, hayCreditos, usoBiblico } from './Creditos.js';
 
 const tieneClase = (n, c) => !!n && ((n.clase || '').split(' ').includes(c) || (n.hijos || []).some((h) => tieneClase(h, c)));
 
@@ -393,11 +394,13 @@ export function aHoja(obra, capitulos, o = {}) {
   const usados = { capitulos: new Set(), libres: new Set(), cabezas: new Map() };
   const contextos = config.cabeza.ver ? contextosDeCabeza(caps, { rotulo: config.rotulo, idioma: obra.idioma, portada }) : null;
   const antes = lugarDelIndice(caps, ind, portada);
+  /* Solo un libro con creditos los calcula y lleva su estilo: los demas salen identicos */
+  const contenidos = capitulos.map((c) => c.contenido), creditos = hayCreditos(contenidos) ? contextoDeCreditos(obra, usoBiblico(contenidos, obra.idioma)) : null;
   capitulos.forEach((c, i) => {
     if (i === antes) nodos.push(...indice);
     const propio = colorValido(objeto(c.contenido).papel);
     if (propio) usados.capitulos.add(propio);
-    const hijos = aNodos(c.contenido, 'pdf', { ...o, papelCapitulo: propio || config.papel || PAPEL_BASE, papelesLibres: usados.libres, paginaMm: { anchoMm: config.anchoMm, altoMm: config.altoMm, margenes: config.margenes }, idioma: obra.idioma, cuerpo: config.cuerpo, notas: config.notas });
+    const hijos = aNodos(c.contenido, 'pdf', { ...o, ...(creditos ? { creditos } : {}), papelCapitulo: propio || config.papel || PAPEL_BASE, papelesLibres: usados.libres, paginaMm: { anchoMm: config.anchoMm, altoMm: config.altoMm, margenes: config.margenes }, idioma: obra.idioma, cuerpo: config.cuerpo, notas: config.notas });
     const esPortada = portada && i === 0;
     if (esPortada) usados.portada = propio || '';
     /* La contraportada: sin numero ni encabezado, como la portada (la mesa hace lo mismo) */
@@ -418,5 +421,5 @@ export function aHoja(obra, capitulos, o = {}) {
   /* El hebreo de un pasaje necesita su letra, aunque el libro no la tenga en su lista */
   const fuentes = [...(obra.fuentes || [])];
   if (tieneClase(libro, 'pasaje--hebreo') && !fuentes.includes(FUENTE_HEBREO)) fuentes.push(FUENTE_HEBREO);
-  return { css: cssImpresion(config, usados, cuenta), nodos: [libro], fuentes, titulo: obra.titulo || '', idioma: obra.idioma || 'es' };
+  return { css: cssImpresion(config, usados, cuenta) + (creditos ? CSS_CREDITOS : ''), nodos: [libro], fuentes, titulo: obra.titulo || '', idioma: obra.idioma || 'es' };
 }

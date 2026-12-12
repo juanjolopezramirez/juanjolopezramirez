@@ -17,12 +17,13 @@ import { TINTA_SOBRE_PDF, colorDeJesus, variablesDe, variablesVacias } from '../
 import { grupoDe, paginaDe } from '../../../../contenido/taller/OrigenPdf.js';
 import { idiomaDe, nombreAreaNota, pedirNotaArea, pintarAreaNota } from './AreaNota.js';
 import { tamanoConTope } from '../../../../contenido/taller/NotaArea.js';
+import { arbolCreditos, claseDeCreditos } from '../../../../contenido/taller/Creditos.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 const tope = (v, a, b) => Math.min(b, Math.max(a, v));
 const CSS_ALINEAR = { izquierda: 'left', centro: 'center', derecha: 'right', justificado: 'justify' };
 const MINIMO_PX = 16, UMBRAL_IMAN = .9, GIRO_IMAN = 3, LIMITE_RECORTE = .98;
-const nuevoId = () => 'o-' + [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('');
+export const nuevoId = () => 'o-' + [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const ASAS = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
 
 export class HojaLibre {
@@ -190,11 +191,33 @@ export class HojaLibre {
       e.style.fontSize = o.tam;
       ponerEstilo(e, estiloDeBoton(o));
     } else if (o.tipo === 'figura') this.pintarFigura(e, o);
+    else if (o.tipo === 'creditos') this.pintarCreditos(e, o);
     else if (o.tipo === 'nota') pintarAreaNota(e, o, this.mesa.tx, idiomaDe(this.mesa));
     else e.textContent = o.nombre;
     if (this.mesa.segura && o.tipo !== 'zona' && fueraDeMargen({ caja: null, objetos: [o] }, this.mesa.margenes()).objetos.length) e.classList.add('fuera');
     return e;
   }
+
+  /* Los creditos los arma Creditos.js, el mismo arbol que sale en el PDF, con lo que el libro dice ahora (titulo, autor, notas…) */
+  pintarCreditos(e, o) {
+    const ctx = this.mesa.creditos(), dibujo = armar(arbolCreditos(o, ctx));
+    e.classList.add(...claseDeCreditos(o).split(' '));
+    e.style.fontSize = o.tam;
+    e.replaceChildren(...(dibujo ? [dibujo] : []));
+    e.firmaCreditos = JSON.stringify(ctx);
+  }
+
+  cajasDeCreditos() { return this.objetos.filter((o) => o.tipo === 'creditos').map((o) => [this.hoja.querySelector(`[data-o="${o.id}"]`), o]).filter(([e]) => e); }
+
+  /* El libro cambio (otro titulo, la primera nota biblica…): solo se repintan los creditos que digan otra cosa. Da true si cambio alguno. */
+  refrescarCreditos(firma) {
+    const viejas = this.cajasDeCreditos().filter(([e]) => e.firmaCreditos !== firma);
+    viejas.forEach(([e, o]) => this.pintarCreditos(e, o));
+    return viejas.length > 0;
+  }
+
+  /* ¿Algun bloque de creditos lleva mas texto del que cabe en su caja? */
+  creditosNoCaben() { return this.cajasDeCreditos().some(([e]) => e.firstElementChild && e.firstElementChild.offsetHeight > e.clientHeight + 1); }
 
   /* La figura la dibuja Figuras.js, el mismo dibujo que sale en el PDF. Su viewBox mide milimetros reales: al cambiar de tamaño se vuelve a trazar. */
   pintarFigura(e, o) {
@@ -241,7 +264,7 @@ export class HojaLibre {
       a.style.left = `${(sx + 1) * 50}%`; a.style.top = `${(sy + 1) * 50}%`;
       m.append(a);
     }
-    if (!this.recortando && o.tipo !== 'zona' && o.tipo !== 'nota') {
+    if (!this.recortando && o.tipo !== 'zona' && o.tipo !== 'nota' && o.tipo !== 'creditos') {
       const g = crear('span', 'asa asa--giro');
       g.dataset.giro = '1';
       m.append(g);
@@ -256,7 +279,7 @@ export class HojaLibre {
     this.pintarMarco();
     this.mesa.alElegir(this);
     const o = this.objeto();
-    if (o) this.mesa.decir({ imagen: this.mesa.tx.objImagen, texto: this.mesa.tx.objCuadro, zona: this.mesa.tx.objZona, nota: o.tipo === 'nota' ? nombreAreaNota(o, this.mesa.tx, idiomaDe(this.mesa)) : '', boton: this.mesa.tx.objBoton, figura: o.tipo === 'figura' ? this.nombreFigura(o) : '' }[o.tipo]);
+    if (o) this.mesa.decir({ imagen: this.mesa.tx.objImagen, texto: this.mesa.tx.objCuadro, zona: this.mesa.tx.objZona, nota: o.tipo === 'nota' ? nombreAreaNota(o, this.mesa.tx, idiomaDe(this.mesa)) : '', boton: this.mesa.tx.objBoton, figura: o.tipo === 'figura' ? this.nombreFigura(o) : '', creditos: this.mesa.tx.objCreditos }[o.tipo]);
   }
 
   /* ---- El puntero ---- */
@@ -454,6 +477,7 @@ export class HojaLibre {
     if (o.tipo === 'imagen') { this.elegir(o.id); this.abrirRecorte(); }
     if (o.tipo === 'texto') this.escribir(oe, o);
     if (o.tipo === 'nota') { this.elegir(o.id); pedirNotaArea(this, o.id); }
+    if (o.tipo === 'creditos') { this.elegir(o.id); this.mesa.prop.entrar(); }
   }
 
   escribir(oe, o) {
@@ -556,6 +580,7 @@ export class HojaLibre {
       if (o.tipo === 'imagen') { if (this.recortando) this.terminarRecorte(); else this.abrirRecorte(); }
       if (o.tipo === 'texto') this.escribir(this.hoja.querySelector(`[data-o="${o.id}"]`), o);
       if (o.tipo === 'nota') pedirNotaArea(this, o.id);
+      if (o.tipo === 'creditos') this.mesa.prop.entrar();
       return;
     }
     const paso = e.shiftKey ? 5 : 1, p = this.mesa.config();

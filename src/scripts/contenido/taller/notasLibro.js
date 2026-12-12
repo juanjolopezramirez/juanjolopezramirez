@@ -235,6 +235,12 @@ export function hrefsDeNotas(contenidos, idioma, opciones) {
   return salida;
 }
 
+/* ¿Hay alguna cita biblica en las notas de estos capitulos? (la linea de la Biblia digital en la pagina de creditos) */
+export function hayCitas(contenidos, idioma) {
+  for (const [m] of marcasDe(contenidos, idioma)) if (objeto(m).type === 'citaBiblica' && marcaLimpia(m)) return true;
+  return false;
+}
+
 /* La version recomendada que propone el editor para una cita nueva: la que MAS usan las citas del libro; si dos empatan, la
    de la cita que va mas adelante en el libro (la ultima nota en el orden del libro). '' si ninguna cita tiene version. */
 export function versionDelLibro(contenidos) {

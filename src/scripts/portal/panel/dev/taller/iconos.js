@@ -19,6 +19,8 @@ export const TRAZOS = {
   sinRecorte: 'M4.5 1.5v10h10M1.5 4.5h10v10M2 14 14 2',
   imagen: 'M2 3h12v10H2zM2 11l3.5-3.5 3 3 2-2L14 12M10.5 6h.01',
   cuadro: 'M3 4V2.5h10V4M8 2.5v11M6 13.5h4',
+  /* Los creditos del libro: el signo de los derechos de autor */
+  creditos: 'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2ZM10 6.3a2.5 2.5 0 1 0 0 3.4',
   zona: 'M2.5 5V2.5H5M11 2.5h2.5V5M13.5 11v2.5H11M5 13.5H2.5V11',
   boton: 'M2 5h12v6H2zM5 8h6',
   izquierda: 'M2 3.5h12M2 6.5h8M2 9.5h12M2 12.5h8',

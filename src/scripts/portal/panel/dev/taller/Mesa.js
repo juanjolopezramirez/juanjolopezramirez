@@ -18,7 +18,9 @@ import { grupoDe, gruposDe, planCambio } from '../../../../contenido/taller/Orig
 import { contextosDeCabeza, lugaresDeCabeza } from '../../../../contenido/taller/CabezaLibro.js';
 import { VARIABLES_HOJA, colorDeJesus, variablesDe } from '../../../../contenido/taller/colores.js';
 import { cuentaDeHojas, HOJA_MAX, paraImpresion } from '../../../../contenido/taller/Numeracion.js';
-import { bordesDeBloque, marcasDe, trBlanca, trMarcas } from './Varias.js';
+import { bordesDeBloque, marcasDe, trBlanca, trCreditos, trMarcas } from './Varias.js';
+import { nuevoId } from './HojaLibre.js';
+import { BIBLIAS, avisoDeBiblia, contextoDeCreditos, creditosNuevos, CSS_CREDITOS, usoBiblico } from '../../../../contenido/taller/Creditos.js';
 import { fueraDeMargen } from '../../../../contenido/taller/tipos/paginaLibre.js';
 import { datosDeBoton } from '../../../../contenido/taller/tipos/boton.js';
 import { CapituloVivo, piePagina } from './CapituloVivo.js';
@@ -142,7 +144,7 @@ export class Mesa {
     s.setProperty('--cabeza-pt', `${c.cabeza.tamanoPt}pt`);
     const tinta = colorDeLetra(c, c.cuerpo.fuente);
     if (tinta) s.setProperty('--pie-tinta', tinta); else s.removeProperty('--pie-tinta');
-    this.estilo.textContent = cssLibro(this.obra().pagina);
+    this.estilo.textContent = cssLibro(this.obra().pagina) + CSS_CREDITOS;
   }
 
   coloresUsados() { return this.obra().pagina.colores; }
@@ -326,7 +328,71 @@ export class Mesa {
     this.pintarEleccion();
     this.contar();
     this.revisarSueltos();
+    this.refrescarCreditos();
   }
+
+  /* ---- La pagina de creditos ---- */
+  /* Lo que sus frases necesitan del libro, tal como esta ahora en la mesa. Cada capitulo se mira una vez mientras no cambie. */
+  creditos() {
+    const obra = this.obra(), idioma = obra.idioma, uso = { notas: false, jesus: false };
+    this.usos = this.usos || new WeakMap();
+    for (const v of this.vivos) {
+      if (!v.editor) continue;
+      const doc = v.editor.state.doc, ya = this.usos.get(doc);
+      const u = ya && ya.idioma === idioma ? ya : { idioma, ...usoBiblico([doc.toJSON()], idioma) };
+      if (u !== ya) this.usos.set(doc, u);
+      uso.notas = uso.notas || u.notas;
+      uso.jesus = uso.jesus || u.jesus;
+    }
+    return contextoDeCreditos(obra, uso);
+  }
+
+  hojasConCreditos() { return [...this.vistas].filter((h) => h.objetos.some((o) => o.tipo === 'creditos')); }
+
+  /* El titulo, el autor, la primera nota biblica o el color de Jesus cambiaron: los creditos lo dicen enseguida */
+  refrescarCreditos() {
+    const hojas = this.hojasConCreditos();
+    if (!hojas.length) return;
+    const firma = JSON.stringify(this.creditos());
+    for (const h of hojas) {
+      if (!h.refrescarCreditos(firma)) continue;
+      this.minis.refrescar(h);
+      if (this.hojaActiva === h && h.objeto() && h.objeto().tipo === 'creditos') this.prop.deHoja(h);
+    }
+  }
+
+  /* Lo que hay que decir antes de sacar el PDF: { noCaben, sinAviso: [nombres], sinRojo } */
+  avisosDeCreditos() {
+    const hojas = this.hojasConCreditos(), ctx = hojas.length ? this.creditos() : null, sinAviso = new Set();
+    let sinRojo = false;
+    for (const h of hojas) for (const o of h.objetos) {
+      if (o.tipo !== 'creditos') continue;
+      for (const b of o.biblias) if (!avisoDeBiblia(b, o, ctx.idioma)) sinAviso.add(BIBLIAS[b.v].nombre || this.tx.credOtra);
+      if (!ctx.jesus && o.lineas.includes('jesus') && o.textos.jesus) sinRojo = true;
+    }
+    return { noCaben: hojas.some((h) => h.creditosNoCaben()), sinAviso: [...sinAviso], sinRojo };
+  }
+
+  /* «Insertar → Página → Página de créditos»: donde va el cursor, o despues de la hoja elegida, con su panel abierto */
+  ponerCreditos() {
+    const d = this.puntoDeInsercion(), tx = this.tx;
+    if (!d || !d.vivo) return;
+    if (!d.vivo.editor.isEditable) { this.decir(tx.variasQuietas); return; }
+    const e = d.vivo.editor, tr = trCreditos(e.state, d.pos, tx.paginaCreditos, { ...this.creditosNuevos(), id: nuevoId() });
+    if (!tr) return;
+    e.view.dispatch(tr);
+    const h = this.vistaEn(e, d.pos);
+    this.medir();
+    if (!h) return;
+    this.irAHoja(h);
+    h.hoja.focus({ preventScroll: true });
+    h.elegir(h.objetos[0].id);
+    /* El texto va abajo: que se vea, sin tener que bajar a buscarlo */
+    const dibujo = h.hoja.querySelector('.creditos');
+    if (dibujo) dibujo.scrollIntoView({ block: 'nearest' });
+    this.decir(tx.creditosPuestos.replace('{n}', String(this.paginas.findIndex((p) => p.vista === h) + 1)));
+  }
+  creditosNuevos() { return creditosNuevos(new Date().getFullYear(), this.margenes()); }
 
   /* Un boton suelto que ya no cabe en su hoja (su parrafo bajo) se marca: en el PDF se cortaria en el margen */
   revisarSueltos() { this.lienzo.querySelectorAll('.boton-suelto').forEach((e) => { if (e.vistaBoton) e.vistaBoton.revisar(); }); }
@@ -1173,6 +1239,8 @@ export class Mesa {
   insertar(que) {
     if (que === 'libre') { const h = this.ponerLibre({ nombre: this.tx.paginaLibre, objetos: [] }); h.hoja.focus({ preventScroll: true }); return; }
     if (que === 'blanca') { this.ponerBlancaEn(this.puntoDeInsercion()); return; }
+    if (que === 'creditos') { this.ponerCreditos(); return; }
+    if (que === 'bloqueCreditos') { this.hojaParaObjeto().agregar(this.creditosNuevos()); return; }
     if (que === 'cuadro') { this.hojaParaObjeto().agregar({ tipo: 'texto', texto: this.tx.escribeAqui, x: 20, y: 40, w: 60, h: 10, rot: 0, tam: '14pt', color: '', fuente: '', alinear: '' }); return; }
     if (que === 'zona') { this.hojaParaObjeto().agregar({ tipo: 'zona', nombre: this.tx.zonaNueva, x: 16, y: 50, w: 68, h: 22, rot: 0, bloques: [] }); return; }
     if (que === 'boton') { this.ponerBoton(); return; }
