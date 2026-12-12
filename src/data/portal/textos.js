@@ -541,6 +541,7 @@ export const PORTAL_TEXTOS = {
           rv1909: 'Dominio público: se puede usar sin permiso.', web: 'Dominio público: se puede usar sin permiso.',
           otra: 'Busca el aviso y los límites en la página de su editorial.'
         },
+        credLetra: 'Letra', credLetraAyuda: 'Toca un renglón en la hoja, o elígelo aquí.', credRenglon: 'Renglón', credPartes: { todo: 'Todos', titulo: 'Título', autor: 'Autor' }, credComoTodo: 'Como los demás', credEstilo: 'Negrita y cursiva', credQuitarLetra: 'Quitar esta letra', credLetraJesus: 'Su color es el de las palabras de Jesús del libro: así el lector lo reconoce.',
         credFrases: 'Frases', credFrasesAyuda: 'Vacía, sale la que ves de fondo. Si escribes, sale la tuya.', credDatos: 'Edición, contacto y más',
         credNombres: { titulo: 'Título y autor', derechos: 'Derechos', reproduccion: 'Aviso de copia', edicion: 'Edición', notas: 'Biblia de las notas', jesus: 'Palabras de Jesús', isbn: 'ISBN', editorial: 'Editorial', impreso: 'Impreso en', portada: 'Diseño de portada', ilustraciones: 'Ilustraciones', contacto: 'Contacto', web: 'Página web', otras: 'Otras líneas' },
         credAunNo: { reproduccion: 'No sale: tu licencia sí deja copiar.', notas: 'No sale: el libro no tiene citas bíblicas.', jesus: 'No sale: el libro no tiene palabras de Jesús marcadas.', titulo: 'Escribe el título del libro.' },

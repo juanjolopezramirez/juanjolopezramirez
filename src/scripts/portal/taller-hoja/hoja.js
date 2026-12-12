@@ -13,7 +13,9 @@ const avisar = (m) => window.parent.postMessage(m, window.location.origin);
 
 /* Cada familia en su hoja, y se espera a que esten: si no, las paginas se cuentan con otra letra. Devuelve si llegaron todas
    (si no, se avisa al panel: se imprime igual, pero no en silencio). */
-async function fuentes(nombres) {
+async function fuentes(todas) {
+  /* Las 40 de un libro, el hebreo y las de sus creditos caben de sobra; de ahi en adelante no es un libro nuestro */
+  const nombres = todas.slice(0, 60);
   let bien = true;
   await Promise.all(nombres.map((nombre) => new Promise((ok) => {
     const url = urlGoogle(nombre);

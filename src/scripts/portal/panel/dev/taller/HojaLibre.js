@@ -17,7 +17,10 @@ import { TINTA_SOBRE_PDF, colorDeJesus, variablesDe, variablesVacias } from '../
 import { grupoDe, paginaDe } from '../../../../contenido/taller/OrigenPdf.js';
 import { idiomaDe, nombreAreaNota, pedirNotaArea, pintarAreaNota } from './AreaNota.js';
 import { tamanoConTope } from '../../../../contenido/taller/NotaArea.js';
-import { arbolCreditos, claseDeCreditos } from '../../../../contenido/taller/Creditos.js';
+import { arbolCreditos, claseDeCreditos, letrasDeCreditos } from '../../../../contenido/taller/Creditos.js';
+import { tocarRenglon } from './PanelCreditos.js';
+import { cargarFuente } from './Fuentes.js';
+import { FUENTES_MAX } from '../../../../contenido/taller/fuentes.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 const tope = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -25,6 +28,8 @@ const CSS_ALINEAR = { izquierda: 'left', centro: 'center', derecha: 'right', jus
 const MINIMO_PX = 16, UMBRAL_IMAN = .9, GIRO_IMAN = 3, LIMITE_RECORTE = .98;
 export const nuevoId = () => 'o-' + [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const ASAS = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]];
+/* Las letras de creditos que ya se pidieron en esta visita (pintarCreditos) */
+const letrasPedidas = new Set();
 
 export class HojaLibre {
   constructor({ node, getPos, editor, mesa }) {
@@ -204,6 +209,8 @@ export class HojaLibre {
     e.classList.add(...claseDeCreditos(o).split(' '));
     e.style.fontSize = o.tam;
     e.replaceChildren(...(dibujo ? [dibujo] : []));
+    /* Una letra que este libro no tiene en su lista (un bloque traido de otro): se pide aqui, una vez, exista o no */
+    letrasDeCreditos([{ content: [{ type: 'paginaLibre', attrs: { objetos: [o] } }] }]).fuentes.forEach((f) => { if (letrasPedidas.has(f) || letrasPedidas.size >= FUENTES_MAX) return; letrasPedidas.add(f); cargarFuente(f); });
     e.firmaCreditos = JSON.stringify(ctx);
   }
 
@@ -349,7 +356,9 @@ export class HojaLibre {
     const o = this.objeto(oe.dataset.o);
     if (!o) return;
     if (this.recortando && this.elegido === o.id) { this.correrImagen(e, o); return; }
-    if (this.elegido !== o.id) this.elegir(o.id);
+    const yaEstaba = this.elegido === o.id, renglon = o.tipo === 'creditos' ? e.target.closest('.creditos p') : null;
+    if (renglon) tocarRenglon(this.mesa.prop, this, o, [...oe.querySelectorAll('.creditos p')].indexOf(renglon), yaEstaba);
+    if (!yaEstaba) this.elegir(o.id);
     const r = this.hoja.getBoundingClientRect(), x = o.x, y = o.y;
     this.arrastrar(e, (dx, dy) => {
       o.x = x + (dx / r.width) * 100;

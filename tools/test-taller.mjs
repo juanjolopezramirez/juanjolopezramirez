@@ -92,6 +92,17 @@ await ok('las de la marca estan siempre y Estonia entre ellas', () => {
   assert.ok(FUENTES_MARCA.includes('Estonia'));
   assert.deepEqual(listaDeFuentes(['Lora', 'x&y', 'Lora']).slice(-1), ['Lora']);
 });
+await ok('Montserrat viene puesta, con su negrita y su cursiva de verdad, y no le quita el lugar a ninguna', () => {
+  assert.ok(listaDeFuentes([]).includes('Montserrat') && listaDeFuentes(null).includes('Montserrat'));
+  assert.equal(listaDeFuentes(['Lora', 'Montserrat']).filter((f) => f === 'Montserrat').length, 1);
+  assert.equal(urlGoogle('Montserrat'), 'https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,700;1,400;1,700&display=swap');
+  assert.equal(urlGoogle('constructor'), 'https://fonts.googleapis.com/css2?family=constructor&display=swap');
+  /* Una lista llena de antes (las 4 de la casa y 36 suyas): no pierde ninguna, y sigue en 40, que es lo que acepta la base */
+  const llena = ['Young Serif', 'Bricolage Grotesque', 'Petemoss', 'Estonia', ...Array.from({ length: 36 }, (_, i) => `Letra ${i}`)];
+  assert.deepEqual(listaDeFuentes(llena), llena);
+  assert.equal(listaDeFuentes(llena.slice(0, 39)).length, 40);
+  assert.deepEqual(listaDeFuentes(listaDeFuentes(['Lora'])), listaDeFuentes(['Lora']));
+});
 
 console.log('la pagina');
 await ok('148 mm a 300 ppp son 1748 px; los margenes dan porcentajes', () => {

@@ -3,7 +3,7 @@
 
    Cada frase trae de fondo la que el Taller escribe sola: vacia, sale esa; escrita, manda la del autor. El autor del libro es uno
    solo (Diseño → Encabezado): cambiarlo aqui lo cambia en todo el libro. */
-import { ANIO_MAX, ANIO_MIN, AVISO_MAX, avisoDeBiblia, BIBLIAS, BIBLIAS_MAX, DATOS, FRASES, fraseDe, LICENCIAS, revisarIsbn, topeDe } from '../../../../contenido/taller/Creditos.js';
+import { ANIO_MAX, ANIO_MIN, AVISO_MAX, avisoDeBiblia, BIBLIAS, BIBLIAS_MAX, conEstiloDeParte, DATOS, estiloPuesto, FRASES, fraseDe, LICENCIAS, partesDeCreditos, revisarIsbn, topeDe } from '../../../../contenido/taller/Creditos.js';
 import { AUTOR_MAX } from '../../../../contenido/taller/CabezaLibro.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
@@ -20,6 +20,67 @@ function area(nombre, clave, valor, fondo, tope, filas, alCambiar) {
   return t;
 }
 
+/* Los renglones que hoy salen, cada uno una vez y en su orden; «todo», siempre el primero */
+const partesQueSalen = (o, ctx) => ['todo', ...new Set(partesDeCreditos(o, ctx))];
+
+/* LA LETRA DE CADA RENGLON: se elige uno (aqui, o tocandolo en la hoja) y una sola barra le cambia la fuente, el tamaño, la negrita,
+   la cursiva y el color. El panel conserva sus campos entre un cambio y otro, asi que el renglon se lee al usarlos, no al pintarlos. */
+function letraDeCreditos(p, o, v, ctx, hoy) {
+  const tx = p.tx, partes = partesQueSalen(o, ctx);
+  /* Otro bloque, u otra cantidad de Biblias (una quitada corre las demas de lugar): se vuelve a «Todos» */
+  const de = `${o.id}:${o.biblias.length}`;
+  if (!partes.includes(p.parteCreditos) || p.creditosDe !== de) p.parteCreditos = 'todo';
+  p.creditosDe = de;
+  const parte = p.parteCreditos, e = estiloPuesto(o, parte) || {}, todo = (parte !== 'todo' && estiloPuesto(o, 'todo')) || {};
+  const nombre = (k) => (k.startsWith('biblia:') ? BIBLIAS[o.biblias[k.slice(7)].v].nombre || tx.credOtra : tx.credPartes[k] || tx.credNombres[k]);
+  const cambiar = (cambio) => v.cambiar(conEstiloDeParte(hoy(), p.parteCreditos, cambio));
+  /* El renglon del titulo ya nace en negrita y un poco mas grande */
+  const suelto = { negrita: parte === 'titulo' || todo.negrita === true, cursiva: todo.cursiva === true };
+  const vale = (k) => (e[k] === undefined ? suelto[k] : e[k]);
+
+  const cual = p.lista(tx.credRenglon, partes.map((k) => [k, (estiloPuesto(o, k) ? '• ' : '') + nombre(k)]), parte, (k) => { p.parteCreditos = k; p.deHoja(v); }, 'credito:renglon');
+  /* Con otros renglones, u otros con su punto, la lista cambia de opciones: el panel se rehace en vez de igualarse */
+  cual.dataset.clave = partes.map((k) => k + (estiloPuesto(o, k) ? '*' : '')).join();
+  const fuentes = [...new Set([...p.mesa.obra().fuentes, ...(e.fuente ? [e.fuente] : [])])];
+  const fuente = p.lista(tx.fuente, [['', parte === 'todo' ? tx.fuenteDelLibro : tx.credComoTodo], ...fuentes.map((f) => [f, f])], e.fuente || '', (f) => cambiar({ fuente: f || undefined }), 'credito:fuente');
+  fuente.dataset.clave = `${parte === 'todo'}:${fuentes.join('|')}`;
+
+  const barra = crear('div', 'tal-cred__letra'), grupo = crear('div', 'tal-seg');
+  const base = parseFloat(o.tam), tam = parte === 'todo' ? base : parseFloat(e.tam) || Math.round(base * (parte === 'titulo' ? 1.2 : 1) * 10) / 10;
+  barra.append(p.medida('pt', tx.letraPt, tam, (n) => (p.parteCreditos === 'todo' ? v.cambiar({ tam: `${n}pt` }) : cambiar({ tam: n ? `${n}pt` : undefined })), .5));
+  grupo.setAttribute('role', 'group');
+  grupo.setAttribute('aria-label', tx.credEstilo);
+  for (const [k, letra] of [['negrita', 'N'], ['cursiva', 'C']]) {
+    const b = crear('button', `tal-seg__op tal-seg__op--${k}`, letra);
+    b.type = 'button';
+    b.title = tx[k];
+    b.setAttribute('aria-label', tx[k]);
+    b.setAttribute('aria-pressed', String(vale(k)));
+    b.addEventListener('click', () => cambiar({ [k]: b.getAttribute('aria-pressed') !== 'true' }));
+    grupo.append(b);
+  }
+  barra.append(grupo);
+
+  const hijos = [crear('p', 'tal-ayuda', tx.credLetraAyuda), cual, fuente, barra];
+  if (parte === 'jesus') hijos.push(crear('p', 'tal-ayuda', tx.credLetraJesus));
+  else hijos.push(p.color(tx.colorLetra, e.color || '', (c) => cambiar({ color: c || undefined })));
+  if (Object.keys(e).length) hijos.push(p.accion(tx.credQuitarLetra, () => v.cambiar(conEstiloDeParte(hoy(), p.parteCreditos, null))));
+  return p.pliegue(tx.credLetra, hijos);
+}
+
+/* Se toco un renglon del bloque en la hoja: la barra habla de el. Si el bloque ya estaba elegido, ademas se abre. */
+export function tocarRenglon(p, v, o, n, abrir) {
+  const parte = partesDeCreditos(o, p.mesa.creditos())[n];
+  if (!parte) return;
+  p.parteCreditos = parte;
+  p.creditosDe = `${o.id}:${o.biblias.length}`;
+  if (!abrir) return;
+  p.abiertos = { ...p.abiertos, [p.tx.credLetra]: true };
+  const d = [...p.caja.querySelectorAll('details')].find((x) => x.firstElementChild.dataset.clave === `pliegue:${p.tx.credLetra}`);
+  if (d) d.open = true;
+  p.deHoja(v);
+}
+
 export function camposDeCreditos(p, o, v) {
   const tx = p.tx, l = p.lienzo, ctx = p.mesa.creditos();
   /* Siempre sobre lo que hay AHORA: dos campos cambiados seguidos no se pisan */
@@ -31,7 +92,7 @@ export function camposDeCreditos(p, o, v) {
   pares.append(anio, p.lista(tx.credLicencia, Object.keys(LICENCIAS).map((k) => [k, tx.credLicencias[k]]), o.licencia, (k) => v.cambiar({ licencia: k })));
   const autor = p.par(tx.credAutor, ctx.autor, (t) => p.mesa.alAutor && p.mesa.alAutor(t), 'text', AUTOR_MAX);
   autor.querySelector('input').placeholder = tx.credAutorFalta;
-  l.append(autor, pares);
+  l.append(autor, pares, letraDeCreditos(p, o, v, ctx, hoy));
 
   /* ---- Las Biblias: primero el limite, despues el aviso ---- */
   const bloques = o.biblias.map((b, i) => {

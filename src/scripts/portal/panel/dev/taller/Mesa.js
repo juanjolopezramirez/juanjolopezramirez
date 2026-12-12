@@ -20,7 +20,7 @@ import { VARIABLES_HOJA, colorDeJesus, variablesDe } from '../../../../contenido
 import { cuentaDeHojas, HOJA_MAX, paraImpresion } from '../../../../contenido/taller/Numeracion.js';
 import { bordesDeBloque, marcasDe, trBlanca, trCreditos, trMarcas } from './Varias.js';
 import { nuevoId } from './HojaLibre.js';
-import { BIBLIAS, avisoDeBiblia, contextoDeCreditos, creditosNuevos, CSS_CREDITOS, usoBiblico } from '../../../../contenido/taller/Creditos.js';
+import { BIBLIAS, avisoDeBiblia, contextoDeCreditos, creditosNuevos, CSS_CREDITOS, CSS_CREDITOS_CURSIVA, usoBiblico } from '../../../../contenido/taller/Creditos.js';
 import { fueraDeMargen } from '../../../../contenido/taller/tipos/paginaLibre.js';
 import { datosDeBoton } from '../../../../contenido/taller/tipos/boton.js';
 import { CapituloVivo, piePagina } from './CapituloVivo.js';
@@ -144,7 +144,7 @@ export class Mesa {
     s.setProperty('--cabeza-pt', `${c.cabeza.tamanoPt}pt`);
     const tinta = colorDeLetra(c, c.cuerpo.fuente);
     if (tinta) s.setProperty('--pie-tinta', tinta); else s.removeProperty('--pie-tinta');
-    this.estilo.textContent = cssLibro(this.obra().pagina) + CSS_CREDITOS;
+    this.estilo.textContent = cssLibro(this.obra().pagina) + CSS_CREDITOS + CSS_CREDITOS_CURSIVA;
   }
 
   coloresUsados() { return this.obra().pagina.colores; }

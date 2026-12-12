@@ -2,7 +2,9 @@
    (tipos/objetos.js, tipo `creditos`): se mueve, se duplica y se borra como los demas, y puede ir en cualquier pagina de diseño.
 
      { tipo: 'creditos', x, y, w, h, tam: '9pt', lugar, alinear, anio, licencia, lineas: ['titulo', …], textos: { isbn: '…' },
-       biblias: [{ v: 'rvr1960', texto: '' }] }
+       biblias: [{ v: 'rvr1960', texto: '', estilo: {…} }], estilos: { titulo: { fuente, tam, negrita, cursiva, color }, … } }
+   La letra propia es por renglon (`estilos`, y la de una Biblia va en ella para irse con ella); «todo» es la de todo el bloque, sin
+   tamaño porque ese es `tam`. Las claves solo existen si se usan: un bloque sin estilos sale igual que siempre.
 
    Dos clases de linea:
      - FRASES: el Taller las escribe solo con los datos del libro. Se encienden o se apagan (`lineas`); si el autor escribe la suya
@@ -11,6 +13,7 @@
    Nunca sale una linea a medias. El mismo arbol en la mesa y en el PDF (`arbolCreditos`), con el mismo estilo (`CSS_CREDITOS`).
    Puro: sin pagina y sin red. */
 import { objeto, textoCrudo } from '../comun.js';
+import { familiaCss, nombreDeFuente } from './fuentes.js';
 import { colorValido, tamanoValido } from './marcas.js';
 import { hayCitas } from './notasLibro.js';
 import { datos as datosDePasaje, jesusDePasaje } from './tipos/pasaje.js';
@@ -80,7 +83,18 @@ const lengua = (idioma) => (idioma === 'en' ? 'en' : 'es');
 const esDe = (tabla, k) => typeof k === 'string' && Object.hasOwn(tabla, k);
 
 /* ---- Los datos guardados ---- */
+const listaDe = (v) => (Array.isArray(v) ? v : []);
 const escrito = (v, max) => textoCrudo(typeof v === 'string' ? v.replace(/\r\n?/g, '\n') : '', max).trim();
+/* Cada renglon que puede llevar su letra. El de las palabras de Jesus no elige color: su color ES la muestra de lo que dice. */
+export const PARTES = Object.freeze(['todo', 'titulo', 'autor', ...FRASES.filter((k) => k !== 'titulo'), ...DATOS]);
+export function estiloDeParte(x, parte = '') {
+  const e = objeto(x), r = {}, tam = parte === 'todo' ? '' : tamanoValido(e.tam), color = parte === 'jesus' ? '' : colorValido(e.color);
+  if (nombreDeFuente(e.fuente)) r.fuente = e.fuente;
+  if (tam) r.tam = tam;
+  for (const k of ['negrita', 'cursiva']) if (typeof e[k] === 'boolean') r[k] = e[k];
+  if (color) r.color = color;
+  return Object.keys(r).length ? r : null;
+}
 export const topeDe = (k) => (k === 'otras' ? OTRAS_MAX : LINEA_MAX);
 
 export function datosDeCreditos(o) {
@@ -93,13 +107,16 @@ export function datosDeCreditos(o) {
     /* Cada version una vez; «otra», las que hagan falta */
     if (!esDe(BIBLIAS, v) || (v !== 'otra' && vistas.has(v)) || biblias.length >= BIBLIAS_MAX) continue;
     vistas.add(v);
-    biblias.push({ v, texto: escrito(objeto(x).texto, AVISO_MAX) });
+    const estilo = estiloDeParte(objeto(x).estilo);
+    biblias.push({ v, texto: escrito(objeto(x).texto, AVISO_MAX), ...(estilo ? { estilo } : {}) });
   }
+  const s = objeto(a.estilos), estilos = {};
+  for (const k of PARTES) { const e = Object.hasOwn(s, k) ? estiloDeParte(s[k], k) : null; if (e) estilos[k] = e; }
   return {
     tam: tamanoValido(a.tam) || '9pt',
     lugar: LUGARES.includes(a.lugar) ? a.lugar : 'abajo', alinear: ALINEAR_CREDITOS.includes(a.alinear) ? a.alinear : 'izquierda',
     anio: Number.isInteger(a.anio) && a.anio >= ANIO_MIN && a.anio <= ANIO_MAX ? a.anio : 0,
-    licencia: esDe(LICENCIAS, a.licencia) ? a.licencia : 'todos', lineas, textos, biblias
+    licencia: esDe(LICENCIAS, a.licencia) ? a.licencia : 'todos', lineas, textos, biblias, ...(Object.keys(estilos).length ? { estilos } : {})
   };
 }
 
@@ -184,7 +201,7 @@ export function revisarIsbn(v) {
 
 const datoDe = (k, v, tx) => (k === 'isbn' ? (/^isbn/i.test(v) ? v : `ISBN ${v}`) : (typeof tx[k] === 'string' ? tx[k] : '') + v);
 
-/* Los renglones que salen, por grupos (entre grupo y grupo va un aire): [[{ k, t }]] */
+/* Los renglones que salen, por grupos (entre grupo y grupo va un aire): [[{ k, t }]]; una Biblia trae ademas `i`, su lugar en la lista */
 export function gruposDeCreditos(datos, ctx = {}) {
   const o = datosDeCreditos(datos), tx = TX[lengua(ctx.idioma)];
   const frase = (k) => (o.lineas.includes(k) ? o.textos[k] || fraseDe(k, o, ctx) : '');
@@ -195,7 +212,7 @@ export function gruposDeCreditos(datos, ctx = {}) {
     de(['derechos', 'reproduccion'], frase),
     [...de(['edicion'], frase), ...de(['isbn', 'editorial', 'impreso'], dato)],
     de(['portada', 'ilustraciones'], dato),
-    o.biblias.flatMap((b) => { const t = avisoDeBiblia(b, o, ctx.idioma); return t ? [{ k: 'biblia', t }] : []; }),
+    o.biblias.flatMap((b, i) => { const t = avisoDeBiblia(b, o, ctx.idioma); return t ? [{ k: 'biblia', t, i }] : []; }),
     de(['notas', 'jesus'], frase),
     de(['contacto', 'web', 'otras'], dato)
   ].filter((g) => g.length);
@@ -204,14 +221,58 @@ export function gruposDeCreditos(datos, ctx = {}) {
 /* ---- El dibujo ---- */
 export const claseDeCreditos = (o) => `creditos--${o.lugar} creditos--al-${o.alinear}`;
 
-/* En el titulo, el primer renglon es el titulo y los demas, el autor. Lo de Jesus va en su propio color (la clase del texto). */
-export function arbolCreditos(o, ctx = {}) {
-  const parrafo = ({ k, t }) => {
-    const trozos = t.split('\n').map((x) => x.trim()).filter(Boolean);
-    if (k === 'titulo') return trozos.map((x, i) => el('p', i ? '' : 'creditos__titulo', [txt(x)]));
-    return trozos.map((x) => el('p', '', [k === 'jesus' ? el('span', 'jesus', [txt(x)]) : txt(x)]));
-  };
-  return el('div', 'creditos', gruposDeCreditos(o, ctx).map((g) => el('div', 'creditos__grupo', g.flatMap(parrafo))));
+const renglonesDe = (t) => t.split('\n').map((x) => x.trim()).filter(Boolean);
+/* Que parte es cada renglon: en el titulo, el primero es el titulo y los demas, el autor; una Biblia es 'biblia:0', 'biblia:1'… */
+const parteDe = ({ k, i }, n) => (k === 'titulo' ? (n ? 'autor' : 'titulo') : k === 'biblia' ? `biblia:${i}` : k);
+/* Las partes de los <p>, en el orden en que salen: la mesa sabe cual se toco sin cambiar lo que se imprime */
+export const partesDeCreditos = (o, ctx = {}) => gruposDeCreditos(o, ctx).flat().flatMap((r) => renglonesDe(r.t).map((_, n) => parteDe(r, n)));
+
+/* El estilo guardado de una parte ('titulo', 'biblia:0'…), o null */
+export function estiloPuesto(o, parte) {
+  const m = /^biblia:(\d)$/.exec(parte);
+  if (m) return objeto(listaDe(o.biblias)[m[1]]).estilo || null;
+  const s = objeto(o.estilos);
+  return Object.hasOwn(s, parte) ? s[parte] : null;
+}
+
+/* Los datos del bloque con `cambio` puesto en la letra de una parte (undefined quita esa clave): lo que hay que guardar */
+export function conEstiloDeParte(o, parte, cambio) {
+  const m = /^biblia:(\d)$/.exec(parte), nuevo = cambio ? estiloDeParte({ ...estiloPuesto(o, parte), ...cambio }, parte) : null;
+  if (m) return { biblias: o.biblias.map((b, i) => { if (i !== Number(m[1])) return b; const { estilo, ...resto } = b; return nuevo ? { ...resto, estilo: nuevo } : resto; }) };
+  const { [parte]: viejo, ...otros } = objeto(o.estilos);
+  return { estilos: nuevo ? { ...otros, [parte]: nuevo } : otros };
+}
+
+/* La letra de una parte en el arbol. La cursiva va por clase: font-style no esta en la lista de estilos de la hoja (hoja.js). */
+const claseDeLetra = (e) => (!e || e.cursiva === undefined ? '' : e.cursiva ? 'creditos__cursiva' : 'creditos__recta');
+function letraDe(e) {
+  if (!e) return {};
+  return { ...(e.fuente ? { 'font-family': familiaCss(e.fuente) } : {}), ...(e.tam ? { 'font-size': e.tam } : {}), ...(e.negrita === undefined ? {} : { 'font-weight': e.negrita ? '700' : '400' }), ...(e.color ? { color: e.color } : {}) };
+}
+
+/* Lo de Jesus va en su propio color (la clase del texto) */
+export function arbolCreditos(datos, ctx = {}) {
+  const o = datosDeCreditos(datos);
+  const con = (tag, clase, hijos, parte) => { const e = estiloPuesto(o, parte); return el(tag, [clase, claseDeLetra(e)].filter(Boolean).join(' '), hijos, ...(e ? [{}, letraDe(e)] : [])); };
+  const parrafo = (r) => renglonesDe(r.t).map((x, n) => con('p', r.k === 'titulo' && !n ? 'creditos__titulo' : '', [r.k === 'jesus' ? el('span', 'jesus', [txt(x)]) : txt(x)], parteDe(r, n)));
+  return con('div', 'creditos', gruposDeCreditos(o, ctx).map((g) => el('div', 'creditos__grupo', g.flatMap(parrafo))), 'todo');
+}
+
+/* Las letras y la cursiva que usan los creditos de un libro: el PDF carga las que falten en su lista, y lleva la regla de la cursiva
+   solo si hace falta. Con tope: un libro manipulado no puede hacer que el navegador pida miles de fuentes. */
+export const LETRAS_MAX = 12;
+export function letrasDeCreditos(contenidos) {
+  const fuentes = new Set();
+  let cursiva = false;
+  for (const c of Array.isArray(contenidos) ? contenidos : []) for (const n of listaDe(objeto(objeto(c).doc || c).content)) {
+    if (objeto(n).type !== 'paginaLibre') continue;
+    for (const x of listaDe(objeto(n.attrs).objetos)) {
+      if (objeto(x).tipo !== 'creditos') continue;
+      const o = datosDeCreditos(x);
+      for (const e of [...Object.values(o.estilos || {}), ...o.biblias.map((b) => b.estilo)]) { if (e && e.fuente && fuentes.size < LETRAS_MAX) fuentes.add(e.fuente); if (e && e.cursiva !== undefined) cursiva = true; }
+    }
+  }
+  return { fuentes: [...fuentes], cursiva };
 }
 
 /* El mismo estilo en la mesa (Mesa.aplicarPagina) y en el PDF (hoja.aHoja, solo si el libro tiene creditos). La medida del renglon no
@@ -227,3 +288,6 @@ export const CSS_CREDITOS = `
 .obj--creditos .creditos__grupo p { margin: 0; font-size: 1em; line-height: inherit; text-align: inherit; text-indent: 0; white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
 .obj--creditos .creditos__grupo p + p { margin-top: .3em; }
 .obj--creditos .creditos__grupo .creditos__titulo { font-size: 1.2em; font-weight: 700; line-height: 1.3; }`;
+export const CSS_CREDITOS_CURSIVA = `
+.obj--creditos .creditos__cursiva { font-style: italic; }
+.obj--creditos .creditos__recta { font-style: normal; }`;

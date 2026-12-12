@@ -148,5 +148,50 @@ await ok('un libro sin creditos no lleva ni su estilo', () => {
 });
 await ok('una hoja sin los datos del libro no se rompe', () => { assert.ok(OBJETOS.creditos.pdf(limpiarObjetos([{ tipo: 'creditos' }])[0])); });
 
+console.log('la letra de cada renglon');
+const BASE = { tipo: 'creditos', anio: 2026, textos: { isbn: '978-0-306-40615-7' }, biblias: [{ v: 'rvr1960' }, { v: 'otra', texto: 'Su aviso' }] };
+await ok('se limpia: solo letras, tamaños, colores y partes que existen; sin nada que decir, no hay clave', () => {
+  const d = C.datosDeCreditos({ ...BASE, estilos: { titulo: { fuente: 'Montserrat', tam: '14.0pt', negrita: false, cursiva: true, color: '#1A4F8A', mala: 1 }, todo: { tam: '20pt', fuente: 'Lora' }, jesus: { color: '#000000', tam: '10pt' }, autor: { fuente: 'x");}', tam: '9px', negrita: 'si', color: 'url(x)' }, constructor: { negrita: true } } });
+  assert.deepEqual(d.estilos, { todo: { fuente: 'Lora' }, titulo: { fuente: 'Montserrat', tam: '14pt', negrita: false, cursiva: true, color: '#1a4f8a' }, jesus: { tam: '10pt' } });
+  assert.deepEqual(C.datosDeCreditos(d), d);
+  for (const malo of [null, 7, [], { titulo: {} }, JSON.parse('{"__proto__":{"negrita":true}}')]) assert.ok(!('estilos' in C.datosDeCreditos({ ...BASE, estilos: malo })), JSON.stringify(malo));
+  assert.ok(!('estilo' in C.datosDeCreditos({ biblias: [{ v: 'ntv', estilo: { color: 'x' } }] }).biblias[0]));
+});
+await ok('cada renglon sabe que parte es, en el mismo orden en que se dibuja', () => {
+  const partes = C.partesDeCreditos(BASE, CTX), p = todos(C.arbolCreditos(BASE, CTX), (n) => n.tag === 'p');
+  assert.deepEqual(partes, ['titulo', 'autor', 'derechos', 'reproduccion', 'edicion', 'isbn', 'biblia:0', 'biblia:1', 'notas', 'jesus']);
+  assert.equal(partes.length, p.length);
+  /* Una Biblia sin aviso no sale, y la siguiente conserva su lugar en la lista */
+  assert.deepEqual(C.partesDeCreditos({ lineas: [], biblias: [{ v: 'nvi' }, { v: 'ntv' }] }, CTX), ['biblia:1']);
+});
+await ok('poner y quitar la letra de una parte no toca las demas', () => {
+  let d = C.datosDeCreditos(BASE);
+  const con = (k, x) => { d = C.datosDeCreditos({ ...d, ...C.conEstiloDeParte(d, k, x) }); };
+  con('titulo', { fuente: 'Montserrat' }); con('biblia:1', { cursiva: true }); con('titulo', { negrita: false });
+  assert.deepEqual(C.estiloPuesto(d, 'titulo'), { fuente: 'Montserrat', negrita: false });
+  assert.deepEqual(C.estiloPuesto(d, 'biblia:1'), { cursiva: true });
+  assert.equal(C.estiloPuesto(d, 'biblia:0'), null); assert.equal(C.estiloPuesto(d, 'constructor'), null); assert.equal(C.estiloPuesto(d, 'biblia:7'), null);
+  con('titulo', { fuente: undefined }); assert.deepEqual(C.estiloPuesto(d, 'titulo'), { negrita: false });
+  con('titulo', null); con('biblia:1', null);
+  assert.deepEqual(d, C.datosDeCreditos(BASE));
+});
+await ok('en el dibujo: cada valor pasa la puerta de la hoja, y sin letra propia nada cambia', async () => {
+  const { estiloSeguro } = await cargar('src/scripts/contenido/taller/armar.js'), { ESTILOS_HOJA } = await cargar('src/scripts/contenido/taller/hoja.js');
+  const arbol = C.arbolCreditos({ ...BASE, estilos: { todo: { fuente: 'Montserrat', cursiva: true }, titulo: { fuente: 'Young Serif', tam: '14pt', negrita: false, cursiva: false, color: '#1a4f8a' } } }, CTX), p = todos(arbol, (n) => n.tag === 'p');
+  assert.equal(arbol.clase, 'creditos creditos__cursiva'); assert.equal(p[0].clase, 'creditos__titulo creditos__recta');
+  assert.deepEqual(p[0].estilo, { 'font-family': '"Young Serif", Georgia, serif', 'font-size': '14pt', 'font-weight': '400', color: '#1a4f8a' });
+  for (const n of todos(arbol, (x) => Object.keys(x.estilo || {}).length)) for (const [k, v] of Object.entries(n.estilo)) assert.ok(ESTILOS_HOJA.has(k) && estiloSeguro(k, v), `${k}: ${v}`);
+  assert.deepEqual(p[1].estilo, {});
+});
+await ok('el PDF carga las letras que falten y lleva la cursiva solo si se usa', () => {
+  const libro = (o) => aHoja(new Obra({ titulo: 'El camino', idioma: 'es', pagina: { autor: 'Ana Ruiz' } }), [{ id: 'c', titulo: 'Uno', contenido: { doc: { type: 'doc', content: [{ type: 'paginaLibre', attrs: { objetos: limpiarObjetos([{ id: 'o-abcd1234', x: 5, y: 5, w: 80, h: 80, ...BASE, ...o }]) } }] } } }]);
+  const sin = libro({}), con = libro({ estilos: { titulo: { fuente: 'Cormorant Garamond', cursiva: true } } });
+  assert.ok(JSON.stringify(sin.nodos).includes('creditos__titulo') && !sin.css.includes('creditos__cursiva') && !sin.fuentes.includes('Cormorant Garamond'));
+  /* Un libro manipulado no hace pedir miles de fuentes */
+  const muchos = Array.from({ length: 30 }, (_, i) => ({ type: 'paginaLibre', attrs: { objetos: [{ ...BASE, estilos: { titulo: { fuente: `Letra ${i}` }, autor: { fuente: `Otra ${i}` } } }] } }));
+  assert.equal(C.letrasDeCreditos([{ doc: { content: muchos } }]).fuentes.length, C.LETRAS_MAX);
+  assert.ok(con.css.includes('creditos__cursiva') && con.fuentes.filter((f) => f === 'Cormorant Garamond').length === 1);
+});
+
 console.log(`\n${bien} bien, ${mal} mal`);
 process.exit(mal ? 1 : 0);

@@ -22,7 +22,7 @@ import { cuentaDeImpresion, folioDeImpresion } from './Numeracion.js';
 import { cssRenglones } from './Renglones.js';
 import { cssResalteDeLibro } from './notasLibro.js';
 import { CSS_TABLA } from './tipos/tabla.js';
-import { contextoDeCreditos, CSS_CREDITOS, hayCreditos, usoBiblico } from './Creditos.js';
+import { contextoDeCreditos, CSS_CREDITOS, CSS_CREDITOS_CURSIVA, hayCreditos, letrasDeCreditos, usoBiblico } from './Creditos.js';
 
 const tieneClase = (n, c) => !!n && ((n.clase || '').split(' ').includes(c) || (n.hijos || []).some((h) => tieneClase(h, c)));
 
@@ -421,5 +421,8 @@ export function aHoja(obra, capitulos, o = {}) {
   /* El hebreo de un pasaje necesita su letra, aunque el libro no la tenga en su lista */
   const fuentes = [...(obra.fuentes || [])];
   if (tieneClase(libro, 'pasaje--hebreo') && !fuentes.includes(FUENTE_HEBREO)) fuentes.push(FUENTE_HEBREO);
-  return { css: cssImpresion(config, usados, cuenta) + (creditos ? CSS_CREDITOS : ''), nodos: [libro], fuentes, titulo: obra.titulo || '', idioma: obra.idioma || 'es' };
+  /* Y los creditos, las que se les haya elegido (un bloque traido de otro libro puede usar una que aqui no este) */
+  const letras = creditos ? letrasDeCreditos(contenidos) : null;
+  if (letras) fuentes.push(...letras.fuentes.filter((f) => !fuentes.includes(f)));
+  return { css: cssImpresion(config, usados, cuenta) + (creditos ? CSS_CREDITOS : '') + (letras && letras.cursiva ? CSS_CREDITOS_CURSIVA : ''), nodos: [libro], fuentes, titulo: obra.titulo || '', idioma: obra.idioma || 'es' };
 }

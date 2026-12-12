@@ -276,7 +276,8 @@ export class Propiedades {
       this.medida('X', 'X (mm)', mm(o.x, p.anchoMm), en('x', 'anchoMm')), this.medida('Y', 'Y (mm)', mm(o.y, p.altoMm), en('y', 'altoMm'))
     );
     if (o.tipo !== 'zona' && o.tipo !== 'nota' && o.tipo !== 'creditos') g.append(this.medida('°', tx.giro, o.rot || 0, (n) => v.cambiar({ rot: n })));
-    if (o.tipo === 'texto' || o.tipo === 'boton' || o.tipo === 'creditos') g.append(this.medida('pt', tx.letraPt, parseFloat(o.tam), (n) => v.cambiar({ tam: `${n}pt` })));
+    /* el de los creditos va en su propia barra (PanelCreditos.js) */
+    if (o.tipo === 'texto' || o.tipo === 'boton') g.append(this.medida('pt', tx.letraPt, parseFloat(o.tam), (n) => v.cambiar({ tam: `${n}pt` })));
     /* El espacio entre renglones del cuadro: vacio (0) es el del libro (Diseño → Renglones) */
     if (o.tipo === 'texto') g.append(this.medida(tx.interlineadoCuadroCorto, tx.interlineadoCuadro, o.interlinea || leerRenglones(this.mesa.config().renglones).cuadros || RENGLON_BASE.cuadros, (n) => v.cambiar({ interlinea: n || null }), .05));
     l.append(this.pliegue(tx.posicion, [g]));
