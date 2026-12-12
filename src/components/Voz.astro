@@ -6,6 +6,6 @@ const { v } = Astro.props, t = TRAZOS_VOZ[v];
 ---
 <svg class={`voz voz--${v}`} viewBox="0 0 24 24" aria-hidden="true">
   {v === 'd' && <Fragment><path class="voz__llama voz__atras" d={t.llama} /><path class="voz__mata" d={t.mata} /></Fragment>}
-  {v === 'j' && <Fragment><path class="voz__lienzo" d={t.lienzo} /><path class="voz__lienzo voz__lienzo--2" d={t.lienzo2} /><path class="voz__cruz" d={t.cruz} /></Fragment>}
+  {v === 'j' && <Fragment><path class="voz__cruz" d={t.cruz} /><path class="voz__lienzo voz__lienzo--caidas" d={t.caidas} /><path class="voz__lienzo" d={t.manto} /></Fragment>}
   {v === 'e' && <g class="voz__ave"><path class="voz__ala voz__ala--lejos voz__atras" d={t.lejos} /><path d={t.cuerpo} /><path class="voz__ala" d={t.cerca} /></g>}
 </svg>

@@ -707,8 +707,9 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
 .tal-burbuja__voz[data-voz="jesus"] { --voz: #ff9c8f; }
 .tal-burbuja__voz[data-voz="espiritu"] { --voz: #8fc4ff; }
 .tal-burbuja__voz .tal-svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
-.tal-burbuja__voz .tal-svg path:first-child { opacity: .55; }      /* lo de atras: la llama, el ala */
-.tal-burbuja__voz[data-voz="jesus"] .tal-svg path:nth-child(-n + 2) { fill: #fff; opacity: 1; }      /* el lienzo, blanco */
+.tal-burbuja__voz:not([data-voz="jesus"]) .tal-svg path:first-child { opacity: .55; }      /* lo de atras: la llama, el ala */
+.tal-burbuja__voz[data-voz="jesus"] .tal-svg path:not(:first-child) { fill: #fff; }      /* el manto, blanco */
+.tal-burbuja__voz[data-voz="jesus"] .tal-svg path:nth-child(2) { fill-opacity: .8; }
 .tal-mesa .tal-burbuja__voz:hover { background: color-mix(in srgb, var(--voz) 14%, transparent); border-color: color-mix(in srgb, var(--voz) 50%, transparent); }
 .tal-mesa .tal-burbuja__voz[aria-pressed="true"] { background: color-mix(in srgb, var(--voz) 28%, transparent); border-color: var(--voz); }
 .tal-mesa .tal-burbuja__rodillo[aria-pressed="true"] { background: rgb(var(--prompt-rgb) / .24); border-color: var(--prompt); color: var(--prompt); }
