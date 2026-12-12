@@ -3635,7 +3635,7 @@ function initBook() {
   async function cargarIndice() {
     if (!modIndice) modIndice = await import('./lector/indiceLector.js');
     if (!datosIndice) {
-      const o = { origenes: ORIGENES_NOTA };
+      const o = { origenes: ORIGENES_NOTA, idioma: lectorLang };
       datosIndice = { palabras: modIndice.palabrasDe(hojasLibro, o), citas: modIndice.citasDe(hojasLibro, o), texto: modIndice.hayTexto(hojasLibro) };
     }
   }

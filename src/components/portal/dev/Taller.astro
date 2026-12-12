@@ -500,6 +500,22 @@ const { tx } = Astro.props;
         <div class="tal-lienzo-caja" data-tal-lienzo-caja><div class="tal-lienzo" data-tal-lienzo></div></div>
       </main>
       <aside class="tal-panel" data-tal-panel aria-label={tx.opciones} hidden></aside>
+      <!-- «¿Quién habla?»: se escribe un versiculo y dice quien habla ahi (taller/ConsultaVoz.js) -->
+      <section class="tal-voz" id="tal-voz" data-tal-voz aria-labelledby="tal-voz-t" hidden>
+        <div class="tal-voz__cabeza">
+          <h2 id="tal-voz-t">{tx.bbVoces}</h2>
+          <button class="tal-ic" type="button" data-tal-voz-cierra aria-label={tx.consulta.cierra}><svg class="tal-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+        </div>
+        <form class="tal-par"><label for="tal-voz-ref">{tx.consulta.campo}</label><input id="tal-voz-ref" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder={tx.consulta.ejemplo} data-tal-voz-ref /></form>
+        <div class="tal-voz__dicho" data-tal-voz-dicho></div>
+        <p class="sr-only" role="status" data-tal-voz-leido></p>
+        <ol class="tal-voz__versos" data-tal-voz-versos tabindex="0" aria-label={tx.consulta.versos} hidden></ol>
+        <div class="tal-voz__pie" data-tal-voz-pie>
+          <p class="tal-ayuda" data-tal-voz-largo hidden>{tx.consulta.muyLargo}</p>
+          <button class="tal-btn tal-btn--fuerte" type="button" data-tal-voz-pasaje>{tx.consulta.poner}</button>
+          <button class="tal-btn" type="button" data-tal-voz-solo>{tx.consulta.ponerRef}</button>
+        </div>
+      </section>
     </div>
 
     <footer class="tal-pie">
@@ -513,6 +529,7 @@ const { tx } = Astro.props;
         <span class="tal-zoom" data-z-valor>100 %</span>
         <button class="tal-ic" type="button" data-z-mas aria-label={tx.acercar}>+</button>
         <button class="tal-btn" type="button" data-z-ajustar>{tx.ajustarZoom}</button>
+        <button class="tal-btn tal-voz-abre" type="button" data-tal-voz-abre aria-expanded="false" aria-controls="tal-voz" aria-keyshortcuts="Alt+Shift+V" title={tx.consulta.abre}>{tx.bbVoces}</button>
       </div>
     </footer>
 

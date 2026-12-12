@@ -30,6 +30,7 @@ import { cargarFuente, esperarLetras } from './taller/Fuentes.js';
 import { importarPdf, subirPdf } from './taller/Importar.js';
 import { Formulas } from './taller/Formulas.js';
 import { VersionNueva } from './taller/VersionNueva.js';
+import { ConsultaVoz } from './taller/ConsultaVoz.js';
 import { bajarLibro, entregar, nombreDeArchivo } from './taller/Descarga.js';
 import { SelectorColor } from './taller/SelectorColor.js';
 import { Selector } from './taller/Selector.js';
@@ -153,6 +154,7 @@ export class Taller extends Seccion {
       abierto: () => !!this.mesa, alGuardar: () => this.vaciarTodo(), alFallar: () => this.error('noGuardado'), alAvisar: () => this.decir(this.tx.versionNueva),
       alRecargar: () => location.reload()      // vuelve a la lista de libros: el portal no guarda nada en el navegador
     });
+    this.consulta = new ConsultaVoz(this.nodoMesa, { tx: this.tx, mesa: () => this.mesa, idioma: () => (this.obra && this.obra.idioma === 'en' ? 'en' : 'es'), alDecir: (t) => this.decir(t) });
     this.formulas = new Formulas(m('[data-tal-formula]'), { tx: this.tx, alError: (c) => this.error(c) });
     this.prepararPagina();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.vaciarTodo(); });
@@ -406,6 +408,8 @@ export class Taller extends Seccion {
     this.aislar(false);
     if (this.tituloPanel) { document.title = this.tituloPanel; this.tituloPanel = ''; }
     this.formulas.cerrar(false);
+    this.consulta.cerrar(false);
+    this.consulta.campo.value = '';
     if (this.vistaLibro) { this.vistaLibro.origen = null; this.vistaLibro.cerrar(); this.vistaLibro.mesa = null; }
     if (this.mesa) { this.mesa.cerrar(); this.mesa = null; }
     if (this.vista) { this.vista.soltar(); this.vista = null; }

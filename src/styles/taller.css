@@ -704,6 +704,42 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
 .tal-mesa .tal-burbuja__b:focus-visible { outline: 2px solid var(--prompt); outline-offset: 1px; }
 /* Lo elegido parece una cita: «Cita bíblica» va primero y se nota */
 .tal-mesa .tal-burbuja__b--sugerida { background: rgb(var(--prompt-rgb) / .16); border-color: rgb(var(--prompt-rgb) / .5); }
+/* «¿Quién habla?», el comprobador (ConsultaVoz.js): abajo a la derecha, sobre la mesa. Con el panel abierto se corre a su lado */
+.tal-voz { position: absolute; right: 10px; bottom: 10px; z-index: 21; width: 20rem; max-height: calc(100% - 20px); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(auto, 1fr) auto; gap: .6rem; padding: .7rem; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--raya-fuerte) transparent; background: var(--consola-alta); border: 1px solid var(--raya-fuerte); border-radius: 14px; box-shadow: 0 18px 38px -16px rgb(var(--sombra-rgb) / .85); transition: opacity .16s var(--ease), transform .16s var(--ease), display .16s allow-discrete; }
+.tal-voz[hidden] { display: none; opacity: 0; transform: translateY(8px); transition-duration: .12s; }
+@starting-style { .tal-voz { opacity: 0; transform: translateY(8px); } }
+.tal-cuerpo:has(> .tal-panel:not([hidden])) > .tal-voz { right: 292px; }
+.tal-mesa:has(.tal-voz:not([hidden])) .tal-version { left: calc(196px + 1rem); transform: none; max-width: 20rem; }
+.tal-voz__cabeza { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.tal-voz__cabeza h2 { margin: 0; font-size: 13px; }
+.tal-voz p { margin: 0; }
+.tal-voz__dicho { display: grid; gap: .35rem; color: var(--tiza); font-weight: 400; line-height: 1.45; }
+.tal-voz__dicho > p:first-child:not(.tal-voz__suave) { font-weight: 700; }
+.tal-voz__si { display: flex; align-items: center; gap: .45rem; font-weight: 700; }
+.tal-voz__suave, .tal-voz__aviso { color: var(--tiza-2); font-size: 11.5px; }
+.tal-voz__versos { margin: 0; padding: .55rem 0 0; list-style: none; display: grid; align-content: start; gap: .5rem; min-height: 0; max-height: 15rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--raya-fuerte) transparent; border-top: 1px solid var(--raya); }
+.tal-voz__versos[hidden], .tal-voz__pie[hidden], .tal-voz__pie [hidden] { display: none; }
+.tal-voz__verso { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; align-items: start; font: 14px/1.5 "Bricolage Grotesque", system-ui, sans-serif; color: var(--tiza); }
+.tal-voz__verso b { min-width: 1.4em; padding-top: .1em; font: 600 11px/1.7 var(--mono); font-variant-numeric: tabular-nums; color: var(--tiza-2); text-align: right; }
+.tal-voz__jesus { color: #ff9c8f; }
+.tal-voz__quien { display: grid; justify-items: end; gap: .15rem; }
+.tal-voz__dudoso { font: 11px/1.7 var(--mono); color: var(--tiza-2); }
+.tal-voz__aviso .tal-btn { margin-left: .5rem; }
+.tal-voz__pie { display: grid; gap: .4rem; }
+.tal-persona { display: inline-flex; flex: none; color: var(--voz); }
+.tal-persona .tal-svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
+.tal-voz-abre[aria-expanded="true"] { background: var(--consola-alta); border-color: var(--prompt); }
+.tal-voces .tal-ayuda:empty { display: none; }
+@media (max-width: 52rem) {
+  .tal-voz, .tal-cuerpo:has(> .tal-panel:not([hidden])) > .tal-voz { left: 10px; right: 10px; width: auto; max-height: min(calc(100% - 20px), 28rem); }
+  .tal-voz__pie { grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); }
+  /* En un renglon no cabia: «¿Quién habla?», el ultimo, quedaba fuera de la pantalla */
+  .tal-pie, .tal-pie__der { flex-wrap: wrap; row-gap: .3rem; }
+  .tal-voz__pie > p { grid-column: 1 / -1; }
+}
+/* Sin alto para todo, el texto guarda unos renglones y corre la tarjeta entera */
+@media (max-width: 52rem), (max-height: 44rem) { .tal-voz__versos { min-height: 6rem; } }
+@media (prefers-reduced-motion: reduce) { .tal-voz { transition: none; } }
 /* Los mismos tres, en el panel de un pasaje (VocesPasaje.js) */
 .tal-voces { display: grid; gap: .3rem; }
 .tal-panel .tal-voces p.tal-rotulo { margin: 0; }
@@ -714,13 +750,13 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
 /* ¿Quién habla?: la zarza, la cruz y la paloma, cada una del color que pone; puesta, se llena de ese color */
 .tal-burbuja__voces { display: inline-flex; gap: 2px; }
 .tal-mesa .tal-burbuja__voz { width: 30px; padding: 0; color: var(--voz); }
-.tal-burbuja__voz[data-voz="dios"] { --voz: #ffb257; }
-.tal-burbuja__voz[data-voz="jesus"] { --voz: #ff9c8f; }
-.tal-burbuja__voz[data-voz="espiritu"] { --voz: #8fc4ff; }
+:is(.tal-burbuja__voz, .tal-persona)[data-voz="dios"] { --voz: #ffb257; }
+:is(.tal-burbuja__voz, .tal-persona)[data-voz="jesus"] { --voz: #ff9c8f; }
+:is(.tal-burbuja__voz, .tal-persona)[data-voz="espiritu"] { --voz: #8fc4ff; }
 .tal-burbuja__voz .tal-svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
-.tal-burbuja__voz:not([data-voz="jesus"]) .tal-svg path:first-child { opacity: .55; }      /* lo de atras: la llama, el ala */
-.tal-burbuja__voz[data-voz="jesus"] .tal-svg path:not(:first-child) { fill: #fff; }      /* el manto, blanco */
-.tal-burbuja__voz[data-voz="jesus"] .tal-svg path:nth-child(2) { fill-opacity: .8; }
+:is(.tal-burbuja__voz, .tal-persona):not([data-voz="jesus"]) .tal-svg path:first-child { opacity: .55; }      /* lo de atras: la llama, el ala */
+:is(.tal-burbuja__voz, .tal-persona)[data-voz="jesus"] .tal-svg path:not(:first-child) { fill: #fff; }      /* el manto, blanco */
+:is(.tal-burbuja__voz, .tal-persona)[data-voz="jesus"] .tal-svg path:nth-child(2) { fill-opacity: .8; }
 .tal-mesa .tal-burbuja__voz:hover { background: color-mix(in srgb, var(--voz) 14%, transparent); border-color: color-mix(in srgb, var(--voz) 50%, transparent); }
 .tal-mesa .tal-burbuja__voz[aria-pressed="true"] { background: color-mix(in srgb, var(--voz) 28%, transparent); border-color: var(--voz); }
 .tal-mesa .tal-burbuja__rodillo[aria-pressed="true"] { background: rgb(var(--prompt-rgb) / .24); border-color: var(--prompt); color: var(--prompt); }

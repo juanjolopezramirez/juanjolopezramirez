@@ -730,6 +730,7 @@ export class Mesa {
       [this.q('[data-tal-miniaturas]'), () => this.minis.entrar()],
       [this.fondo, () => this.aLaHoja()],
       [this.prop.caja, () => this.prop.entrar()],
+      [this.q('[data-tal-voz]'), () => this.q('[data-tal-voz-ref]').focus()],
       [this.q('.tal-pie'), () => this.q('.tal-pie input, .tal-pie button').focus()]
     /* Con varias paginas elegidas, ir a la hoja las soltaria: de las miniaturas se pasa directo al panel */
     ].filter(([n]) => !n.hidden && !(n === this.fondo && this.cuantasElegidas() > 1));
@@ -1129,8 +1130,9 @@ export class Mesa {
   /* Donde cae lo nuevo: despues de la hoja elegida, o al terminar el parrafo del cursor. Nunca lo parte. */
   puntoDeInsercion() {
     if (this.hojaActiva && this.aLaVista(this.hojaActiva.hoja.getBoundingClientRect())) { const v = this.vivoDe(this.hojaActiva); return { vivo: v, pos: this.hojaActiva.getPos() + 1 }; }
-    const v = this.activo || this.vivos[this.vivos.length - 1], { $from } = v.editor.state.selection;
-    if (this.cursorALaVista(v)) return { vivo: v, pos: $from.depth ? $from.after(1) : v.editor.state.doc.content.size };
+    const v = this.activo || this.vivos[this.vivos.length - 1], s = v.editor.state.selection, { $from } = s;
+    /* Con una pieza entera elegida (un pasaje), justo despues de ella */
+    if (this.cursorALaVista(v)) return { vivo: v, pos: $from.depth ? $from.after(1) : s instanceof NodeSelection ? s.to : v.editor.state.doc.content.size };
     return this.despuesDePagina(this.paginaActual());
   }
 
@@ -1278,11 +1280,22 @@ export class Mesa {
   }
 
   /* Un pasaje va siempre en el texto, en su propia linea; con una pagina libre elegida, justo despues de ella */
-  ponerPasaje() {
+  /* `datos`: con que nace (el comprobador «¿Quién habla?» trae texto y referencia). Si hay elegido un pasaje sin texto y
+     sin referencia, o con esa misma, se llena ese; uno que espera el texto de OTRA referencia no se toca. */
+  ponerPasaje(datos = {}) {
+    const nuevo = { texto: datos.texto || '', referencia: datos.referencia || '' }, v = this.imagenElegida;
+    if (nuevo.referencia && v && v.node && v.node.type.name === 'pasaje' && !v.node.attrs.texto.trim() && ['', nuevo.referencia].includes(v.node.attrs.referencia.trim()) && typeof v.getPos() === 'number') {
+      v.updateAttributes({ ...nuevo, voces: null }, true);
+      this.prop.dePasaje(v);
+      this.programar();
+      return true;
+    }
     const { vivo, pos } = this.puntoDeInsercion(), e = vivo.editor;
-    e.view.dispatch(e.state.tr.insert(pos, e.schema.nodes.pasaje.create({ texto: '', referencia: '' })));
+    if (!e.isEditable) { this.decir(this.tx.variasQuietas); return false; }
+    e.view.dispatch(closeHistory(e.state.tr.insert(pos, e.schema.nodes.pasaje.create(nuevo))));
     e.view.nodeDOM(pos).click();
     this.programar();
+    return true;
   }
 
   /* Una subetapa va siempre en el texto de arriba, en su propia linea (y abre hoja). Con un nombre de partida; el

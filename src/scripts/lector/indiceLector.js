@@ -7,6 +7,7 @@
 
    Las paginas van desde 0 (la primera imagen del libro). Las notas se leen con notaDeEnlace: una falsa no cuenta. */
 import { notaDeEnlace } from './notaEnPdf.js';
+import { versionDeIdioma } from './notaTexto.js';
 export { tituloDeNota } from './notaEnPdf.js';
 import { deCanonica } from '../biblia/referencias.js';
 import { libroDe } from '../biblia/libros.js';
@@ -65,7 +66,8 @@ export function citasDe(hojas, opciones = {}) {
       for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
       return 0;
     })
-    .map(([, v]) => v);
+    /* `numera`: con los numeros de que Biblia se busca quien habla, la misma que muestra su texto (la 1909 cuenta distinto unos capitulos) */
+    .map(([, v]) => (opciones.idioma ? Object.assign(v, { numera: versionDeIdioma(opciones.idioma) }) : v));
 }
 
 /* LAS CITAS POR TESTAMENTO Y POR PARTE (biblia/secciones.js). Reciben lo que da citasDe (ya en el orden de la Biblia)
@@ -84,11 +86,11 @@ export function gruposDeCitas(citas) {
    filtro si alguna habla en uno al menos, o si el autor marco a mano sus palabras junto a ella (`mano`). Se calcula una vez. */
 const deVoz = new Map();
 export function vozDeCita(c, q) {
-  const r = c && c.nota ? c.nota.r : null, k = q + r;
+  const r = c && c.nota ? c.nota.r : null, k = q + r + ((c && c.numera) || '');
   if (typeof r !== 'string') return { n: 0, de: 0 };
   if (!deVoz.has(k)) {
     if (deVoz.size > 20000) deVoz.clear();      // muchos libros abiertos en la misma visita: no crece sin fin
-    deVoz.set(k, vozEnRef(deCanonica(r), q));
+    deVoz.set(k, vozEnRef(deCanonica(r), q, c.numera));
   }
   return deVoz.get(k);
 }

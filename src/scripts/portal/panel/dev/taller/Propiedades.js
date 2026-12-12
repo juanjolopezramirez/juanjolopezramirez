@@ -11,6 +11,7 @@ import { ORIGEN_BOTON, PAGINA_BOTON_MAX, paginaValidaDeBoton } from '../../../..
 import { LIBROS } from '../../../../../data/biblioteca.js';
 import { REFERENCIA_MAX, TEXTO_MAX as PASAJE_MAX } from '../../../../contenido/taller/tipos/pasaje.js';
 import { vocesDelPasaje } from './VocesPasaje.js';
+import { marcaQueNoCoincide } from './ConsultaVoz.js';
 import { SUBETAPA_MAX } from '../../../../contenido/taller/tipos/subetapa.js';
 import { RENGLON_BASE, formatoLineas, leerRenglones, lineaValida } from '../../../../contenido/taller/Renglones.js';
 import { enBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
@@ -639,6 +640,8 @@ export class Propiedades {
       this.mesa.decir(x === null ? tx.pasajeInterlineadoLibro : tx.pasajeInterlineadoHecho.replace('{n}', formatoLineas(x)));
       this.dePasaje(v);
     }, .05));
+    /* Siempre esta, vacio si no hay nada que decir: asi el panel no cambia de forma y lo elegido en el campo sigue elegido */
+    voces.caja.append(crear('p', 'tal-ayuda tal-ayuda--aviso', marcaQueNoCoincide(a, idiomaDe(this.mesa), tx)));
     l.append(c, voces.caja, r, avisoDePasaje(a.referencia, idiomaDe(this.mesa), tx), g, crear('p', '', tx.pasajeHebreo));
     const ac = crear('div', 'tal-junto');
     ac.append(this.conIcono('eliminar', tx.eliminar, () => this.mesa.borrarImagen(v), 'tal-accion--aviso'));

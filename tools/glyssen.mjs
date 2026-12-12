@@ -20,6 +20,9 @@ export const tramosDe = (vs) => {
 /* Los que dicen que Dios habla de verdad ahi. Fuera: «Potential» y «Alternate» (dudosos), «Indirect», «Rare» e «Hypothetical». */
 export const SEGUROS = Object.freeze(['Normal', 'Implicit', 'ImplicitWithPotentialSelfQuote', 'Quotation', 'Dialogue']);
 
+/* Donde unos oyen a ese personaje y otros no: para decir «dudoso», nunca para pintar ni para filtrar */
+export const DUDOSOS = Object.freeze(['Potential', 'Alternate']);
+
 /* → [[libro, capitulo, versiculo]] donde habla `personaje`. `versosDe(libro, capitulo)`: cuantos versiculos tiene (0 = no existe). */
 export function versosDePersonaje(texto, personaje, versosDe, tipos = SEGUROS) {
   const salida = [];
