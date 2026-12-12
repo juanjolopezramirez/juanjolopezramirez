@@ -10,7 +10,7 @@ import { enlaceDeBoton, enlacePublicoDeLibro, COPIA_MAX, TEXTO_MAX } from '../..
 import { ORIGEN_BOTON, PAGINA_BOTON_MAX, paginaValidaDeBoton } from '../../../../lector/botonEnPdf.js';
 import { LIBROS } from '../../../../../data/biblioteca.js';
 import { REFERENCIA_MAX, TEXTO_MAX as PASAJE_MAX } from '../../../../contenido/taller/tipos/pasaje.js';
-import { textoNuevo, vocesDelPasaje } from './VocesPasaje.js';
+import { vocesDelPasaje } from './VocesPasaje.js';
 import { SUBETAPA_MAX } from '../../../../contenido/taller/tipos/subetapa.js';
 import { RENGLON_BASE, formatoLineas, leerRenglones, lineaValida } from '../../../../contenido/taller/Renglones.js';
 import { enBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
@@ -625,7 +625,7 @@ export class Propiedades {
     t.dir = 'auto';
     t.placeholder = tx.pasajeTextoAyuda;
     /* Lo ya guardado (al marcar una voz se guarda tambien lo escrito) no es otro cambio: seria un Ctrl+Z vacio */
-    t.addEventListener('change', () => { if (t.value !== v.node.attrs.texto) cambiar(textoNuevo(v.node.attrs, t.value)); });
+    t.addEventListener('change', () => { if (t.value !== v.node.attrs.texto) cambiar(voces.escrito()); });
     c.append(crear('span', '', tx.pasajeTexto), t);
     const voces = vocesDelPasaje(v, t, { tx, idioma: () => idiomaDe(this.mesa), alDecir: (s) => this.mesa.decir(s), alCambiar: () => this.dePasaje(v) });
     const r = this.par(tx.pasajeReferencia, a.referencia, (s) => cambiar({ referencia: s }), 'text', REFERENCIA_MAX);
@@ -639,7 +639,7 @@ export class Propiedades {
       this.mesa.decir(x === null ? tx.pasajeInterlineadoLibro : tx.pasajeInterlineadoHecho.replace('{n}', formatoLineas(x)));
       this.dePasaje(v);
     }, .05));
-    l.append(c, voces, r, avisoDePasaje(a.referencia, idiomaDe(this.mesa), tx), g, crear('p', '', tx.pasajeHebreo));
+    l.append(c, voces.caja, r, avisoDePasaje(a.referencia, idiomaDe(this.mesa), tx), g, crear('p', '', tx.pasajeHebreo));
     const ac = crear('div', 'tal-junto');
     ac.append(this.conIcono('eliminar', tx.eliminar, () => this.mesa.borrarImagen(v), 'tal-accion--aviso'));
     l.append(ac);

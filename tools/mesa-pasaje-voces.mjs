@@ -64,6 +64,30 @@ verifica(igual(await enHoja(), [[SUYO, DIOS], ['Amén', ESPIRITU]]), 'lo recien 
 await p.locator('[data-tal-deshacer]').click(); await esperar(600);
 verifica(igual(await enHoja(), [[SUYO, DIOS]]), 'deshacer quita esa marca y deja la otra', await enHoja());
 
+await campo.fill(`Dijo: ${SUYO} Y fue.`); await campo.press('Tab'); await esperar(400);
+verifica(igual(await enHoja(), [[SUYO, DIOS]]), 'reemplazar todo el texto: las mismas palabras siguen en su color', await enHoja());
+await campo.focus(); await campo.press('Control+Home'); await campo.pressSequentially('Y '); await campo.press('Control+End'); await campo.pressSequentially(' Fin.'); await campo.press('Tab'); await esperar(600);
+verifica(await campo.inputValue() === `Y Dijo: ${SUYO} Y fue. Fin.` && igual(await enHoja(), [[SUYO, DIOS]]), 'dos correcciones de una vez: el color de en medio se queda', await enHoja());
+
+await elegir(SUYO); await campo.press('Delete'); await esperar(150); await campo.press('Control+z'); await esperar(150); await campo.press('Tab'); await esperar(500);
+verifica((await campo.inputValue()).includes(SUYO) && igual(await enHoja(), [[SUYO, DIOS]]), 'borrar y Ctrl+Z en el campo: vuelve con su color', [await campo.inputValue(), await enHoja()]);
+
+console.log('B2. copiar y pegar con sus colores');
+await campo.focus(); await campo.press('Control+a'); await campo.press('Control+c'); await campo.press('Control+v'); await esperar(600);
+verifica(igual(await enHoja(), [[SUYO, DIOS]]), 'de un pasaje a otro: entra con su color, sin salir del campo', await enHoja());
+await p.evaluate(() => { const e = window.__taller.mesa.vivos.find((x) => x.editor).editor; e.commands.insertContentAt(e.state.doc.content.size, { type: 'paragraph', content: [{ type: 'text', text: 'Y dijo: ' }, { type: 'text', text: 'Sea la luz', marks: [{ type: 'dios' }] }, { type: 'text', text: ' y ' }, { type: 'text', text: 'abogara', marks: [{ type: 'espiritu' }] }] }); });
+await esperar(500);
+const parrafo = p.locator('.tal-lienzo .ProseMirror > p', { hasText: 'Sea la luz' }).last();
+await parrafo.click(); await p.keyboard.press('Home'); await p.keyboard.press('Shift+End'); await p.keyboard.press('Control+c'); await esperar(200);
+await p.locator('.tal-lienzo figure.pasaje').last().click(); await esperar(500);
+await campo.focus(); await campo.press('Control+a'); await campo.press('Control+v'); await esperar(600);
+verifica(await campo.inputValue() === 'Y dijo: Sea la luz y abogara' && igual(await enHoja(), [['Sea la luz', DIOS], ['abogara', ESPIRITU]]), 'de un parrafo de la hoja al pasaje', [await campo.inputValue(), await enHoja()]);
+/* La pausa de una mano: el editor suelta la caja elegida unos 20 ms despues del clic, y pegar antes caeria sobre ella */
+await campo.press('Control+a'); await campo.press('Control+c'); await parrafo.click(); await esperar(250); await p.keyboard.press('End'); await p.keyboard.press('Control+v'); await esperar(600);
+const enParrafo = await p.evaluate(() => [...document.querySelectorAll('.tal-lienzo .ProseMirror > p')].map((x) => [...x.querySelectorAll('.dios, .espiritu')].map((s) => s.textContent)).filter((x) => x.length));
+verifica(igual(enParrafo.flat(), ['Sea la luz', 'abogara', 'Sea la luz', 'abogara']), 'y del pasaje a un parrafo', enParrafo);
+await p.locator('.tal-lienzo figure.pasaje').last().click(); await esperar(500);
+
 console.log('C. el rojo automatico de Jesus');
 await campo.fill('Porque de tal manera amó Dios al mundo'); await ref.fill('Juan 3:16'); await ref.press('Tab'); await esperar(700);
 verifica(igual(await enHoja(), [['Porque de tal manera amó Dios al mundo', JESUS]]), 'Juan 3:16 sale solo en rojo', await enHoja());

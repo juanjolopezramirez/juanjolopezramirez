@@ -1,7 +1,7 @@
 /* PRUEBA: quien habla, marcado a mano dentro de un «Pasaje bíblico» (contenido/taller/vocesPasaje.js, tipos/pasaje.js), y el aviso de
    version nueva del Taller (panel/dev/taller/VersionNueva.js).   node tools/test-voces-pasaje.mjs */
 import assert from 'node:assert/strict';
-import { alternarEnPasaje, letrasDePasaje, limpiarPasaje, moverVoces, posicionLimpia, trozosDePasaje, vocesDePasaje, vozDeTramo, VOCES_MAX } from '../src/scripts/contenido/taller/vocesPasaje.js';
+import { alternarEnPasaje, letrasDePasaje, limpiarPasaje, moverVoces, ponerVoces, posicionLimpia, tramosPegados, trozosDePasaje, vocesDePasaje, vozDeTramo, VOCES_MAX } from '../src/scripts/contenido/taller/vocesPasaje.js';
 import { datos, jesusDePasaje, piezaDePasaje } from '../src/scripts/contenido/taller/tipos/pasaje.js';
 import { contextoDeCreditos, usoBiblico } from '../src/scripts/contenido/taller/Creditos.js';
 import { hrefsDeNotas } from '../src/scripts/contenido/taller/notasLibro.js';
@@ -52,7 +52,23 @@ await ok('al corregir el texto, cada voz sigue en sus palabras', () => {
   const que = (t, v) => v.map(([a, b]) => t.slice(a, b)), [a, b] = de(T, 'YO SOY EL QUE SOY'), v = [[a, b, 'd']];
   for (const [n, espera] of [['Entonces ' + T, 'YO SOY EL QUE SOY'], [T + ' Amén', 'YO SOY EL QUE SOY'], [T.replace('EL QUE', 'AQUEL QUE'), 'YO SOY AQUEL QUE SOY'], [T.replace('Moisés', 'él'), 'YO SOY EL QUE SOY']]) assert.deepEqual(que(n, moverVoces(v, T, n)), [espera], n);
   assert.deepEqual(moverVoces(v, T, 'Y respondió Dios'), [], 'borrado: se va');
+  for (const n of ['Otra version: YO SOY EL QUE SOY, dijo', '— YO SOY EL QUE SOY —']) assert.deepEqual(que(n, moverVoces(v, T, n)), ['YO SOY EL QUE SOY'], 'texto cambiado entero, mismas palabras');
+  const w = [de(T, 'YO SOY EL QUE SOY.').concat('d')], n2 = 'Dijo: YO SOY EL QUE SOY. Y fue.';
+  assert.deepEqual(que(n2, moverVoces(w, T, n2)), ['YO SOY EL QUE SOY.'], 'sin puntos sueltos en color');
+  const r = 'Sea la luz. Y fue la luz.', r2 = 'La luz es vida. Y fue la luz.', ult = r.lastIndexOf('luz');
+  assert.deepEqual(moverVoces([[ult, ult + 3, 'd']], r, r2), [[r2.lastIndexOf('luz'), r2.lastIndexOf('luz') + 3, 'd']], 'repetida: la que tiene lo mismo alrededor');
+  assert.deepEqual(que('xx Sea la luz yy', moverVoces([[0, 10, 'd']], 'Sea la luz', 'xx Sea la luz yy')), ['Sea la luz']);
+  assert.deepEqual(que('Sea xx Sea la luz yy luz', moverVoces([[0, 10, 'd']], 'Sea la luz', 'Sea xx Sea la luz yy luz')), ['Sea la luz'], 'lo nuevo alrededor no');
+  assert.deepEqual(moverVoces(w, T, 'Otra cosa del todo.'), [], 'nada suyo queda: ni el punto');
+  assert.deepEqual(moverVoces([[0, 3, 'd']], 'luz y pan', 'aluz luzbel'), [], 'un pedazo de otra palabra no');
+  assert.deepEqual(moverVoces([[4, 7, 'd']], 'pan luz y mas luz', 'pan y mas luz'), [], 'borrada la marcada, la otra igual no se pinta');
   assert.deepEqual(moverVoces(v, T, ''), []);
+});
+await ok('lo pegado trae sus voces: cada pedazo en su sitio, aunque la palabra se repita', () => {
+  const plano = 'luz: Sea la luz\n\ny fue la luz';
+  assert.deepEqual(tramosPegados(plano, [{ t: 'luz: Sea la ', letra: '' }, { t: 'luz', letra: 'd' }, { t: 'y fue la ', letra: '' }, { t: 'luz', letra: 'e' }]), [[12, 15, 'd'], [26, 29, 'e']]);
+  assert.deepEqual(tramosPegados('corto', [{ t: 'no cupo', letra: 'd' }, { t: 'corto', letra: 'x' }]), []);
+  assert.deepEqual(ponerVoces([[0, 6, 'd']], [[2, 4, 'e'], [8, 99, 'j']], 'abcdefghij'), [[0, 2, 'd'], [2, 4, 'e'], [4, 6, 'd'], [8, 10, 'j']]);
 });
 await ok('la posicion del campo, con espacios y signos que se limpian', () => {
   assert.equal(limpiarPasaje('  \n hola '), 'hola');

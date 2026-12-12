@@ -90,7 +90,22 @@ export function alternarEnPasaje(texto, voces, rojo, a, b, letra) {
 }
 
 /* El texto cambio: cada tramo sigue en sus palabras. Lo que hay antes y despues del cambio no se toca; lo escrito en medio de un tramo
-   entra en el; lo borrado se va. */
+   entra en el; lo borrado se va. Si se cambio un pedazo grande (o todo) y las mismas palabras de un tramo vuelven a salir ahi, enteras, siguen
+   siendo de quien eran. */
+const LETRA_O_CIFRA = /[\p{L}\p{N}]/u;
+/* Donde salen unas palabras, enteras: nunca un pedazo de otra («luz» no es «luzbel») */
+function enteras(texto, palabras) {
+  const salida = [], pegada = (i) => i > 0 && i < texto.length && LETRA_O_CIFRA.test(texto[i - 1]) && LETRA_O_CIFRA.test(texto[i]);
+  for (let p = texto.indexOf(palabras); p >= 0; p = texto.indexOf(palabras, p + 1)) if (!pegada(p) && !pegada(p + palabras.length)) salida.push(p);
+  return salida;
+}
+/* Si se repiten, la misma es la que tiene lo mismo alrededor: cuantas letras iguales antes y despues (20 de cada lado, como mucho) */
+function parecido(a, pa, b, pb, largo) {
+  let n = 0, m = 0;
+  while (n < 20 && pa - n > 0 && pb - n > 0 && a[pa - n - 1] === b[pb - n - 1]) n++;
+  while (m < 20 && pa + largo + m < a.length && pb + largo + m < b.length && a[pa + largo + m] === b[pb + largo + m]) m++;
+  return n + m;
+}
 export function moverVoces(voces, antes, despues) {
   if (!voces.length || antes === despues) return voces;
   const tope = Math.min(antes.length, despues.length);
@@ -100,7 +115,46 @@ export function moverVoces(voces, antes, despues) {
   const viejas = porLetra(voces, antes.length), cola = antes.length - fin;
   const dentro = ini > 0 && cola < antes.length && viejas[ini - 1] === viejas[cola] ? viejas[cola] : '';
   const medio = new Array(despues.length - fin - ini).fill(dentro);
-  return vocesDePasaje(enTramos([...viejas.slice(0, ini), ...medio, ...viejas.slice(cola)]), despues);
+  const nuevas = [...viejas.slice(0, ini), ...medio, ...viejas.slice(cola)];
+  let desde = 0;
+  for (const [a, b, l] of voces) {
+    if (b <= ini || a >= cola) continue;
+    const palabras = antes.slice(a, b).trim(), hasta = despues.length - fin + Math.max(0, b - cola);
+    if (!LETRA_O_CIFRA.test(palabras)) continue;
+    /* Lo que quedo del tramo a un lado y otro del cambio; un punto suelto que coincidio no es suyo */
+    const d = despues.length - antes.length, restos = [[a, Math.min(b, ini)], [Math.max(a, cola) + d, b + d]].filter(([x, y]) => x < y);
+    const borrar = (cuales) => cuales.forEach(([x, y]) => nuevas.fill('', x, y));
+    borrar(restos.filter(([x, y]) => !LETRA_O_CIFRA.test(despues.slice(x, y)) && !dentro));
+    const salio = a + antes.slice(a, b).indexOf(palabras), orden = enteras(antes, palabras).indexOf(salio);
+    const sitios = enteras(despues, palabras).map((p, k) => ({ p, puntos: parecido(antes, salio, despues, p, palabras.length), lejos: Math.abs(k - orden) }))
+      .filter(({ p }) => p >= Math.max(desde, Math.min(a, ini)) && p + palabras.length <= hasta)
+      .sort((x, y) => y.puntos - x.puntos || x.lejos - y.lejos || x.p - y.p);
+    if (!sitios.length) continue;
+    borrar(restos);
+    if (dentro) nuevas.fill('', Math.max(desde, ini), despues.length - fin);
+    desde = sitios[0].p + palabras.length;
+    nuevas.fill(l, sitios[0].p, desde);
+  }
+  return vocesDePasaje(enTramos(nuevas), despues);
+}
+
+/* Lo pegado ya traia sus voces: `plano` es el texto que entra y `trozos` sus pedazos en orden ([{ t, letra }], '' = nadie). Da los tramos sobre `plano`. */
+export function tramosPegados(plano, trozos) {
+  const salida = [];
+  let i = 0;
+  for (const { t, letra } of trozos) {
+    const p = t ? plano.indexOf(t, i) : -1;
+    if (p < 0) continue;
+    i = p + t.length;
+    if (LETRAS.has(letra)) salida.push([p, i, letra]);
+  }
+  return salida;
+}
+/* Pone unos tramos encima de los que hay */
+export function ponerVoces(voces, tramos, texto) {
+  const s = porLetra(voces, texto.length);
+  for (const [a, b, l] of tramos) s.fill(l, Math.max(0, a), Math.max(0, b));
+  return vocesDePasaje(enTramos(s), texto);
 }
 
 /* Las voces puestas a mano en los datos de un pasaje ('d', 'je'…, en el orden de siempre): van en el enlace de su referencia, para el
