@@ -42,7 +42,7 @@ import { GuardadoDeObra } from './taller/GuardarObra.js';
 import { ratioDeHoja } from '../../../contenido/taller/RevisarPdf.js';
 import { icono } from './taller/iconos.js';
 import { familiaCss } from '../../../contenido/taller/fuentes.js';
-import { RECIENTES_MAX, textosPocoVisibles, variablesDe } from '../../../contenido/taller/colores.js';
+import { JESUS_MUESTRAS, RECIENTES_MAX, casiComoLaTinta, colorDeJesus, seAclaraEn, textosPocoVisibles, variablesDe } from '../../../contenido/taller/colores.js';
 import { AL_FINAL, hojasDeIndice } from '../../../contenido/taller/IndiceLibro.js';
 import { armar } from '../../../contenido/taller/armar.js';
 import { estiloDeLomo } from '../../../contenido/taller/LomoLibro.js';
@@ -742,7 +742,7 @@ export class Taller extends Seccion {
       { nivel: 2, titulo: tx.muestraSub, ancla: 'cap-2' },
       { nivel: 1, titulo: tx.muestraDos, ancla: 'cap-3', rotulo: c.rotulo.ver ? `${tx.capitulo} 2` : '', orden: '2' }
     ];
-    const papel = variablesDe(c.papel);
+    const papel = variablesDe(c.papel, colorDeJesus(c));
     for (const m of this.nodoMesa.querySelectorAll('[data-muestra]')) {
       const v = m.dataset.muestra, hoja = document.createElement('div');
       hoja.className = 'libro tal-plantilla__hoja';
@@ -935,14 +935,14 @@ export class Taller extends Seccion {
   /* ---- Los colores del libro ---- */
   /* El papel de todo el libro, el del capitulo donde va el cursor, y el color de cada titulo y cada letra */
   pintarColores() {
-    const tx = this.tx, p = () => this.obra.pagina, selector = (etiqueta, valor, alCambiar) => {
-      const s = new SelectorColor({ tx, etiqueta, valor, recientes: () => p().colores, alCambiar: (c) => { this.recordarColor(c); alCambiar(c); } });
+    const tx = this.tx, p = () => this.obra.pagina, selector = (etiqueta, valor, alCambiar, muestras) => {
+      const s = new SelectorColor({ tx, etiqueta, valor, ...(muestras ? { muestras } : {}), recientes: () => p().colores, alCambiar: (c) => { this.recordarColor(c); alCambiar(c); } });
       const l = document.createElement('div');
       l.className = 'tal-colores__uno';
       l.append(Object.assign(document.createElement('span'), { textContent: etiqueta }), s.nodo);
       return [l, s];
     };
-    const libro = (cambiar) => (c) => { cambiar(c); this.guardarObra(); this.mesa.repintarHojas(); };
+    const libro = (cambiar) => (c) => { cambiar(c); this.guardarObra(); this.mesa.repintarHojas(); if (this.verNotaJesus) this.verNotaJesus(); };
     const [cap, sCap] = selector(tx.colorCapitulo, this.mesa.activo ? this.mesa.activo.papel : '', (c) => this.ponerPapelCapitulo(c));
     this.colorCapitulo = sCap;
     const filas = [
@@ -950,8 +950,33 @@ export class Taller extends Seccion {
       ...[1, 2, 3].map((n) => selector(tx.niveles[`t${n}`], p().titulos[`t${n}`], libro((c) => { p().titulos[`t${n}`] = c; }))[0]),
       ...this.obra.fuentes.map((f) => selector(f, colorDeLetra(p(), f), libro((c) => { if (c) p().letras[f] = c; else delete p().letras[f]; }))[0])
     ];
+    /* LAS PALABRAS DE JESUS: su color en todo el libro (las marcadas a mano y el rojo de los pasajes cambian a la vez). «Automático»
+       = el rojo de siempre. Pasa por ConfigPagina: el color se valida otra vez, y sin color no se guarda nada. */
+    const nota = Object.assign(document.createElement('p'), { className: 'tal-colores__nota', textContent: tx.jesusSeAclara });
+    /* Tambien al cambiar un papel (el del libro, el de un capitulo): la nota dice si ALGUNO obliga a aclarar */
+    const verNota = this.verNotaJesus = () => { nota.hidden = !seAclaraEn(colorDeJesus(p()), this.papelesDelLibro()); };
+    const [filaJesus] = selector(tx.colorJesus, colorDeJesus(p()), (c) => {
+      this.obra.pagina = new ConfigPagina({ ...p().aDatos(), jesus: { color: c || '' } });
+      this.guardarObra();
+      this.mesa.repintarHojas();
+      verNota();
+    }, JESUS_MUESTRAS);
+    filaJesus.append(nota);
+    verNota();
+    filas.push(filaJesus);
     this.m('[data-tal-colores]').replaceChildren(...filas);
     this.pintarLomo();
+  }
+
+  /* Todos los papeles que usa el libro: el suyo, el de cada capitulo y el de cada pagina de diseño (para saber si el color de las
+     palabras de Jesus se aclara en alguno) */
+  papelesDelLibro() {
+    const p = [this.obra.pagina.papel || '#ffffff'];
+    for (const v of this.mesa ? this.mesa.vivos : []) {
+      if (v.papel) p.push(v.papel);
+      v.editor.state.doc.descendants((n) => { if (n.type.name === 'paginaLibre' && !n.attrs.fondo && n.attrs.papel) p.push(n.attrs.papel); return n.type.name !== 'paginaLibre'; });
+    }
+    return [...new Set(p)];
   }
 
   /* EL LOMO: sus cuatro colores (lomo, letra y las dos tapas) son selectores; el texto y el grueso son campos del
@@ -1015,6 +1040,7 @@ export class Taller extends Seccion {
     v.pintarPapel();
     v.guardado.marcar();
     this.mesa.medir();
+    if (this.verNotaJesus) this.verNotaJesus();
   }
 
   /* Los ultimos colores usados viajan con el libro. Se guardan juntos: escoger seguido no gasta una escritura por color. */
@@ -1231,6 +1257,8 @@ export class Taller extends Seccion {
       marcas.faltan > 1 ? (this.tx.libresSinMarcas || '{n} páginas de PDF o de diseño saldrán sin encabezado ni número: cierra el libro, ábrelo de nuevo y saca el PDF otra vez.').replace('{n}', String(marcas.faltan)) : '',
       sangran ? this.tx.imprentaSangre : '',
       tenues ? this.tx.colorPocoVisible.replace('{n}', String(tenues)) : '',
+      /* El color elegido para las palabras de Jesus casi no se distingue de la letra */
+      colorDeJesus(this.obra.pagina) && this.papelesDelLibro().some((x) => casiComoLaTinta(colorDeJesus(this.obra.pagina), x)) ? this.tx.jesusComoTinta : '',
       llaves.length ? this.tx.llavesEnPdf.replace('{llaves}', llaves.map((x) => `{${x}}`).join(', ')) : '',
       alts ? this.tx.imagenesSinAlt.replace('{n}', String(alts)) : ''
     ].filter(Boolean).join(' ');

@@ -16,7 +16,7 @@ import { FIGURA_NUEVA } from '../../../../contenido/taller/Figuras.js';
 import { AL_FINAL, debeFijarPortada, entradasDe, hayPortada, hojasDeIndice, lugarDelIndice as lugarDelIndiceDe, conMinis, opcionesDeIndice as opcionesDe, palabraLimpia, PALABRA_MAX, ROLES, rolLimpio, rotulosDe, tituloDeIndice } from '../../../../contenido/taller/IndiceLibro.js';
 import { grupoDe, gruposDe, planCambio } from '../../../../contenido/taller/OrigenPdf.js';
 import { contextosDeCabeza, lugaresDeCabeza } from '../../../../contenido/taller/CabezaLibro.js';
-import { VARIABLES_HOJA, variablesDe } from '../../../../contenido/taller/colores.js';
+import { VARIABLES_HOJA, colorDeJesus, variablesDe } from '../../../../contenido/taller/colores.js';
 import { cuentaDeHojas, HOJA_MAX, paraImpresion } from '../../../../contenido/taller/Numeracion.js';
 import { bordesDeBloque, marcasDe, trBlanca, trMarcas } from './Varias.js';
 import { fueraDeMargen } from '../../../../contenido/taller/tipos/paginaLibre.js';
@@ -135,7 +135,7 @@ export class Mesa {
     const p = this.px, s = this.raiz.style;
     for (const [k, v] of Object.entries({ W: p.W, H: p.H, mt: p.mt, mb: p.mb, ml: p.ml, mr: p.mr, gap: p.gap, ancho: p.ancho, alto: p.alto })) s.setProperty(`--${k}`, `${v}px`);
     s.setProperty('--salto', `${p.mt + p.mb + p.gap}px`);
-    for (const [k, v] of Object.entries(variablesDe(this.obra().pagina.papel))) s.setProperty(k, v);
+    for (const [k, v] of Object.entries(variablesDe(this.obra().pagina.papel, colorDeJesus(this.obra().pagina)))) s.setProperty(k, v);
     /* El numero de pagina con la letra y la tinta del PDF (sin tinta propia, la del papel de cada hoja) */
     const c = new ConfigPagina(this.obra().pagina);
     s.setProperty('--pie-letra', familiaCss(c.cuerpo.fuente));
@@ -147,7 +147,8 @@ export class Mesa {
 
   coloresUsados() { return this.obra().pagina.colores; }
 
-  repintarHojas() { this.aplicarPagina(); this.vistas.forEach((v) => v.pintar()); this.medir(); }
+  /* Los capitulos con su propio papel tambien: llevan el color de las palabras de Jesus ajustado a ese papel */
+  repintarHojas() { this.aplicarPagina(); this.vivos.forEach((v) => v.pintarPapel()); this.vistas.forEach((v) => v.pintar()); this.medir(); }
   /* Los «Pasaje bíblico» de todos los capitulos, otra vez: cambio la lengua del libro y con ella el rojo de lo que dice Jesus */
   repintarPasajes() {
     for (const v of this.vivos) for (const d of v.editor.view.dom.querySelectorAll('figure.pasaje-ed')) {
@@ -1902,7 +1903,9 @@ export class Mesa {
     const c = crear('span', 'clon libro'), fuente = p.vista ? p.vista.hoja : p.vivo ? p.vivo.caja : this.raiz;
     c.style.cssText = `width:${this.px.W * esc}px;height:${this.px.H * esc}px`;
     /* Lo que la copia no cubre es papel: blanco solo si el libro es blanco */
-    c.style.setProperty('--hoja-papel', getComputedStyle(fuente).getPropertyValue('--hoja-papel'));
+    /* y lleva los colores de su hoja (la tinta, el rojo de Jesus…): la copia se monta fuera de la mesa y no los hereda */
+    const deFuente = getComputedStyle(fuente);
+    for (const k of VARIABLES_HOJA) c.style.setProperty(k, deFuente.getPropertyValue(k));
     let d;
     if (p.indice) d = this.elementoDe(p).cloneNode(true);
     else if (p.vista) {

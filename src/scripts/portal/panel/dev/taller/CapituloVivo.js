@@ -4,7 +4,7 @@
    (`column-wrap`), una debajo de otra, y el papel blanco se dibuja detras. Una pagina libre es un
    bloque que llena su columna, con la hoja entera por encima. Asi cada corte de pantalla es el mismo
    del PDF, porque el motor es el mismo (la prueba de la Etapa 1 lo comprobo pagina por pagina). */
-import { variablesDe, variablesVacias } from '../../../../contenido/taller/colores.js';
+import { colorDeJesus, variablesDe, variablesVacias } from '../../../../contenido/taller/colores.js';
 import { Autoguardado } from './Autoguardado.js';
 import { crearEditor } from './Editor.js';
 import { limpiarContenido, cabeEnElCapitulo, propiosDe } from '../../../../contenido/taller/TextoLibro.js';
@@ -81,7 +81,8 @@ export class CapituloVivo {
 
   /* El color de este capitulo. Sin el suyo, cada hoja hereda el del libro. */
   pintarPapel() {
-    const v = this.papel ? variablesDe(this.papel) : variablesVacias();
+    /* Con su papel, tambien el color de las palabras de Jesus que se lee sobre el (el del libro, ajustado) */
+    const v = this.papel ? variablesDe(this.papel, colorDeJesus(this.mesa.config())) : variablesVacias();
     for (const [k, x] of Object.entries(v)) this.caja.style.setProperty(k, x);
   }
 

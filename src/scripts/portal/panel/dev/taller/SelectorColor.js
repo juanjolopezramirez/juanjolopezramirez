@@ -11,8 +11,9 @@ const POR_FILA = 8;
 const BORDE = 8, SEPARA = 6;
 
 export class SelectorColor {
-  constructor({ tx, etiqueta, valor = '', recientes = () => [], alCambiar, automatico = true }) {
-    Object.assign(this, { tx, etiqueta, valor, recientes, alCambiar, automatico });
+  /* `muestras`: las del papel si no se dicen (las palabras de Jesus traen las suyas, colores.js → JESUS_MUESTRAS) */
+  constructor({ tx, etiqueta, valor = '', recientes = () => [], alCambiar, automatico = true, muestras = MUESTRAS }) {
+    Object.assign(this, { tx, etiqueta, valor, recientes, alCambiar, automatico, muestras });
     this.cuadro = 0;
     this.oyentes = null;
     this.nodo = crear('div', 'tal-color');
@@ -97,7 +98,7 @@ export class SelectorColor {
       a.addEventListener('click', () => this.elegir(''));
       hijos.push(a);
     }
-    hijos.push(this.rejilla(MUESTRAS));
+    hijos.push(this.rejilla(this.muestras));
     const usados = this.recientes();
     if (usados.length) hijos.push(crear('p', 'tal-color__nota', tx.colorRecientes), this.rejilla(usados));
     const fila = crear('div', 'tal-color__codigo'), l = crear('label', ''), i = crear('input');

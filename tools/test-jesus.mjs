@@ -306,6 +306,55 @@ await ok('«Copiar estilo» ni copia ni borra el rojo', () => {
 await ok('la mesa y la hoja que se imprime pintan .jesus con el rojo del papel', () => {
   assert.ok(cssDelLibro().includes('.libro .jesus { color: var(--hoja-rojo'));
 });
+console.log('el color de las palabras de Jesus, por libro');
+const C = await cargar('src/scripts/contenido/taller/colores.js');
+const { ConfigPagina } = await cargar('src/scripts/contenido/taller/ConfigPagina.js');
+const { Obra } = await cargar('src/scripts/contenido/taller/Obra.js');
+const { aHoja } = await cargar('src/scripts/contenido/taller/hoja.js');
+await ok('sin color elegido, todo da exactamente lo de antes', () => {
+  for (const papel of C.MUESTRAS) assert.deepEqual(C.tonosDe(papel), C.tonosDe(papel, ''), papel);
+  assert.equal(C.tonosDe('#ffffff').rojo, '#a82a1e');
+  assert.equal(C.tonosDe('#111111').rojo, '#ff9c8f');
+  assert.equal(C.tonosDe('#ffffff', 'no es un color').rojo, '#a82a1e', 'un color raro no cuenta');
+});
+await ok('cualquier color: se lee en cada papel (o queda la tinta) y conserva su tono', () => {
+  const tono = (hex) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, M = Math.max(r, g, b), m = Math.min(r, g, b); if (M === m) return null; const h = M === r ? ((g - b) / (M - m)) % 6 : M === g ? (b - r) / (M - m) + 2 : (r - g) / (M - m) + 4; return (h * 60 + 360) % 360; };
+  for (const elegido of [...C.JESUS_MUESTRAS, '#2f7bff', '#1e8a3c', '#b8860b', '#000000', '#ffffff']) {
+    for (const papel of C.MUESTRAS) {
+      const r = C.tonosDe(papel, elegido);
+      assert.ok(C.contraste(r.rojo, r.papel) >= 4.5 || r.rojo === r.tinta, `${elegido} sobre ${papel}: ${r.rojo}`);
+      const a = tono(elegido), b = tono(r.rojo);
+      if (a !== null && b !== null && r.rojo !== r.tinta) assert.ok(Math.min(Math.abs(a - b), 360 - Math.abs(a - b)) < 8, `${elegido} → ${r.rojo} cambio de tono`);
+    }
+  }
+  assert.equal(C.legibleSobre('#c0392b', '#ffffff'), '#c0392b', 'si ya se lee, no se toca');
+  assert.ok(C.seAclaraEn('#c0392b', ['#ffffff', '#111111']) && !C.seAclaraEn('#c0392b', ['#ffffff']) && !C.seAclaraEn('', ['#111111']));
+  assert.ok(C.casiComoLaTinta('#1a1a1a', '#ffffff') && !C.casiComoLaTinta('#c0392b', '#ffffff'));
+});
+await ok('se guarda solo si se elige, y limpio', () => {
+  assert.ok(!('jesus' in new ConfigPagina({}).aDatos()), 'sin color no se escribe nada');
+  assert.deepEqual(new ConfigPagina({ jesus: { color: '#2F7BFF', otra: 1 } }).aDatos().jesus, { color: '#2f7bff' });
+  assert.ok(!('jesus' in new ConfigPagina({ jesus: { color: 'red;}' } }).aDatos()));
+  const ida = new ConfigPagina({ jesus: { color: '#8b1e3f' } });
+  assert.equal(new ConfigPagina(ida.aDatos()).jesus.color, '#8b1e3f', 'ida y vuelta');
+  assert.equal(new ConfigPagina(ida).jesus.color, '#8b1e3f', 'desde otra configuracion');
+});
+await ok('la hoja que se imprime lleva el color ajustado al libro, a cada capitulo y a cada pagina de diseño', () => {
+  const cap = (id, papel, bloques) => ({ id, titulo: id, contenido: { ...(papel ? { papel } : {}), doc: { type: 'doc', content: bloques } } });
+  const p = (t) => ({ type: 'paragraph', content: [{ type: 'text', text: t, marks: [{ type: 'jesus' }] }] });
+  const libre = { type: 'paginaLibre', attrs: { papel: '#1f2a44', objetos: [] } };
+  const caps = [cap('a', '', [p('Uno')]), cap('b', '#111111', [p('Dos'), libre])];
+  const antes = aHoja(new Obra({ titulo: 'L', pagina: {} }).aDatos(), caps, { libres: [[1]] }).css;
+  const h = aHoja(new Obra({ titulo: 'L', pagina: { jesus: { color: '#1a4f8a' } } }).aDatos(), caps, { libres: [[1]] }).css;
+  const rojos = (css) => [...css.matchAll(/--hoja-rojo: (#[0-9a-f]{6});/g)].map((m) => m[1]);
+  assert.ok(rojos(antes).every((x) => x === '#a82a1e' || x === '#ff9c8f'), rojos(antes).join());
+  assert.ok(rojos(h).length >= 3, rojos(h).join());
+  assert.ok(rojos(h).includes('#1a4f8a'), 'sobre el papel blanco va tal cual');
+  const negro = C.legibleSobre('#1a4f8a', '#111111'), azul = C.legibleSobre('#1a4f8a', '#1f2a44');
+  assert.ok(negro !== '#1a4f8a' && azul !== '#1a4f8a' && rojos(h).includes(negro) && rojos(h).includes(azul), 'en los oscuros, aclarado');
+  assert.notEqual(C.legibleSobre('#2f7bff', '#ffffff'), '#2f7bff', 'un azul que no se lee en blanco se oscurece');
+  assert.equal(antes.replace(/--hoja-rojo: #[0-9a-f]{6};/g, ''), h.replace(/--hoja-rojo: #[0-9a-f]{6};/g, ''), 'lo demas no cambia');
+});
 await ok('en el editor la marca va de ultima: por dentro de las demas (prioridad 90 en nodos/jesus.js)', async () => {
   const sk = await import('@tiptap/starter-kit'), ts = await import('@tiptap/extension-text-style');
   const sub = await import('@tiptap/extension-subscript'), sup = await import('@tiptap/extension-superscript');

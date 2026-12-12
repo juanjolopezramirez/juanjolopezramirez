@@ -36,19 +36,65 @@ export function tintaPara(papel) {
    lector). Si ninguno se lee sobre ese papel (un vino, un rojo), la tinta: mejor sin rojo que sin letra. */
 const ROJOS = ['#a82a1e', '#ff9c8f'];
 
-/* Las variables de estilo de una hoja de este papel */
-export function tonosDe(color) {
+/* EL COLOR QUE EL AUTOR ELIGE PARA LAS PALABRAS DE JESUS (ConfigPagina → jesus.color; '' = el rojo de siempre, arriba). Cualquier
+   color: estas muestras son solo atajos. */
+export const JESUS_MUESTRAS = Object.freeze(['#c0392b', '#b3261e', '#9b1c1c', '#d64541', '#8b1e3f', '#7a1f2b', '#6d1a36']);
+export const colorDeJesus = (pagina) => colorValido(objeto(objeto(pagina).jesus).color);
+
+const aHsl = (hex) => {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, s, l];
+};
+const deHsl = (h, s, l) => {
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return '#' + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+};
+
+/* El color elegido, pero que se lea sobre este papel: el mismo tono, mas oscuro sobre papel claro o mas claro sobre papel oscuro,
+   de 2 en 2 %, hasta que se lea. Si nunca se lee, la tinta. Pura: la mesa y el PDF dan el mismo. */
+export function legibleSobre(color, papelColor) {
+  const c = colorValido(color), papel = colorValido(papelColor) || PAPEL_BASE;
+  if (!c) return '';
+  if (contraste(c, papel) >= LEGIBLE) return c;
+  const [h, s, l0] = aHsl(c), paso = contraste('#000000', papel) >= contraste('#ffffff', papel) ? -0.02 : 0.02;
+  for (let l = l0 + paso; l >= 0 && l <= 1; l += paso) {
+    const x = deHsl(h, s, Math.min(1, Math.max(0, l)));
+    if (contraste(x, papel) >= LEGIBLE) return x;
+  }
+  return tintaPara(papel);
+}
+
+/* Las variables de estilo de una hoja de este papel. `jesus`: el color elegido para las palabras de Jesus ('' = el rojo de siempre). */
+export function tonosDe(color, jesus = '') {
   const papel = colorValido(color) || PAPEL_BASE, tinta = tintaPara(papel);
   return {
     papel, tinta,
     enlace: contraste(ENLACE, papel) >= LEGIBLE ? ENLACE : tinta,
-    rojo: ROJOS.find((r) => contraste(r, papel) >= LEGIBLE) || tinta
+    rojo: (colorValido(jesus) && legibleSobre(jesus, papel)) || ROJOS.find((r) => contraste(r, papel) >= LEGIBLE) || tinta
   };
 }
 
-export const variablesDe = (color) => {
-  const t = tonosDe(color);
+export const variablesDe = (color, jesus = '') => {
+  const t = tonosDe(color, jesus);
   return { '--hoja-papel': t.papel, '--hoja-tinta': t.tinta, '--hoja-enlace': t.enlace, '--hoja-rojo': t.rojo };
+};
+
+/* ¿Algun papel de estos obliga a cambiar el color elegido? (para decirlo debajo de la fila del color) */
+export const seAclaraEn = (jesus, papeles) => {
+  const c = colorValido(jesus);
+  return !!c && papeles.some((p) => legibleSobre(c, p) !== c);
+};
+/* ¿El color elegido casi no se distingue de la tinta de ese papel? (un casi negro sobre blanco): aviso al sacar el PDF */
+export const casiComoLaTinta = (jesus, papelColor) => {
+  const c = colorValido(jesus);
+  if (!c) return false;
+  const t = parseInt(tintaPara(colorValido(papelColor) || PAPEL_BASE).slice(1), 16), x = parseInt(legibleSobre(c, papelColor).slice(1), 16);
+  return Math.hypot((t >> 16) - (x >> 16), ((t >> 8) & 255) - ((x >> 8) & 255), (t & 255) - (x & 255)) < 48;
 };
 /* Sus nombres, para quien las copia o las borra (una hoja sin papel propio hereda el de su capitulo) */
 export const VARIABLES_HOJA = Object.freeze(Object.keys(variablesDe(PAPEL_BASE)));

@@ -149,6 +149,9 @@
 .tal-pagina > .tal-btn, .tal-pagina > .tal-b-mas > summary.tal-btn { padding-inline: .55rem; }
 .tal-colores { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem .7rem; }
 .tal-colores__uno { display: grid; gap: .1rem; font-size: 11px; color: var(--tiza-2); }
+/* Debajo del color de las palabras de Jesus: solo si algun papel del libro lo obliga a aclararse */
+.tal-colores__nota { margin: .15rem 0 0; font-size: 10.5px; line-height: 1.35; color: var(--tiza-2); }
+.tal-colores__nota[hidden] { display: none; }
 .tal-color { min-width: 0; }
 .tal-color__boton { display: inline-flex; align-items: center; gap: .35rem; width: 100%; height: 28px; box-sizing: border-box; padding: 0 .45rem; background: var(--consola); border: 1px solid var(--raya-fuerte); border-radius: 7px; color: var(--tiza); font-size: 11px; cursor: pointer; transition: border-color .12s var(--ease); }
 .tal-color__boton:hover, .tal-color__boton[aria-expanded="true"] { border-color: var(--prompt); }

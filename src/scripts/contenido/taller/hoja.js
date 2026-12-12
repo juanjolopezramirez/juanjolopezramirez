@@ -229,7 +229,7 @@ const cssBaseDe = (letra, b, capital, conCapital, cita, hilo) => `.libro, .libro
 /* Para imprenta: el papel crece 9 pt (3,2 mm) por lado, y la caja del texto se queda donde estaba */
 const SANGRE_PT = 9, SANGRE_PX = 12;
 
-const fijas = (v) => Object.entries(variablesDe(v)).map(([k, x]) => `${k}: ${x};`).join(' ');
+const fijas = (v, jesus = '') => Object.entries(variablesDe(v, jesus)).map(([k, x]) => `${k}: ${x};`).join(' ');
 const nombre = (color) => color.slice(1);
 
 /* DONDE EMPIEZA LA CUENTA (Numeracion.js). Sin `cuenta` (la de siempre) nada cambia: counter(page) es el lugar de la hoja. Con
@@ -255,9 +255,9 @@ function cssImpresion(config, usados, cuenta = null) {
   const color3 = (x) => ['left', 'center', 'right'].map((l) => `@bottom-${l} { color: ${x}; }`).join(' ');
   /* Cada papel es una pagina con nombre: asi el color llega al borde, tambien por fuera del margen */
   const deCapitulos = [...usados.capitulos].map((x) => `@page cap-${nombre(x)} { background: ${x}; ${colorDeLetra(c, b.fuente) ? '' : color3(tonosDe(x).tinta)} }
-.capitulo.papel-${nombre(x)} { page: cap-${nombre(x)}; ${fijas(x)} }`).join('\n');
+.capitulo.papel-${nombre(x)} { page: cap-${nombre(x)}; ${fijas(x, c.jesus.color)} }`).join('\n');
   const deLibres = [...usados.libres].map((x) => `@page libre-${nombre(x)} { margin: 0; background: ${x}; @bottom-center { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
-.pag-libre.papel-${nombre(x)} { page: libre-${nombre(x)}; background: ${x}; ${fijas(x)} }`).join('\n');
+.pag-libre.papel-${nombre(x)} { page: libre-${nombre(x)}; background: ${x}; ${fijas(x, c.jesus.color)} }`).join('\n');
   /* El lado sale de la misma tabla que usa la mesa: pagina 2 = izquierda, pagina 1 = derecha */
   const lado = { izq: 'left', centro: 'center', der: 'right' }, l = c.numeros.lugar;
   const reglas = l === 'pie-centro' ? `@page { ${numero('center')} }`
@@ -299,7 +299,7 @@ function cssImpresion(config, usados, cuenta = null) {
   return `${cssCuenta(cuenta)}@page { size: ${p.anchoPt + sPt * 2}pt ${p.altoPt + sPt * 2}pt; margin: ${p.mt + s}px ${p.mrImpresion + s}px ${p.mbImpresion + s}px ${p.ml + s}px; background: ${tono.papel}; }
 ${reglas}
 html, body { margin: 0; background: transparent; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.libro { width: ${p.ancho}px; ${fijas(tono.papel)} }
+.libro { width: ${p.ancho}px; ${fijas(tono.papel, c.jesus.color)} }
 .capitulo { break-before: page; }
 .capitulo:first-child { break-before: auto; }
 ${CSS_FLUJO(p)}

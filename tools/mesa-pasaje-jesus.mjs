@@ -137,6 +137,35 @@ if (f && SHOTS) {
   writeFileSync(`${SHOTS}/pasaje-jesus.pdf`, await q.pdf({ preferCSSPageSize: true, printBackground: true }));
 }
 
+console.log('E. el color del libro para las palabras de Jesus');
+/* Un azul que se lee sobre el papel blanco: va tal cual (uno que no se lee se oscurece solo; eso lo prueba test-jesus.mjs) */
+const AZUL = 'rgb(26, 79, 138)';
+const elegirColor = (c) => p.evaluate((x) => {
+  const n = [...document.querySelectorAll('.tal-color')].find((e) => e.selector && e.selector.boton.dataset.clave === 'color:Palabras de Jesús');
+  if (!n) return false;
+  n.selector.elegir(x);
+  return true;
+}, c);
+const coloresMesa = () => p.evaluate(() => ({
+  mano: [...document.querySelectorAll('.tal-lienzo .ProseMirror span.jesus')].map((s) => getComputedStyle(s).color),
+  pasaje: [...document.querySelectorAll('.tal-lienzo .pasaje__jesus')].map((s) => getComputedStyle(s).color)
+}));
+const hayFila = await elegirColor('#1a4f8a'); await esperar(800);
+let col = await coloresMesa();
+verifica(hayFila && col.mano.length && col.mano.every((c) => c === AZUL) && col.pasaje.length && col.pasaje.every((c) => c === AZUL), 'al elegir un color, cambian a la vez lo marcado a mano y los pasajes', col);
+const guardado = await p.evaluate(() => document.querySelector('.tal-colores__nota') && document.querySelector('.tal-colores__nota').hidden);
+verifica(guardado === true, 'en papel blanco no hace falta aclarar: la nota no sale', guardado);
+await p.locator('[data-tal-imprimir]').click();
+let g = null;
+for (let i = 0; i < 80; i++) { await esperar(250); const fr = p.frames().filter((x) => x.url().includes('/taller-hoja/')).pop(); if (fr && fr !== f) { g = fr; break; } }
+await esperar(4000);
+g = p.frames().filter((x) => x.url().includes('/taller-hoja/')).pop();
+const enHoja = g ? await g.evaluate(() => [...document.querySelectorAll('.jesus, .pasaje__jesus')].map((s) => getComputedStyle(s).color)) : null;
+verifica(enHoja && enHoja.length >= 2 && enHoja.every((c) => c === AZUL), 'y la hoja del PDF sale con el color elegido', enHoja);
+await elegirColor(''); await esperar(800);
+col = await coloresMesa();
+verifica(col.mano.every((c) => c === ROJO_CLARO) && col.pasaje.every((c) => c === ROJO_CLARO), '«Automático» vuelve al rojo de siempre', col);
+
 console.log(errores);
 verifica(errores.length === 0, 'sin errores de pagina', errores);
 await nav.close();

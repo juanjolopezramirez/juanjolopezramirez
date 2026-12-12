@@ -13,7 +13,7 @@ import { botonIncompleto, claseDeBoton, estiloDeBoton, hijosDeBoton } from '../.
 import { armar, ponerEstilo } from '../../../../contenido/taller/armar.js';
 import { arbolFigura, opacidadCss } from '../../../../contenido/taller/Figuras.js';
 import { ConfigPagina } from '../../../../contenido/taller/ConfigPagina.js';
-import { TINTA_SOBRE_PDF, variablesDe, variablesVacias } from '../../../../contenido/taller/colores.js';
+import { TINTA_SOBRE_PDF, colorDeJesus, variablesDe, variablesVacias } from '../../../../contenido/taller/colores.js';
 import { grupoDe, paginaDe } from '../../../../contenido/taller/OrigenPdf.js';
 import { idiomaDe, nombreAreaNota, pedirNotaArea, pintarAreaNota } from './AreaNota.js';
 import { tamanoConTope } from '../../../../contenido/taller/NotaArea.js';
@@ -123,7 +123,7 @@ export class HojaLibre {
     hoja.replaceChildren();
     hoja.classList.remove('hoja--cargando');
     /* Una hoja sin color propio hereda el de su capitulo. El dibujo de un PDF va encima: lo que no cubre es papel. */
-    const propio = attrs.fondo ? '' : attrs.papel, tonos = propio ? variablesDe(propio) : variablesVacias();
+    const propio = attrs.fondo ? '' : attrs.papel, tonos = propio ? variablesDe(propio, colorDeJesus(this.mesa.config())) : variablesVacias();
     for (const [k, v] of Object.entries(tonos)) hoja.style.setProperty(k, v);
     if (attrs.fondo) hoja.style.setProperty('--hoja-tinta', TINTA_SOBRE_PDF);
     if (attrs.fondo) {
