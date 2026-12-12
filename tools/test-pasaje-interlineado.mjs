@@ -299,14 +299,14 @@ await ok('nodos/pasaje.js: los tres atributos (vacios por omision), el estilo en
   assert.match(n, /import \{ NodeSelection, Plugin \} from '@tiptap\/pm\/state';/);
   assert.ok(!/\\u[0-9a-fA-F]{4}/.test(n), 'sin escapes \\u de cuatro cifras');
 });
-await ok('lo que entra por HTML pegado (data-pasaje) pasa por datos(): solo las cinco claves, con tope, y lo que no es un objeto se rechaza', async () => {
+await ok('lo que entra por HTML pegado (data-pasaje) pasa por datos(): solo sus claves, con tope, y lo que no es un objeto se rechaza', async () => {
   const reglas = Pasaje.config.parseHTML.call({});
   const entra = (json) => reglas[0].getAttrs({ getAttribute: () => json });
-  assert.deepEqual(entra('{"texto":"Uno","referencia":"R"}'), { texto: 'Uno', referencia: 'R', interlinea: null, antes: null, despues: null }, 'un pasaje de siempre: sus cinco claves, el espacio vacio');
-  assert.deepEqual(entra('{"texto":"Uno","referencia":"R","interlinea":2,"antes":12,"despues":0}'), { texto: 'Uno', referencia: 'R', interlinea: 2, antes: 12, despues: 0 });
+  assert.deepEqual(entra('{"texto":"Uno","referencia":"R"}'), { texto: 'Uno', referencia: 'R', interlinea: null, antes: null, despues: null, voces: null }, 'un pasaje de siempre: sus claves, el espacio y las voces vacios');
+  assert.deepEqual(entra('{"texto":"Uno","referencia":"R","interlinea":2,"antes":12,"despues":0}'), { texto: 'Uno', referencia: 'R', interlinea: 2, antes: 12, despues: 0, voces: null });
   const hostil = entra('{"texto":"x","interlinea":"1;color:red","antes":1e9,"despues":"url(x)","onclick":"x","style":"color:red","__proto__":{"interlinea":3}}');
-  assert.deepEqual(hostil, { texto: 'x', referencia: '', interlinea: null, antes: 72, despues: null });
-  assert.deepEqual(Object.keys(entra('{"interlinea":99,"texto":"x","extra":1}')).sort(), ['antes', 'despues', 'interlinea', 'referencia', 'texto']);
+  assert.deepEqual(hostil, { texto: 'x', referencia: '', interlinea: null, antes: 72, despues: null, voces: null });
+  assert.deepEqual(Object.keys(entra('{"interlinea":99,"texto":"x","extra":1}')).sort(), ['antes', 'despues', 'interlinea', 'referencia', 'texto', 'voces']);
   assert.equal(entra('{"interlinea":99}').interlinea, 4);
   assert.equal(entra(JSON.stringify({ texto: 'x'.repeat(5000) })).texto.length, P.TEXTO_MAX);
   assert.equal(entra(JSON.stringify({ texto: 'a\u202Eb' + String.fromCharCode(0) })).texto, 'ab', 'sin los controles ni lo que da la vuelta al texto');

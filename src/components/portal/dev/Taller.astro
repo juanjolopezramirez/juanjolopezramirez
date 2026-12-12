@@ -165,6 +165,15 @@ const { tx } = Astro.props;
       </div>
     </div>
 
+    <!-- Flota sobre la mesa: no mueve la hoja mientras se escribe (taller/VersionNueva.js) -->
+    <div class="tal-version" data-tal-version-nueva role="group" aria-label={tx.versionNueva} hidden>
+      <p><b>{tx.versionNueva}</b> {tx.versionNuevaAyuda}</p>
+      <div class="tal-fila">
+        <button class="tal-btn tal-btn--fuerte" type="button" data-tal-version-si>{tx.versionNuevaSi}</button>
+        <button class="tal-btn" type="button" data-tal-version-luego>{tx.versionNuevaLuego}</button>
+      </div>
+    </div>
+
     <div class="tal-conflicto" data-tal-proporcion role="alertdialog" aria-label={tx.pdfProporcion} tabindex="-1" hidden>
       <p>{tx.pdfProporcion} <span data-pr-nota></span></p>
       <div class="tal-fila">

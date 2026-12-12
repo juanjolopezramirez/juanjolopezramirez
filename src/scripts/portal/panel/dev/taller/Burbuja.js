@@ -27,6 +27,8 @@ function icono(trazos, caja = 16) {
   for (const d of [trazos].flat(2)) { const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); s.append(p); }
   return s;
 }
+/* El dibujo de quien habla (la zarza, la cruz, la paloma): tambien en el panel de un pasaje (VocesPasaje.js) */
+export const iconoDeVoz = (letra) => icono(Object.values(TRAZOS_VOZ[letra]), 24);
 const boton = (clase, texto) => { const b = document.createElement('button'); b.type = 'button'; b.className = clase; if (texto) b.textContent = texto; return b; };
 
 export class Burbuja {
@@ -91,7 +93,7 @@ export class Burbuja {
     this.bVoz = VOCES_A_MANO.map(({ marca, letra }) => {
       const b = boton('tal-burbuja__b tal-burbuja__voz');
       b.dataset.voz = marca;
-      b.append(icono(Object.values(TRAZOS_VOZ[letra]), 24));
+      b.append(iconoDeVoz(letra));
       b.setAttribute('aria-label', tx.palabrasDe[marca]);
       b.setAttribute('aria-pressed', 'false');
       b.setAttribute('aria-keyshortcuts', `Alt+Shift+${letra.toUpperCase()}`);

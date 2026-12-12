@@ -90,6 +90,7 @@ jobs:
           node tools/test-biblia.mjs
           node tools/test-jesus.mjs
           node tools/test-trinidad.mjs
+          node tools/test-voces-pasaje.mjs
           node tools/test-creditos.mjs
           node tools/test-lector.mjs
           node tools/test-marcas-notas.mjs

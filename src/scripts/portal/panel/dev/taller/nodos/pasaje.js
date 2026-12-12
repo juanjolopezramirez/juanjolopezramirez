@@ -9,8 +9,8 @@ import { datos, esHebreo, FUENTE_HEBREO, piezaDePasaje } from '../../../../../co
 import { armar } from '../../../../../contenido/taller/armar.js';
 import { cargarFuente } from '../Fuentes.js';
 
-/* Sin espacio propio (null) manda el del libro */
-const ATRIBUTOS = { texto: '', referencia: '', interlinea: null, antes: null, despues: null };
+/* Sin espacio propio (null) manda el del libro. `voces`: quien dice que, marcado a mano en su panel (contenido/taller/vocesPasaje.js) */
+const ATRIBUTOS = { texto: '', referencia: '', interlinea: null, antes: null, despues: null, voces: null };
 
 /* De la figura de la mesa a su vista (la mesa la pide al seleccionar un pasaje con el teclado o desde la cinta) */
 export const vistaDePasaje = new WeakMap();
@@ -24,7 +24,7 @@ export const Pasaje = Node.create({
   addAttributes() { return Object.fromEntries(Object.entries(ATRIBUTOS).map(([k, v]) => [k, { default: v }])); },
   parseHTML() {
     return [{ tag: 'div[data-pasaje]', getAttrs: (e) => {
-      /* Lo pegado entra por la misma puerta que lo guardado (datos): solo las cinco claves, con su limpieza y sus topes; lo que no es un objeto, no es un pasaje */
+      /* Lo pegado entra por la misma puerta que lo guardado (datos): solo sus claves, con su limpieza y sus topes; lo que no es un objeto, no es un pasaje */
       try {
         const o = JSON.parse(e.getAttribute('data-pasaje'));
         return o && typeof o === 'object' && !Array.isArray(o) ? { ...ATRIBUTOS, ...datos(null, o) } : false;

@@ -17,8 +17,9 @@ import { objeto, textoCrudo } from '../comun.js';
 import { familiaCss, nombreDeFuente } from './fuentes.js';
 import { colorValido, tamanoValido } from './marcas.js';
 import { hayCitas } from './notasLibro.js';
-import { MARCAS_DE_VOZ, esMarcaDeVoz } from './voces.js';
-import { datos as datosDePasaje, jesusDePasaje } from './tipos/pasaje.js';
+import { MARCAS_DE_VOZ, VOCES_A_MANO, esMarcaDeVoz } from './voces.js';
+import { trozosDePasaje } from './vocesPasaje.js';
+import { datos as datosDePasaje, esHebreo, jesusDePasaje } from './tipos/pasaje.js';
 import { el, txt } from './tipos/ayuda.js';
 
 export const FRASES = Object.freeze(['titulo', 'derechos', 'reproduccion', 'edicion', 'notas', 'jesus']);
@@ -138,7 +139,10 @@ export function usoBiblico(contenidos, idioma) {
   while (pila.length && voces.size < MARCAS_DE_VOZ.length && vistos++ < 200000) {
     const n = objeto(pila.pop());
     if (n.type === 'text') { for (const m of Array.isArray(n.marks) ? n.marks : []) if (esMarcaDeVoz(objeto(m).type)) voces.add(m.type); }
-    else if (n.type === 'pasaje') { const r = voces.has('jesus') ? null : jesusDePasaje(datosDePasaje(null, objeto(n.attrs)), idioma); if (r && r.some((x) => x.rojo)) voces.add('jesus'); }
+    else if (n.type === 'pasaje') {
+      const a = datosDePasaje(null, objeto(n.attrs));
+      if (a.voces || !voces.has('jesus')) for (const x of trozosDePasaje(a.texto, a.voces || [], esHebreo(a.texto) ? null : jesusDePasaje(a, idioma))) if (x.voz && /\S/.test(x.t)) voces.add(VOCES_A_MANO.find((v) => v.letra === x.voz).marca);
+    }
     else if (Array.isArray(n.content)) for (const h of n.content) pila.push(h);
   }
   return { notas: hayCitas(lista, idioma), ...Object.fromEntries(MARCAS_DE_VOZ.map((k) => [k, voces.has(k)])) };

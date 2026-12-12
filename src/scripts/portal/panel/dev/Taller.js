@@ -29,6 +29,7 @@ import { Vista } from './taller/Vista.js';
 import { cargarFuente, esperarLetras } from './taller/Fuentes.js';
 import { importarPdf, subirPdf } from './taller/Importar.js';
 import { Formulas } from './taller/Formulas.js';
+import { VersionNueva } from './taller/VersionNueva.js';
 import { bajarLibro, entregar, nombreDeArchivo } from './taller/Descarga.js';
 import { SelectorColor } from './taller/SelectorColor.js';
 import { Selector } from './taller/Selector.js';
@@ -148,6 +149,10 @@ export class Taller extends Seccion {
     m('[data-tal-version]').addEventListener('click', () => this.guardarVersion());
     m('[data-tal-quedarme]').addEventListener('click', () => this.resolver(true));
     m('[data-tal-traer]').addEventListener('click', () => this.resolver(false));
+    this.version = new VersionNueva(m('[data-tal-version-nueva]'), {
+      abierto: () => !!this.mesa, alGuardar: () => this.vaciarTodo(), alFallar: () => this.error('noGuardado'), alAvisar: () => this.decir(this.tx.versionNueva),
+      alRecargar: () => location.reload()      // vuelve a la lista de libros: el portal no guarda nada en el navegador
+    });
     this.formulas = new Formulas(m('[data-tal-formula]'), { tx: this.tx, alError: (c) => this.error(c) });
     this.prepararPagina();
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.vaciarTodo(); });
@@ -279,6 +284,7 @@ export class Taller extends Seccion {
       alImagen: () => this.m('[data-b-imagen-archivo]').click()
     });
     this.mesa.recordarColor = (c) => this.recordarColor(c);
+    this.version.pintar();
     this.mesa.alActivo = (v) => { if (this.colorCapitulo) this.colorCapitulo.poner(v.papel); };
     this.mesa.alCapital = (cambios) => this.cambiarCapital(cambios);
     /* Antes de partir o unir capitulos, una copia de todo el libro */

@@ -14,6 +14,7 @@ import { sellosDeResalte, resalteDeLibro, cssImpreso } from '../../lector/resalt
 import { esOscuro, leerColor } from '../../lector/colorNota.js';
 import { canonica, deCanonica, leerReferencias, rotulo } from '../../biblia/referencias.js';
 import { VOCES_A_MANO } from './voces.js';
+import { letrasDePasaje } from './vocesPasaje.js';
 
 export const TIPO_DE_MARCA = Object.freeze({ definicion: 'd', citaBiblica: 'c' });
 export const MARCA_DE_TIPO = Object.freeze({ d: 'definicion', c: 'citaBiblica' });
@@ -119,13 +120,14 @@ export const enlaceDeMarca = (m, idioma, opciones) => {
 /* EL ENLACE DE UNA NOTA TAL COMO LO LLEVA EL PDF DE UN LIBRO. `o`: las opciones de la hoja ({ idioma, notas }: el idioma del
    libro y ConfigPagina.notas). Una cita lleva la letra de los versiculos del libro (o la de los libros nuevos) y toda nota el
    estilo del libro; sin `o.notas`, sin letra ni estilo. Es lo mismo que hace TextoLibro con una nota del texto: un area sobre
-   una pagina de PDF (NotaArea.js) y la referencia de un «Pasaje bíblico» (tipos/pasaje.js) salen con el mismo enlace. */
-export function enlaceDeMarcaEnLibro(m, o = {}) {
+   una pagina de PDF (NotaArea.js) y la referencia de un «Pasaje bíblico» (tipos/pasaje.js) salen con el mismo enlace.
+   `voces`: quien habla en ese pasaje, marcado a mano (vocesPasaje.letrasDePasaje). */
+export function enlaceDeMarcaEnLibro(m, o = {}, voces = '') {
   const x = objeto(o), libro = x.notas && typeof x.notas === 'object' ? x.notas : null;
   const fv = libro && objeto(m).type === 'citaBiblica' ? letraDeVersos(libro.letraVersos) : undefined;
   /* el papel del capitulo (`papelCapitulo`), si lo dice, decide el sello de papel oscuro; si no, el del libro */
   const papel = leerColor(x.papelCapitulo);
-  return enlaceDeMarca(m, x.idioma, { fv, estilo: libro ? estiloDeNotas(libro) : undefined, ...(papel ? { oscuro: esOscuro(papel) } : {}) });
+  return enlaceDeMarca(m, x.idioma, { fv, estilo: libro ? estiloDeNotas(libro) : undefined, voces, ...(papel ? { oscuro: esOscuro(papel) } : {}) });
 }
 
 /* UN «PASAJE BÍBLICO» (el bloque con su texto y su referencia, tipos/pasaje.js) TAMBIEN ES UNA CITA DEL LIBRO: su referencia
@@ -191,7 +193,7 @@ export function citasConVoz(linea) {
 }
 
 /* Recorre el texto de los capitulos (el JSON del editor, o `{ doc }`) y da cada marca de nota que encuentra como [marca, impreso, voces]
-   (impreso: sale del texto del libro, donde el PDF ya trae el marcador; un area o un pasaje no; voces: citasConVoz), EN EL ORDEN DEL
+   (impreso: sale del texto del libro, donde el PDF ya trae el marcador; un area o un pasaje no; voces: citasConVoz, o letrasDePasaje en un pasaje), EN EL ORDEN DEL
    LIBRO (capitulo por capitulo, de arriba abajo): la pila se llena al reves para sacar primero lo primero. Cuentan tambien las
    areas de nota de una pagina de PDF o de diseño y la referencia de un «Pasaje bíblico», con la misma limpieza que al sacar el
    PDF: de una pagina solo sus primeros OBJETOS_HOJA objetos (tipos/objetos.limpiarObjetos), y la nota del area limpia.
@@ -222,7 +224,7 @@ function* marcasDe(contenidos, idioma) {
       if (!ref) continue;
       if (!leidas.has(ref)) { if (pasajes >= PASAJES_MAX) continue; pasajes++; leidas.set(ref, marcaDePasaje({ referencia: ref }, idioma)); }
       const m = leidas.get(ref);
-      if (m) yield [m, false];
+      if (m) yield [m, false, letrasDePasaje(n.attrs)];
       continue;
     }
     if (!Array.isArray(n.content)) continue;

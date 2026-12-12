@@ -9,13 +9,15 @@ import { LINEA_MAX, datosDeEspacio, estiloDeEspacio } from '../Renglones.js';
 import { citaEscrita, enlaceDeMarcaEnLibro, marcaDePasaje, referenciaDePasaje } from '../notasLibro.js';
 import { deCanonica } from '../../../biblia/referencias.js';
 import { rojoDePasaje } from '../../../biblia/rojo.js';
+import { TEXTO_MAX, letrasDePasaje, limpiarPasaje, trozosDePasaje, vocesDePasaje } from '../vocesPasaje.js';
+
+export { TEXTO_MAX };
 
 export const tipo = 'pasaje';
 export const nodos = ['pasaje'];
 export const contextos = ['texto'];
 export const contiene = 'nada';
 export const editor = 'pasaje';
-export const TEXTO_MAX = 1200;
 export const REFERENCIA_MAX = 120;
 export const FUENTE_HEBREO = 'Frank Ruhl Libre';
 
@@ -27,16 +29,11 @@ export const esHebreo = (t) => {
   return h > 0 && h * 2 >= (s.match(LETRA) || []).length;
 };
 
-/* La misma limpieza del texto del libro (TextoLibro.js, sin importarlo: el lo importa a este): se van los
-   controles y lo que da la vuelta al texto, y se quedan las marcas invisibles que el hebreo necesita */
-const QUITAR = /[\u0000-\u0008\u000B-\u001F\u007F‪-‮⁦-⁩﻿]/g;
-const limpio = (v, max) => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(QUITAR, '').trim().slice(0, max) : '');
-
-export const datos = (_, a) => ({
-  texto: limpio(a.texto, TEXTO_MAX),
-  referencia: limpio(a.referencia, REFERENCIA_MAX).replace(/\s+/g, ' '),
-  ...datosDeEspacio(a)
-});
+/* `voces` (quien dice que, a mano: vocesPasaje.js) solo va si hay: un pasaje de antes no cambia ni una clave */
+export const datos = (_, a) => {
+  const texto = limpiarPasaje(a.texto), voces = vocesDePasaje(a.voces, texto);
+  return { texto, referencia: limpiarPasaje(a.referencia, REFERENCIA_MAX).replace(/\s+/g, ' '), ...datosDeEspacio(a), ...(voces.length ? { voces } : {}) };
+};
 
 /* Su espacio entre renglones: el pedido, en el texto y en la referencia. El hebreo lleva siempre un cuarto de renglon de mas (sus vocales; 1,3 -> 1,55,
    como Renglones.cssRenglones), sin pasar del tope de 4. Sin pedirlo, nada: manda el del libro. */
@@ -55,6 +52,9 @@ export function jesusDePasaje(a, idioma) {
   return ref ? rojoDePasaje(a.texto, ref, idioma === 'en' ? 'en' : 'es') : null;
 }
 
+/* La clase de cada voz (hoja.js les da su color): la de Jesus es la de siempre del pasaje */
+const CLASE_DE_VOZ = Object.freeze({ d: 'dios', j: 'pasaje__jesus', e: 'espiritu' });
+
 /* El mismo arbol en la mesa, la web y el PDF, y siempre del texto ya limpio: un renglon vacio de mas en la
    mesa haria que las paginas se cortaran distinto que en el papel.
    Al sacar el libro (`o`: las opciones de la hoja, con su idioma y sus notas) la referencia es ademas el enlace /nota/ de su
@@ -67,10 +67,11 @@ export function piezaDePasaje(crudo, o = null, idiomaMesa = 'es') {
   const hebreo = esHebreo(a.texto);
   const idioma = o && typeof o === 'object' && o.idioma ? o.idioma : idiomaMesa;
   const rojo = hebreo ? null : jesusDePasaje(a, idioma);
-  const hijos = rojo ? rojo.map((x) => (x.rojo ? el('span', 'pasaje__jesus', [txt(x.t)]) : txt(x.t))) : [txt(a.texto)];
+  /* Lo puesto a mano manda sobre el rojo automatico */
+  const hijos = rojo || a.voces ? trozosDePasaje(a.texto, a.voces || [], rojo).map((x) => (x.voz ? el('span', CLASE_DE_VOZ[x.voz], [txt(x.t)]) : txt(x.t))) : [txt(a.texto)];
   const cita = el('blockquote', '', hijos, hebreo ? { dir: 'rtl', lang: 'he' } : {}, interlineaDePasaje(a.interlinea, hebreo));
   const m = o && typeof o === 'object' && a.referencia ? marcaDePasaje(a, o.idioma) : null;
-  const href = m ? enlaceDeMarcaEnLibro(m, o) : null;
+  const href = m ? enlaceDeMarcaEnLibro(m, o, letrasDePasaje(a)) : null;
   const ref = href ? el('a', 'pasaje__nota', [txt(a.referencia)], { href }) : txt(a.referencia);
   const margenes = estiloDeEspacio({ antes: a.antes, despues: a.despues });
   return el('figure', `pasaje${hebreo ? ' pasaje--hebreo' : ''}`, a.referencia ? [cita, el('figcaption', '', [ref], {}, interlineaDePasaje(a.interlinea, false))] : [cita], {}, margenes);
