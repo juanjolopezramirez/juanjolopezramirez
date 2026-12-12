@@ -144,6 +144,14 @@ await parrafo.click(); await p.keyboard.press('Home'); await p.keyboard.press('C
 await p.keyboard.press('Alt+Shift+J'); await esperar(1500);
 verifica(!jesusAntes && await tiene('Las palabras de Jesús aparecen en rojo.'), 'con las primeras palabras de Jesus marcadas, sale su linea', { jesusAntes, r: await renglones() });
 verifica(await p.evaluate((s) => getComputedStyle(document.querySelector(`${s} .jesus`)).color, CAJA) === 'rgb(168, 42, 30)', 'en el mismo rojo del libro');
+/* Dios y el Espiritu Santo: cada uno suma su renglon, en su color */
+for (const tecla of ['D', 'E']) {
+  await p.keyboard.press('ArrowRight'); await p.keyboard.press('Control+Shift+ArrowRight'); await esperar(200);
+  await p.keyboard.press('Alt+Shift+' + tecla); await esperar(1500);
+}
+const aclara = await p.evaluate((s) => ['dios', 'jesus', 'espiritu'].map((k) => { const e = document.querySelector(`${s} .${k}`); return e ? [e.textContent, getComputedStyle(e).color] : null; }), CAJA);
+verifica(JSON.stringify(aclara) === JSON.stringify([['Las palabras de Dios aparecen en este color.', 'rgb(154, 75, 0)'], ['Las palabras de Jesús aparecen en rojo.', 'rgb(168, 42, 30)'], ['Las palabras del Espíritu Santo aparecen en este color.', 'rgb(29, 95, 168)']]), 'los creditos aclaran los tres colores', aclara);
+if (SHOTS) await p.locator(CAJA).first().screenshot({ path: `${SHOTS}/creditos-voces.png` });
 
 console.log('D. el bloque en otra pagina de diseño');
 await p.locator('[data-pestana="insertar"]').click(); await esperar(200);

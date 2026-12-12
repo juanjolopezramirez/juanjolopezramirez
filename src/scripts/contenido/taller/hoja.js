@@ -11,7 +11,7 @@ import { cadenaCss, contextosDeCabeza, lugaresDeCabeza, repartirCabeza } from '.
 import { familiaCss } from './fuentes.js';
 import { aNodos, propiosDe } from './TextoLibro.js';
 import { colorValido } from './marcas.js';
-import { PAPEL_BASE, TINTA_SOBRE_PDF, tonosDe, variablesDe } from './colores.js';
+import { PAPEL_BASE, TINTA_SOBRE_PDF, coloresDeVoces, tonosDe, variablesDe } from './colores.js';
 import { objeto } from '../comun.js';
 import { el } from './tipos/ayuda.js';
 import { FUENTE_HEBREO } from './tipos/pasaje.js';
@@ -197,8 +197,11 @@ const cssBaseDe = (letra, b, capital, conCapital, cita, hilo) => `.libro, .libro
 .libro .pasaje--hebreo blockquote { font: 1.25em/1.55 ${familiaCss(FUENTE_HEBREO)}; }
 /* Lo que dice Jesus (tipos/pasaje.js): el rojo que se lee sobre el papel de esa hoja (colores.js, tonosDe) */
 .libro .pasaje__jesus { color: var(--hoja-rojo, #a82a1e); }
-/* Y las que el autor marca a mano en su texto (nodos/jesus.js): el mismo rojo */
+/* Y las que el autor marca a mano en su texto (nodos/voces.js): el mismo rojo */
 .libro .jesus { color: var(--hoja-rojo, #a82a1e); }
+/* Dios y el Espiritu Santo, tambien a mano: cada uno con su color */
+.libro .dios { color: var(--hoja-dios, #9a4b00); }
+.libro .espiritu { color: var(--hoja-espiritu, #1d5fa8); }
 .libro hr { border: 0; border-top: 1px solid #888; margin: 1.4em 0; }
 .libro ul, .libro ol { margin: 0 0 .7em; padding-left: 1.4em; }
 .libro a { color: var(--hoja-enlace); }
@@ -230,7 +233,7 @@ const cssBaseDe = (letra, b, capital, conCapital, cita, hilo) => `.libro, .libro
 /* Para imprenta: el papel crece 9 pt (3,2 mm) por lado, y la caja del texto se queda donde estaba */
 const SANGRE_PT = 9, SANGRE_PX = 12;
 
-const fijas = (v, jesus = '') => Object.entries(variablesDe(v, jesus)).map(([k, x]) => `${k}: ${x};`).join(' ');
+const fijas = (v, voces) => Object.entries(variablesDe(v, voces)).map(([k, x]) => `${k}: ${x};`).join(' ');
 const nombre = (color) => color.slice(1);
 
 /* DONDE EMPIEZA LA CUENTA (Numeracion.js). Sin `cuenta` (la de siempre) nada cambia: counter(page) es el lugar de la hoja. Con
@@ -256,9 +259,9 @@ function cssImpresion(config, usados, cuenta = null) {
   const color3 = (x) => ['left', 'center', 'right'].map((l) => `@bottom-${l} { color: ${x}; }`).join(' ');
   /* Cada papel es una pagina con nombre: asi el color llega al borde, tambien por fuera del margen */
   const deCapitulos = [...usados.capitulos].map((x) => `@page cap-${nombre(x)} { background: ${x}; ${colorDeLetra(c, b.fuente) ? '' : color3(tonosDe(x).tinta)} }
-.capitulo.papel-${nombre(x)} { page: cap-${nombre(x)}; ${fijas(x, c.jesus.color)} }`).join('\n');
+.capitulo.papel-${nombre(x)} { page: cap-${nombre(x)}; ${fijas(x, coloresDeVoces(c))} }`).join('\n');
   const deLibres = [...usados.libres].map((x) => `@page libre-${nombre(x)} { margin: 0; background: ${x}; @bottom-center { content: none; } @bottom-left { content: none; } @bottom-right { content: none; } }
-.pag-libre.papel-${nombre(x)} { page: libre-${nombre(x)}; background: ${x}; ${fijas(x, c.jesus.color)} }`).join('\n');
+.pag-libre.papel-${nombre(x)} { page: libre-${nombre(x)}; background: ${x}; ${fijas(x, coloresDeVoces(c))} }`).join('\n');
   /* El lado sale de la misma tabla que usa la mesa: pagina 2 = izquierda, pagina 1 = derecha */
   const lado = { izq: 'left', centro: 'center', der: 'right' }, l = c.numeros.lugar;
   const reglas = l === 'pie-centro' ? `@page { ${numero('center')} }`
@@ -300,7 +303,7 @@ function cssImpresion(config, usados, cuenta = null) {
   return `${cssCuenta(cuenta)}@page { size: ${p.anchoPt + sPt * 2}pt ${p.altoPt + sPt * 2}pt; margin: ${p.mt + s}px ${p.mrImpresion + s}px ${p.mbImpresion + s}px ${p.ml + s}px; background: ${tono.papel}; }
 ${reglas}
 html, body { margin: 0; background: transparent; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.libro { width: ${p.ancho}px; ${fijas(tono.papel, c.jesus.color)} }
+.libro { width: ${p.ancho}px; ${fijas(tono.papel, coloresDeVoces(c))} }
 .capitulo { break-before: page; }
 .capitulo:first-child { break-before: auto; }
 ${CSS_FLUJO(p)}

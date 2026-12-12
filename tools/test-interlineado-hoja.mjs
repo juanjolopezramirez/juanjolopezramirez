@@ -47,9 +47,11 @@ await ok('un libro de antes da lo MISMO que origin/main 3395758 + resaltado: css
        Sin esas dos cosas, el CSS tiene que seguir dando EXACTAMENTE lo de antes. */
     const sinRojo = (css) => {
       const x = css.replace(/\n\/\* Lo que dice Jesus \(tipos\/pasaje\.js\)[^\n]*\n\.libro \.pasaje__jesus \{[^}\n]*\}/g, '')
-        .replace(/\n\/\* Y las que el autor marca a mano en su texto \(nodos\/jesus\.js\)[^\n]*\n\.libro \.jesus \{[^}\n]*\}/g, '')
-        .replace(/ --hoja-rojo: #[0-9a-f]{6};/g, '');
-      assert.ok(!x.includes('hoja-rojo') && !x.includes('jesus'), 'el rojo se quito entero');
+        .replace(/\n\/\* Y las que el autor marca a mano en su texto \(nodos\/voces\.js\)[^\n]*\n\.libro \.jesus \{[^}\n]*\}/g, '')
+        /* Desde 2026-12-12, tambien Dios y el Espiritu Santo */
+        .replace(/\n\/\* Dios y el Espiritu Santo, tambien a mano[^\n]*(\n\.libro \.(dios|espiritu) \{[^}\n]*\}){2}/g, '')
+        .replace(/ --hoja-(rojo|dios|espiritu): #[0-9a-f]{6};/g, '');
+      assert.ok(!/hoja-(rojo|dios|espiritu)|jesus/.test(x), 'el rojo se quito entero');
       return x;
     };
     assert.ok(cssLibro(m).includes('.libro .pasaje__jesus { color: var(--hoja-rojo'), 'la regla del rojo esta');

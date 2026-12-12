@@ -42,7 +42,8 @@ import { GuardadoDeObra } from './taller/GuardarObra.js';
 import { ratioDeHoja } from '../../../contenido/taller/RevisarPdf.js';
 import { icono } from './taller/iconos.js';
 import { familiaCss } from '../../../contenido/taller/fuentes.js';
-import { JESUS_MUESTRAS, RECIENTES_MAX, casiComoLaTinta, colorDeJesus, seAclaraEn, textosPocoVisibles, variablesDe } from '../../../contenido/taller/colores.js';
+import { VOCES_A_MANO } from '../../../contenido/taller/voces.js';
+import { RECIENTES_MAX, casiComoLaTinta, colorDeVoz, coloresDeVoces, seAclaraEn, textosPocoVisibles, variablesDe } from '../../../contenido/taller/colores.js';
 import { AL_FINAL, hojasDeIndice } from '../../../contenido/taller/IndiceLibro.js';
 import { armar } from '../../../contenido/taller/armar.js';
 import { estiloDeLomo } from '../../../contenido/taller/LomoLibro.js';
@@ -751,7 +752,7 @@ export class Taller extends Seccion {
       { nivel: 2, titulo: tx.muestraSub, ancla: 'cap-2' },
       { nivel: 1, titulo: tx.muestraDos, ancla: 'cap-3', rotulo: c.rotulo.ver ? `${tx.capitulo} 2` : '', orden: '2' }
     ];
-    const papel = variablesDe(c.papel, colorDeJesus(c));
+    const papel = variablesDe(c.papel, coloresDeVoces(c));
     for (const m of this.nodoMesa.querySelectorAll('[data-muestra]')) {
       const v = m.dataset.muestra, hoja = document.createElement('div');
       hoja.className = 'libro tal-plantilla__hoja';
@@ -951,7 +952,7 @@ export class Taller extends Seccion {
       l.append(Object.assign(document.createElement('span'), { textContent: etiqueta }), s.nodo);
       return [l, s];
     };
-    const libro = (cambiar) => (c) => { cambiar(c); this.guardarObra(); this.mesa.repintarHojas(); if (this.verNotaJesus) this.verNotaJesus(); };
+    const libro = (cambiar) => (c) => { cambiar(c); this.guardarObra(); this.mesa.repintarHojas(); if (this.verNotasVoz) this.verNotasVoz(); };
     const [cap, sCap] = selector(tx.colorCapitulo, this.mesa.activo ? this.mesa.activo.papel : '', (c) => this.ponerPapelCapitulo(c));
     this.colorCapitulo = sCap;
     const filas = [
@@ -959,26 +960,29 @@ export class Taller extends Seccion {
       ...[1, 2, 3].map((n) => selector(tx.niveles[`t${n}`], p().titulos[`t${n}`], libro((c) => { p().titulos[`t${n}`] = c; }))[0]),
       ...this.obra.fuentes.map((f) => selector(f, colorDeLetra(p(), f), libro((c) => { if (c) p().letras[f] = c; else delete p().letras[f]; }))[0])
     ];
-    /* LAS PALABRAS DE JESUS: su color en todo el libro (las marcadas a mano y el rojo de los pasajes cambian a la vez). «Automático»
-       = el rojo de siempre. Pasa por ConfigPagina: el color se valida otra vez, y sin color no se guarda nada. */
-    const nota = Object.assign(document.createElement('p'), { className: 'tal-colores__nota', textContent: tx.jesusSeAclara });
-    /* Tambien al cambiar un papel (el del libro, el de un capitulo): la nota dice si ALGUNO obliga a aclarar */
-    const verNota = this.verNotaJesus = () => { nota.hidden = !seAclaraEn(colorDeJesus(p()), this.papelesDelLibro()); };
-    const [filaJesus] = selector(tx.colorJesus, colorDeJesus(p()), (c) => {
-      this.obra.pagina = new ConfigPagina({ ...p().aDatos(), jesus: { color: c || '' } });
-      this.guardarObra();
-      this.mesa.repintarHojas();
-      verNota();
-    }, JESUS_MUESTRAS);
-    filaJesus.append(nota);
-    verNota();
-    filas.push(filaJesus);
+    /* LAS PALABRAS DE DIOS, DE JESUS Y DEL ESPIRITU (voces.js): su color en todo el libro (lo marcado a mano y, en Jesus, tambien los
+       pasajes). «Automático» = el de siempre. Pasa por ConfigPagina: el color se valida otra vez, y sin color no se guarda nada. */
+    const notas = VOCES_A_MANO.map(({ marca, muestras }) => {
+      const nota = Object.assign(document.createElement('p'), { className: 'tal-colores__nota', textContent: tx.vozSeAclara });
+      const [fila] = selector(tx.palabrasDe[marca], colorDeVoz(p(), marca), (c) => {
+        this.obra.pagina = new ConfigPagina({ ...p().aDatos(), [marca]: { color: c || '' } });
+        this.guardarObra();
+        this.mesa.repintarHojas();
+        this.verNotasVoz();
+      }, muestras);
+      fila.append(nota);
+      filas.push(fila);
+      return [marca, nota];
+    });
+    /* Tambien al cambiar un papel (el del libro, el de un capitulo): cada nota dice si ALGUNO obliga a aclarar */
+    this.verNotasVoz = () => { const papeles = this.papelesDelLibro(); for (const [marca, nota] of notas) nota.hidden = !seAclaraEn(colorDeVoz(p(), marca), papeles); };
+    this.verNotasVoz();
     this.m('[data-tal-colores]').replaceChildren(...filas);
     this.pintarLomo();
   }
 
-  /* Todos los papeles que usa el libro: el suyo, el de cada capitulo y el de cada pagina de diseño (para saber si el color de las
-     palabras de Jesus se aclara en alguno) */
+  /* Todos los papeles que usa el libro: el suyo, el de cada capitulo y el de cada pagina de diseño (para saber si el color de
+     quien habla se aclara en alguno) */
   papelesDelLibro() {
     const p = [this.obra.pagina.papel || '#ffffff'];
     for (const v of this.mesa ? this.mesa.vivos : []) {
@@ -1049,7 +1053,7 @@ export class Taller extends Seccion {
     v.pintarPapel();
     v.guardado.marcar();
     this.mesa.medir();
-    if (this.verNotaJesus) this.verNotaJesus();
+    if (this.verNotasVoz) this.verNotasVoz();
   }
 
   /* Los ultimos colores usados viajan con el libro. Se guardan juntos: escoger seguido no gasta una escritura por color. */
@@ -1270,8 +1274,8 @@ export class Taller extends Seccion {
       cred.sinAviso.length ? this.tx.credSinAviso.replace('{n}', cred.sinAviso.join(', ')) : '',
       cred.sinRojo ? this.tx.credSinRojo : '',
       tenues ? this.tx.colorPocoVisible.replace('{n}', String(tenues)) : '',
-      /* El color elegido para las palabras de Jesus casi no se distingue de la letra */
-      colorDeJesus(this.obra.pagina) && this.papelesDelLibro().some((x) => casiComoLaTinta(colorDeJesus(this.obra.pagina), x)) ? this.tx.jesusComoTinta : '',
+      /* El color elegido para quien habla casi no se distingue de la letra */
+      ...VOCES_A_MANO.map(({ marca }) => { const c = colorDeVoz(this.obra.pagina, marca); return c && this.papelesDelLibro().some((x) => casiComoLaTinta(c, x)) ? this.tx.vozComoTinta.replace('{voz}', this.tx.palabrasDe[marca]) : ''; }),
       llaves.length ? this.tx.llavesEnPdf.replace('{llaves}', llaves.map((x) => `{${x}}`).join(', ')) : '',
       alts ? this.tx.imagenesSinAlt.replace('{n}', String(alts)) : ''
     ].filter(Boolean).join(' ');

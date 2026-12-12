@@ -2,6 +2,7 @@
    se lea. Es pura: la usan la mesa y la hoja que se imprime, asi los dos lados dan el mismo color. */
 import { objeto } from '../comun.js';
 import { colorValido } from './marcas.js';
+import { VOCES_A_MANO } from './voces.js';
 
 export const PAPEL_BASE = '#ffffff';
 export const TINTA_SOBRE_PDF = '#111111';     // la letra automatica sobre un dibujo: el papel de atras no dice si es claro
@@ -32,14 +33,12 @@ export function tintaPara(papel) {
   return mejor || '#000000';
 }
 
-/* Lo que dice Jesus (biblia/rojo.js): el rojo de siempre sobre papel claro, uno suave sobre papel oscuro (los mismos del
-   lector). Si ninguno se lee sobre ese papel (un vino, un rojo), la tinta: mejor sin rojo que sin letra. */
-const ROJOS = ['#a82a1e', '#ff9c8f'];
-
-/* EL COLOR QUE EL AUTOR ELIGE PARA LAS PALABRAS DE JESUS (ConfigPagina → jesus.color; '' = el rojo de siempre, arriba). Cualquier
-   color: estas muestras son solo atajos. */
-export const JESUS_MUESTRAS = Object.freeze(['#c0392b', '#b3261e', '#9b1c1c', '#d64541', '#8b1e3f', '#7a1f2b', '#6d1a36']);
-export const colorDeJesus = (pagina) => colorValido(objeto(objeto(pagina).jesus).color);
+/* LOS COLORES DE QUIEN HABLA (voces.js): el que eligio el autor en ConfigPagina (dios.color, jesus.color, espiritu.color; '' = el de
+   siempre). El de siempre son dos tonos: uno sobre papel claro y otro, suave, sobre papel oscuro (los de Jesus, los mismos del
+   lector). Si ninguno se lee sobre ese papel (un vino, un rojo), la tinta: mejor sin color que sin letra. */
+export const colorDeVoz = (pagina, marca) => colorValido(objeto(objeto(pagina)[marca]).color);
+export const coloresDeVoces = (pagina) => Object.fromEntries(VOCES_A_MANO.map((v) => [v.marca, colorDeVoz(pagina, v.marca)]));
+const tonoDeVoz = (v, elegido, papel) => (colorValido(elegido) && legibleSobre(elegido, papel)) || v.tonos.find((t) => contraste(t, papel) >= LEGIBLE) || tintaPara(papel);
 
 const aHsl = (hex) => {
   const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
@@ -69,29 +68,29 @@ export function legibleSobre(color, papelColor) {
   return tintaPara(papel);
 }
 
-/* Las variables de estilo de una hoja de este papel. `jesus`: el color elegido para las palabras de Jesus ('' = el rojo de siempre). */
-export function tonosDe(color, jesus = '') {
+/* Las variables de estilo de una hoja de este papel. `voces`: los colores elegidos (coloresDeVoces); sin ellos, los de siempre. */
+export function tonosDe(color, voces = {}) {
   const papel = colorValido(color) || PAPEL_BASE, tinta = tintaPara(papel);
   return {
     papel, tinta,
     enlace: contraste(ENLACE, papel) >= LEGIBLE ? ENLACE : tinta,
-    rojo: (colorValido(jesus) && legibleSobre(jesus, papel)) || ROJOS.find((r) => contraste(r, papel) >= LEGIBLE) || tinta
+    ...Object.fromEntries(VOCES_A_MANO.map((v) => [v.marca, tonoDeVoz(v, objeto(voces)[v.marca], papel)]))
   };
 }
 
-export const variablesDe = (color, jesus = '') => {
-  const t = tonosDe(color, jesus);
-  return { '--hoja-papel': t.papel, '--hoja-tinta': t.tinta, '--hoja-enlace': t.enlace, '--hoja-rojo': t.rojo };
+export const variablesDe = (color, voces = {}) => {
+  const t = tonosDe(color, voces);
+  return { '--hoja-papel': t.papel, '--hoja-tinta': t.tinta, '--hoja-enlace': t.enlace, ...Object.fromEntries(VOCES_A_MANO.map((v) => [v.variable, t[v.marca]])) };
 };
 
 /* ¿Algun papel de estos obliga a cambiar el color elegido? (para decirlo debajo de la fila del color) */
-export const seAclaraEn = (jesus, papeles) => {
-  const c = colorValido(jesus);
+export const seAclaraEn = (color, papeles) => {
+  const c = colorValido(color);
   return !!c && papeles.some((p) => legibleSobre(c, p) !== c);
 };
 /* ¿El color elegido casi no se distingue de la tinta de ese papel? (un casi negro sobre blanco): aviso al sacar el PDF */
-export const casiComoLaTinta = (jesus, papelColor) => {
-  const c = colorValido(jesus);
+export const casiComoLaTinta = (color, papelColor) => {
+  const c = colorValido(color);
   if (!c) return false;
   const t = parseInt(tintaPara(colorValido(papelColor) || PAPEL_BASE).slice(1), 16), x = parseInt(legibleSobre(c, papelColor).slice(1), 16);
   return Math.hypot((t >> 16) - (x >> 16), ((t >> 8) & 255) - ((x >> 8) & 255), (t & 255) - (x & 255)) < 48;

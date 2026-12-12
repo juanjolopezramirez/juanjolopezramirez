@@ -6,6 +6,7 @@ import { esRutaImagenLibro, objeto, tiene } from '../comun.js';
 import { nombreDeFuente, FUENTES_MAX } from './fuentes.js';
 import { colorValido } from './marcas.js';
 import { RECIENTES_MAX } from './colores.js';
+import { MARCAS_DE_VOZ } from './voces.js';
 import { textoIndice, TITULO_INDICE_MAX, PALABRA_MAX, PLANTILLAS } from './IndiceLibro.js';
 import { limpiarLomo } from './LomoLibro.js';
 import { limpiarAviso } from './AvisoLibro.js';
@@ -164,9 +165,9 @@ export class ConfigPagina {
     this.letras = letrasValidas(o.letras);
     this.titulos = Object.fromEntries(['t1', 't2', 't3'].map((k) => [k, colorValido(objeto(o.titulos)[k])]));
     this.colores = (Array.isArray(o.colores) ? o.colores : []).map(colorValido).filter(Boolean).slice(0, RECIENTES_MAX);
-    /* El color de las palabras de Jesus (marcadas a mano y el rojo de los pasajes; colores.js → tonosDe). '' = el rojo de siempre,
+    /* El color de las palabras de cada voz (voces.js; el de Jesus es tambien el de los pasajes; colores.js → tonosDe). '' = el de siempre,
        y entonces no se escribe: un libro de antes guarda exactamente lo mismo. */
-    this.jesus = { color: colorValido(objeto(o.jesus).color) };
+    for (const k of MARCAS_DE_VOZ) this[k] = { color: colorValido(objeto(o[k]).color) };
     this.cuerpo = {
       fuente: nombreDeFuente(c.fuente) ? c.fuente : 'Young Serif',
       tamanoPt: mm(c.tamanoPt, 4, 72, 11),
@@ -275,7 +276,7 @@ export class ConfigPagina {
       anchoMm: this.anchoMm, altoMm: this.altoMm, margenes: { ...this.margenes }, numeros: { ...this.numeros }, enLibres: this.enLibres, numeracion: { ...this.numeracion }, indice: { ...this.indice, imagen: { ...this.indice.imagen }, negrita: { ...this.indice.negrita } }, cuerpo: { ...this.cuerpo }, renglones: this.renglones,
       rotulo: { ...this.rotulo }, cabeza: { ...this.cabeza, partes: { ...this.cabeza.partes }, lados: { izquierda: copiaLados(this.cabeza.lados.izquierda), derecha: copiaLados(this.cabeza.lados.derecha) } }, autor: this.autor, portada: this.portada, imprenta: this.imprenta, lomo: { ...this.lomo, tapas: { ...this.lomo.tapas }, ...(this.lomo.imagen ? { imagen: { ...this.lomo.imagen } } : {}) }, aviso: { ...this.aviso }, apertura: { ...this.apertura }, papel: this.papel, letras: { ...this.letras }, titulos: { ...this.titulos }, colores: [...this.colores],
       capital: { ...this.capital }, cita: { ...this.cita }, notas: { ...this.notas, colores: copiaColores(this.notas.colores) },
-      ...(this.jesus.color ? { jesus: { color: this.jesus.color } } : {})
+      ...Object.fromEntries(MARCAS_DE_VOZ.filter((k) => this[k].color).map((k) => [k, { color: this[k].color }]))
     };
   }
 }

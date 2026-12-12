@@ -4,9 +4,9 @@
 import { enlaceSeguro, objeto } from '../comun.js';
 import { nombreDeFuente } from './fuentes.js';
 import { enlaceDeMarca, esMarcaNota, marcaLimpia } from './notasLibro.js';
+import { esMarcaDeVoz } from './voces.js';
 
-/* `jesus`: las palabras de Jesus en rojo, marcadas a mano (panel/dev/taller/nodos/jesus.js) */
-const SIMPLES = new Set(['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'jesus']);
+const SIMPLES = new Set(['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript']);
 
 export function colorValido(v) {
   if (typeof v !== 'string') return '';
@@ -30,6 +30,8 @@ export function limpiarMarcas(lista) {
   for (const m of Array.isArray(lista) ? lista : []) {
     const o = objeto(m);
     if (SIMPLES.has(o.type)) salida.push({ type: o.type });
+    /* Quien habla, marcado a mano (voces.js): uno solo por trozo */
+    else if (esMarcaDeVoz(o.type)) { if (!salida.some((x) => esMarcaDeVoz(x.type))) salida.push({ type: o.type }); }
     else if (o.type === 'link') {
       const href = objeto(o.attrs).href;
       if (enlaceSeguro(href) && !salida.some((x) => esMarcaNota(x.type))) salida.push({ type: 'link', attrs: { href } });

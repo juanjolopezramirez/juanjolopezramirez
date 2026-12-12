@@ -16,7 +16,8 @@ import { FIGURA_NUEVA } from '../../../../contenido/taller/Figuras.js';
 import { AL_FINAL, debeFijarPortada, entradasDe, hayPortada, hojasDeIndice, lugarDelIndice as lugarDelIndiceDe, conMinis, opcionesDeIndice as opcionesDe, palabraLimpia, PALABRA_MAX, ROLES, rolLimpio, rotulosDe, tituloDeIndice } from '../../../../contenido/taller/IndiceLibro.js';
 import { grupoDe, gruposDe, planCambio } from '../../../../contenido/taller/OrigenPdf.js';
 import { contextosDeCabeza, lugaresDeCabeza } from '../../../../contenido/taller/CabezaLibro.js';
-import { VARIABLES_HOJA, colorDeJesus, variablesDe } from '../../../../contenido/taller/colores.js';
+import { MARCAS_DE_VOZ } from '../../../../contenido/taller/voces.js';
+import { VARIABLES_HOJA, coloresDeVoces, variablesDe } from '../../../../contenido/taller/colores.js';
 import { cuentaDeHojas, HOJA_MAX, paraImpresion } from '../../../../contenido/taller/Numeracion.js';
 import { bordesDeBloque, marcasDe, trBlanca, trCreditos, trMarcas } from './Varias.js';
 import { nuevoId } from './HojaLibre.js';
@@ -137,7 +138,7 @@ export class Mesa {
     const p = this.px, s = this.raiz.style;
     for (const [k, v] of Object.entries({ W: p.W, H: p.H, mt: p.mt, mb: p.mb, ml: p.ml, mr: p.mr, gap: p.gap, ancho: p.ancho, alto: p.alto })) s.setProperty(`--${k}`, `${v}px`);
     s.setProperty('--salto', `${p.mt + p.mb + p.gap}px`);
-    for (const [k, v] of Object.entries(variablesDe(this.obra().pagina.papel, colorDeJesus(this.obra().pagina)))) s.setProperty(k, v);
+    for (const [k, v] of Object.entries(variablesDe(this.obra().pagina.papel, coloresDeVoces(this.obra().pagina)))) s.setProperty(k, v);
     /* El numero de pagina con la letra y la tinta del PDF (sin tinta propia, la del papel de cada hoja) */
     const c = new ConfigPagina(this.obra().pagina);
     s.setProperty('--pie-letra', familiaCss(c.cuerpo.fuente));
@@ -334,15 +335,14 @@ export class Mesa {
   /* ---- La pagina de creditos ---- */
   /* Lo que sus frases necesitan del libro, tal como esta ahora en la mesa. Cada capitulo se mira una vez mientras no cambie. */
   creditos() {
-    const obra = this.obra(), idioma = obra.idioma, uso = { notas: false, jesus: false };
+    const obra = this.obra(), idioma = obra.idioma, uso = {};
     this.usos = this.usos || new WeakMap();
     for (const v of this.vivos) {
       if (!v.editor) continue;
       const doc = v.editor.state.doc, ya = this.usos.get(doc);
       const u = ya && ya.idioma === idioma ? ya : { idioma, ...usoBiblico([doc.toJSON()], idioma) };
       if (u !== ya) this.usos.set(doc, u);
-      uso.notas = uso.notas || u.notas;
-      uso.jesus = uso.jesus || u.jesus;
+      for (const k of ['notas', ...MARCAS_DE_VOZ]) uso[k] = uso[k] || u[k];
     }
     return contextoDeCreditos(obra, uso);
   }

@@ -11,7 +11,7 @@ const POR_FILA = 8;
 const BORDE = 8, SEPARA = 6;
 
 export class SelectorColor {
-  /* `muestras`: las del papel si no se dicen (las palabras de Jesus traen las suyas, colores.js → JESUS_MUESTRAS) */
+  /* `muestras`: las del papel si no se dicen (quien habla trae las suyas, contenido/taller/voces.js) */
   constructor({ tx, etiqueta, valor = '', recientes = () => [], alCambiar, automatico = true, muestras = MUESTRAS }) {
     Object.assign(this, { tx, etiqueta, valor, recientes, alCambiar, automatico, muestras });
     this.cuadro = 0;

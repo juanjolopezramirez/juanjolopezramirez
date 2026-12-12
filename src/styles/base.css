@@ -5228,8 +5228,9 @@ main:has(> .camino:last-child) + .site-footer .site-footer__meta { color: rgb(24
   --l-tenue: #B9C2B6;                       /* letra de segundo orden */
   --l-luz: #FFF6DC;                         /* la luz del cielo del filtro: casi blanca, tibia (de dia, la tinta) */
   --l-brillo: rgb(255 246 220 / .7);        /* su resplandor (de dia, ninguno) */
-  --l-jesus: #FF9C8F; --l-jesus-brillo: rgb(255 156 143 / .6);   /* la cruz de «Palabras de Jesús»: el rojo de la hoja de la nota, claro de noche (con su resplandor), hondo de dia */
-  --l-jesus-lleno: #A82A1E;                 /* la misma, sobre el boton «Filtrar» lleno de tinta */
+  /* «¿Quién habla?»: la brasa de la zarza, el rojo de la hoja de la nota y el cielo de la paloma; claros de noche, hondos de dia */
+  --l-dios: #FFB257; --l-jesus: #FF9C8F; --l-espiritu: #8FC4FF;
+  --l-dios-lleno: #9A4B00; --l-jesus-lleno: #A82A1E; --l-espiritu-lleno: #1D5FA8;   /* los mismos, sobre el boton «Filtrar» lleno de tinta */
   --l-polvo: .55;                           /* lo mas que brilla el polvo de estrellas */
   --l-oro: var(--ring-300);                 /* el oro que marca: fino sobre oscuro, hondo sobre claro */
   --l-mal: #E58A6B;                         /* «ese numero no»: un barro claro sobre el pinar (5.9:1), hondo sobre el papel */
@@ -5246,7 +5247,7 @@ main:has(> .camino:last-child) + .site-footer .site-footer__meta { color: rgb(24
 }
 /* El tema claro: el mismo mecanismo que el resto del sitio (tokens.css). Elegir oscuro gana siempre. */
 html[data-tema="claro"] .book-panel[data-lector] {
-  --l-jesus: #A82A1E; --l-jesus-brillo: rgb(168 42 30 / 0); --l-jesus-lleno: #FF9C8F;
+  --l-jesus: #A82A1E; --l-jesus-lleno: #FF9C8F; --l-dios: #9A4B00; --l-dios-lleno: #FFB257; --l-espiritu: #1D5FA8; --l-espiritu-lleno: #8FC4FF;
   --l-luz: #16231A; --l-brillo: rgb(22 35 26 / 0); --l-polvo: .12;
   --l-fondo: #E7E4DB; --l-tinta: #16231A; --l-sobre: #F4F2EC; --l-noche: #F6F3EA;
   --l-hilo: rgb(22 35 26 / .18); --l-velo: rgb(22 35 26 / .07); --l-velo-2: rgb(22 35 26 / .14);
@@ -5255,7 +5256,7 @@ html[data-tema="claro"] .book-panel[data-lector] {
 }
 @media (prefers-color-scheme: light) {
   html:not([data-tema="oscuro"]) .book-panel[data-lector] {
-    --l-jesus: #A82A1E; --l-jesus-brillo: rgb(168 42 30 / 0); --l-jesus-lleno: #FF9C8F;
+    --l-jesus: #A82A1E; --l-jesus-lleno: #FF9C8F; --l-dios: #9A4B00; --l-dios-lleno: #FFB257; --l-espiritu: #1D5FA8; --l-espiritu-lleno: #8FC4FF;
     --l-luz: #16231A; --l-brillo: rgb(22 35 26 / 0); --l-polvo: .12;
     --l-fondo: #E7E4DB; --l-tinta: #16231A; --l-sobre: #F4F2EC; --l-noche: #F6F3EA;
     --l-hilo: rgb(22 35 26 / .18); --l-velo: rgb(22 35 26 / .07); --l-velo-2: rgb(22 35 26 / .14);
@@ -5686,10 +5687,17 @@ button.lector__idioma-actual:hover, .lector__idioma-actual[aria-expanded="true"]
 }
 .book-panel[data-lector] .lector__filtrar:hover { border-color: color-mix(in srgb, var(--l-tinta) 55%, transparent); }
 .lector__filtrar svg { flex: none; width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
-/* con «Palabras de Jesús», la cruz en vez del embudo */
-.lector__filtrar .lector__cruz, .lector__filtrar[data-jesus] svg:not(.lector__cruz) { display: none; }
-.lector__filtrar[data-jesus] .lector__cruz { display: block; color: var(--l-jesus-lleno); }
-.lector__filtrar span { overflow: hidden; text-overflow: ellipsis; }
+/* con «¿Quién habla?», su dibujo (o los suyos) en vez del embudo, y dos renglones: de quien son las palabras y, debajo, el lugar */
+.lector__filtrar-voces { display: none; flex: none; gap: .15rem; }
+.lector__filtrar:is([data-q*="d"], [data-q*="j"], [data-q*="e"]) > svg { display: none; }
+.lector__filtrar:is([data-q*="d"], [data-q*="j"], [data-q*="e"]) .lector__filtrar-voces { display: flex; }
+.lector__filtrar .voz { display: none; width: 1.35rem; height: 1.35rem; stroke: var(--voz); stroke-width: 1.9; }
+.lector__filtrar[data-q*="d"] .voz--d, .lector__filtrar[data-q*="j"] .voz--j, .lector__filtrar[data-q*="e"] .voz--e { display: block; }
+.lector__filtrar { --l-dios: var(--l-dios-lleno); --l-jesus: var(--l-jesus-lleno); --l-espiritu: var(--l-espiritu-lleno); }
+.lector__filtrar-t { min-width: 0; display: grid; line-height: 1.2; text-align: left; }
+.lector__filtrar-t > b, .lector__filtrar-lugar { overflow: hidden; text-overflow: ellipsis; font-weight: inherit; }
+.lector__filtrar-t > b ~ .lector__filtrar-lugar { font-size: .74rem; opacity: .78; }
+.lector__filtrar-t > b ~ .lector__filtrar-lugar small { font-size: inherit; opacity: 1; }
 .lector__filtrar small { font-size: .74rem; font-weight: 700; opacity: .7; }
 .book-panel[data-lector] .lector__filtrar[data-puesto] { border-color: var(--l-tinta); background: var(--l-tinta); color: var(--l-noche); }
 .book-panel[data-lector] .lector__filtrar-quita {
@@ -5868,30 +5876,92 @@ html[data-tema="claro"] :is(.lector__cielo-t small, .lector__parte-de, .lector__
 }
 .lector__parte-barra { grid-column: 1 / -1; position: relative; height: 3px; margin-top: .3rem; border-radius: 3px; background: color-mix(in srgb, var(--l-tinta) 10%, transparent); }
 .lector__parte-barra i { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: color-mix(in srgb, var(--l-luz) 70%, transparent); }
-/* Abajo: «Palabras de Jesús» en su propia fila; despues «Ver todo» y «Ver N referencias» (lleno de luz) */
+/* Abajo: «¿Quién habla?» en su propia fila; despues «Ver todo» y «Ver N referencias» (lleno de luz) */
 .lector__cielo-pie {
   position: relative; display: flex; flex-wrap: wrap; gap: .6rem;
   padding: .75rem 1rem calc(.85rem + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--l-hilo);
   background: color-mix(in srgb, var(--l-fondo) 72%, transparent); backdrop-filter: blur(6px);
 }
-.book-panel[data-lector] .lector__jesus {
-  flex: 1 0 100%; display: flex; align-items: center; gap: .7rem;
-  min-height: 3rem; padding: 0 .95rem; border: 1px solid color-mix(in srgb, var(--l-jesus) 34%, transparent); border-radius: 14px;
+/* «¿QUIÉN HABLA?»: un boton con las tres personas que, al abrirse, las muestra grandes encima. Cada una con su color. */
+.lector__habla { flex: 1 0 100%; display: flex; flex-direction: column; min-width: 0; }
+.lector__habla[hidden] { display: none; }
+.book-panel[data-lector] .lector__habla-b {
+  display: flex; align-items: center; gap: .7rem; min-height: 3rem; padding: 0 .95rem; border: 1px solid var(--l-riel); border-radius: 14px;
   background: transparent; color: var(--l-tinta); text-align: left;
   font-family: var(--l-filtro-letra); font-size: .93rem; font-weight: 700;
   transition: background-color .25s var(--ease), border-color .25s var(--ease);
 }
-.book-panel[data-lector] .lector__jesus[hidden] { display: none; }
-.lector__jesus .lector__cruz {
-  flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: var(--l-jesus); stroke-width: 1.8; stroke-linecap: round;
-  filter: drop-shadow(0 0 4px var(--l-jesus-brillo)); transition: filter .35s var(--ease);
+.book-panel[data-lector] .lector__habla-b:hover { border-color: color-mix(in srgb, var(--l-tinta) 50%, transparent); }
+.lector__habla-i { flex: none; display: flex; gap: .3rem; }
+.lector__habla-i .voz { width: 1.4rem; height: 1.4rem; }
+/* elegido alguien, solo se ven los suyos */
+.lector__habla-b:is([data-q*="d"], [data-q*="j"], [data-q*="e"]) .voz { display: none; }
+.lector__habla-b[data-q*="d"] .voz--d, .lector__habla-b[data-q*="j"] .voz--j, .lector__habla-b[data-q*="e"] .voz--e { display: block; }
+.lector__habla-punta { flex: none; margin-left: auto; width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s var(--l-sale); }
+.lector__habla-b[aria-expanded="true"] .lector__habla-punta { transform: rotate(180deg); }
+.lector__voces { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .34s var(--l-sale), visibility 0s; }
+.lector__voces[inert] { grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .22s var(--l-sale), visibility 0s .22s; }
+.lector__voces-fila { min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.lector__voces-fila::after { content: ""; grid-column: 1 / -1; height: .1rem; }
+.book-panel[data-lector] .lector__voz {
+  display: grid; justify-items: center; align-content: start; gap: .15rem; min-width: 0; padding: .6rem .3rem .65rem;
+  border: 1px solid color-mix(in srgb, var(--voz) 32%, transparent); border-radius: 14px; background: transparent; color: var(--l-tinta);
+  font-family: var(--l-filtro-letra); font-size: .8rem; text-align: center;
+  transition: background-color .25s var(--ease), border-color .25s var(--ease);
 }
-.lector__jesus small { margin-left: auto; font-size: .82rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--l-tenue); }
-.book-panel[data-lector] .lector__jesus:hover { border-color: color-mix(in srgb, var(--l-jesus) 60%, transparent); }
-.book-panel[data-lector] .lector__jesus[aria-pressed="true"] { border-color: var(--l-jesus); background: color-mix(in srgb, var(--l-jesus) 14%, transparent); }
-.lector__jesus[aria-pressed="true"] .lector__cruz { stroke-width: 2.2; filter: drop-shadow(0 0 9px var(--l-jesus-brillo)); }
-.lector__jesus[aria-pressed="true"] small { color: inherit; }
+.voz--d, .lector__voz[data-v="d"] { --voz: var(--l-dios); }
+.voz--j, .lector__voz[data-v="j"] { --voz: var(--l-jesus); }
+.voz--e, .lector__voz[data-v="e"] { --voz: var(--l-espiritu); }
+.lector__voz b { font-weight: 700; line-height: 1.2; }
+.lector__voz small { font-size: .76rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--l-tenue); }
+.book-panel[data-lector] .lector__voz:hover:not(:disabled) { border-color: color-mix(in srgb, var(--voz) 62%, transparent); }
+.book-panel[data-lector] .lector__voz[aria-pressed="true"] { border-color: var(--voz); background: color-mix(in srgb, var(--voz) 15%, transparent); }
+.lector__voz[aria-pressed="true"] small { color: inherit; }
+.book-panel[data-lector] .lector__voz:disabled { opacity: .4; }
+.lector__voz-luz { position: relative; display: grid; place-items: center; width: 2.9rem; height: 2.9rem; }
+.lector__voz-luz::before { content: ""; position: absolute; inset: -.5rem; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--voz) 42%, transparent), transparent); opacity: 0; transition: opacity .4s var(--ease); }
+.lector__voz[aria-pressed="true"] .lector__voz-luz::before { opacity: .75; }
+.lector__voz-luz .voz { position: relative; width: 2.6rem; height: 2.6rem; }
+/* Un telefono acostado: cada persona en un renglon, para que el resto del cielo se siga viendo */
+@media (max-height: 460px) {
+  .book-panel[data-lector] .lector__voz { grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: start; gap: 0 .35rem; min-height: var(--l-toque); padding: .3rem .4rem; text-align: left; }
+  .lector__voz-luz { grid-row: 1 / span 2; width: 1.6rem; height: 1.6rem; }
+  .lector__voz-luz .voz { width: 1.5rem; height: 1.5rem; }
+  .lector__voz b { font-size: .72rem; }
+}
+/* Los dibujos (Voz.astro): un trazo del color de cada uno. Las ramas de la zarza, en la tinta: el fuego no las toca. */
+.voz { display: block; fill: none; stroke: var(--voz); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.voz__ramas { stroke: color-mix(in srgb, currentColor 72%, transparent); }
+.voz__llama { transform-origin: 12px 21px; fill: transparent; transition: fill .4s var(--ease); }
+.lector__voz[aria-pressed="true"] .voz__llama, .lector__habla-b[data-q*="d"] .voz__llama, .lector__filtrar .voz__llama { fill: color-mix(in srgb, var(--voz) 26%, transparent); }
+.voz__ave { transform-origin: 12px 12px; }
+.voz__ala { transform-origin: 11px 12.5px; }
+/* AL ELEGIR A ALGUIEN, una sola vez (site.js, encender): la cruz se traza; la zarza crece y prende, y queda encendida; la paloma baja
+   batiendo las alas. La luz llega con cada una. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-enciende] .voz__palo, [data-enciende] .voz__travesano { stroke-dasharray: 1 2; animation: vozTraza .42s var(--l-sale) both; }
+  [data-enciende] .voz__travesano { animation-delay: .3s; animation-duration: .36s; }
+  [data-enciende] .voz__ramas path { stroke-dasharray: 1 2; animation: vozTraza .34s var(--l-sale) both; }
+  [data-enciende] .voz__ramas path:nth-child(n + 2) { animation-delay: .14s; }
+  [data-enciende] .voz__ramas path:nth-child(n + 4) { animation-delay: .26s; }
+  [data-enciende] .voz__llama { animation: vozPrende 1.15s .3s cubic-bezier(.3, .7, .3, 1) both; }
+  [data-enciende] .voz__ave { animation: vozBaja .95s cubic-bezier(.22, .8, .3, 1) both; }
+  [data-enciende] .voz__ala { animation: vozAletea .3s 3 ease-in-out both; }
+  [data-enciende] .lector__voz-luz::before { animation: vozLuz 1.1s .35s var(--l-sale) both; }
+}
+@keyframes vozTraza { from { stroke-dashoffset: 1.02; } to { stroke-dashoffset: 0; } }
+@keyframes vozPrende {
+  0% { opacity: 0; transform: scale(.55, .12); }
+  34% { opacity: 1; transform: scale(1.04, 1.14); }
+  50% { transform: scale(.95, .93) skewX(4deg); }
+  66% { transform: scale(1.03, 1.08) skewX(-3deg); }
+  82% { transform: scale(.98, .97) skewX(1.5deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes vozBaja { 0% { opacity: 0; transform: translate(7px, -13px) rotate(-14deg); } 35% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes vozAletea { 0%, 100% { transform: none; } 50% { transform: scaleY(.35) skewX(-14deg); } }
+@keyframes vozLuz { from { opacity: 0; transform: scale(.5); } 45% { opacity: 1; transform: scale(1.15); } to { opacity: .75; transform: none; } }
 .book-panel[data-lector] .lector__cielo-todo,
 .book-panel[data-lector] .lector__cielo-ver { min-height: 3rem; border-radius: 999px; font-family: var(--l-filtro-letra); font-size: .88rem; font-weight: 700; transition: background-color .2s var(--ease), box-shadow .2s var(--ease); }
 .book-panel[data-lector] .lector__cielo-todo { padding: 0 1.1rem; border: 1px solid var(--l-riel); background: transparent; color: var(--l-tinta); }
@@ -6301,7 +6371,7 @@ html[data-tema="claro"] .book-panel[data-lector] {
   .book-panel[data-lector] .lector__cielo, .lector__mapa-g, .lector__estrella::before, .book-panel[data-lector] .lector__cielo-t,
   .lector__hoja li button.lector__parte, .lector__mapa-fila, .lector__mapa-globo, .lector__mapa-fam, .lector__mapa-lectura,
   .lector__mapa-nombre, .lector__mapa-fam-n, .lector__mapa-corchete, .lector__mapa-fam-c,
-  .book-panel[data-lector] .lector__jesus, .lector__jesus .lector__cruz { transition: none; }
+  .book-panel[data-lector] .lector__habla-b, .lector__habla-punta, .book-panel[data-lector] .lector__voces, .book-panel[data-lector] .lector__voz, .lector__voz-luz::before, .voz__llama { transition: none; }
   .lector__cielo-polvo i { animation: none; opacity: calc(var(--l-polvo) * .5); }
   .lector__nota-cargando, .flip__copiado { animation: none; }
   .flip__boton-cara, .flip__boton-papel, .flip__boton-foto { transition: none; }

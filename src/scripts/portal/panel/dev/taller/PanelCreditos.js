@@ -3,7 +3,7 @@
 
    Cada frase trae de fondo la que el Taller escribe sola: vacia, sale esa; escrita, manda la del autor. El autor del libro es uno
    solo (Diseño → Encabezado): cambiarlo aqui lo cambia en todo el libro. */
-import { ANIO_MAX, ANIO_MIN, AVISO_MAX, avisoDeBiblia, BIBLIAS, BIBLIAS_MAX, conEstiloDeParte, DATOS, estiloPuesto, FRASES, fraseDe, LICENCIAS, partesDeCreditos, revisarIsbn, topeDe } from '../../../../contenido/taller/Creditos.js';
+import { ANIO_MAX, ANIO_MIN, AVISO_MAX, avisoDeBiblia, BIBLIAS, BIBLIAS_MAX, conEstiloDeParte, DATOS, estiloPuesto, FRASES, fraseDe, LICENCIAS, partesDeCreditos, revisarIsbn, sinColorPropio, topeDe } from '../../../../contenido/taller/Creditos.js';
 import { AUTOR_MAX } from '../../../../contenido/taller/CabezaLibro.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
@@ -62,7 +62,7 @@ function letraDeCreditos(p, o, v, ctx, hoy) {
   barra.append(grupo);
 
   const hijos = [crear('p', 'tal-ayuda', tx.credLetraAyuda), cual, fuente, barra];
-  if (parte === 'jesus') hijos.push(crear('p', 'tal-ayuda', tx.credLetraJesus));
+  if (sinColorPropio(parte)) hijos.push(crear('p', 'tal-ayuda', tx.credLetraVoz));
   else hijos.push(p.color(tx.colorLetra, e.color || '', (c) => cambiar({ color: c || undefined })));
   if (Object.keys(e).length) hijos.push(p.accion(tx.credQuitarLetra, () => v.cambiar(conEstiloDeParte(hoy(), p.parteCreditos, null))));
   return p.pliegue(tx.credLetra, hijos);
@@ -116,7 +116,8 @@ export function camposDeCreditos(p, o, v) {
   /* ---- Las frases: encendida o no, y la suya si la quiere ---- */
   l.append(p.pliegue(tx.credFrases, [crear('p', 'tal-ayuda', tx.credFrasesAyuda), ...FRASES.map((k) => {
     const caja = crear('div', 'tal-cred__frase'), puesta = o.lineas.includes(k);
-    caja.append(p.par(tx.credNombres[k], puesta, (s) => v.cambiar({ lineas: s ? [...hoy().lineas, k] : hoy().lineas.filter((x) => x !== k) }), 'checkbox'));
+    /* la de Jesus enciende la aclaracion de los tres colores; su texto es solo el de Jesus */
+    caja.append(p.par(k === 'jesus' ? tx.credColores : tx.credNombres[k], puesta, (s) => v.cambiar({ lineas: s ? [...hoy().lineas, k] : hoy().lineas.filter((x) => x !== k) }), 'checkbox'));
     if (puesta) caja.append(area(tx.credNombres[k], `credito:${k}`, o.textos[k] || '', fraseDe(k, o, ctx) || tx.credAunNo[k] || '', topeDe(k), k === 'edicion' ? 1 : k === 'titulo' ? 2 : 3, ponerTexto(k)));
     return caja;
   })]));

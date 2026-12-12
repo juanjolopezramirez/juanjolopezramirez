@@ -8,6 +8,9 @@
      elija; doble clic (o Mayús+Enter) lo deja puesto hasta Escape o un clic mas. Cada pegada es un solo paso de Ctrl+Z.
      Que se copia: estiloCopiado.js. Sin dependencias nuevas: la burbuja se pone sola con el rectangulo de la seleccion. */
 import { closeHistory } from '@tiptap/pm/history';
+import { TRAZOS_VOZ } from '../../../../../data/trazosVoz.js';
+import { VOCES_A_MANO } from '../../../../contenido/taller/voces.js';
+import { alternarVoz } from './nodos/voces.js';
 import { MARCAS_DE_ESTILO, bloqueEntero, bloquePintado, capturarEstilo, ordenDeNotas } from '../../../../contenido/taller/estiloCopiado.js';
 
 const AIRE = 8;
@@ -16,14 +19,12 @@ const ESPERA_TACTIL_MS = 550;
 export const TRAZO_RODILLO = 'M3.5 2.5h8a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-2a1 1 0 0 1 1-1ZM12.5 4.5h1.25v3.75H8v2.25M7 10.5h2v3.5H7Z';
 const SVG = 'http://www.w3.org/2000/svg';
 
-function icono(d) {
+function icono(trazos, caja = 16) {
   const s = document.createElementNS(SVG, 'svg');
   s.setAttribute('class', 'tal-svg');
-  s.setAttribute('viewBox', '0 0 16 16');
+  s.setAttribute('viewBox', `0 0 ${caja} ${caja}`);
   s.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS(SVG, 'path');
-  p.setAttribute('d', d);
-  s.append(p);
+  for (const d of [trazos].flat(2)) { const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); s.append(p); }
   return s;
 }
 const boton = (clase, texto) => { const b = document.createElement('button'); b.type = 'button'; b.className = clase; if (texto) b.textContent = texto; return b; };
@@ -81,13 +82,26 @@ export class Burbuja {
     this.rodillo.setAttribute('aria-label', tx.bbRodillo);
     this.rodillo.setAttribute('aria-pressed', 'false');
     this.rodillo.title = tx.bbRodilloAyuda;
-    /* Las palabras de Jesus, a mano (nodos/jesus.js): pone o quita el rojo de lo elegido. Puesto en todo lo elegido, se ve apretado. */
-    this.bJesus = boton('tal-burbuja__b tal-burbuja__jesus', tx.bbJesus || 'Palabras de Jesús');
-    this.bJesus.setAttribute('aria-pressed', 'false');
-    this.bJesus.setAttribute('aria-keyshortcuts', 'Alt+Shift+J');
-    this.bJesus.title = tx.bbJesusAyuda || '';
-    this.bJesus.addEventListener('click', () => this.alternarJesus());
-    c.append(this.bDef, this.bCita, this.bJesus, this.sep, this.rodillo);
+    /* Quien habla, a mano (nodos/voces.js): la zarza, la cruz y la paloma. Cada una pone o quita su color en lo elegido; puesta en todo
+       lo elegido, se ve apretada, y poner una quita la otra. */
+    this.voces = document.createElement('span');
+    this.voces.className = 'tal-burbuja__voces';
+    this.voces.setAttribute('role', 'group');
+    this.voces.setAttribute('aria-label', tx.bbVoces);
+    this.bVoz = VOCES_A_MANO.map(({ marca, letra }) => {
+      const b = boton('tal-burbuja__b tal-burbuja__voz');
+      b.dataset.voz = marca;
+      b.append(icono(Object.values(TRAZOS_VOZ[letra]), 24));
+      b.setAttribute('aria-label', tx.palabrasDe[marca]);
+      b.setAttribute('aria-pressed', 'false');
+      b.setAttribute('aria-keyshortcuts', `Alt+Shift+${letra.toUpperCase()}`);
+      b.title = `${tx.palabrasDe[marca]} (Alt+Mayús+${letra.toUpperCase()})`;
+      b.addEventListener('click', () => this.alternarVoz(marca));
+      return b;
+    });
+    this.voces.append(...this.bVoz);
+    const raya = this.sep.cloneNode();
+    c.append(this.bDef, this.bCita, raya, this.voces, this.sep, this.rodillo);
     (this.mesa || document.body).append(c);
     /* Como la cinta: un clic aqui no le quita al texto lo elegido */
     c.addEventListener('mousedown', (e) => e.preventDefault());
@@ -129,20 +143,21 @@ export class Burbuja {
     if (this.caja.firstChild !== primero) this.caja.insertBefore(primero, this.caja.firstChild);
     if (primero.nextSibling !== segundo) this.caja.insertBefore(segundo, primero.nextSibling);
     this.bCita.classList.toggle('tal-burbuja__b--sugerida', orden[0] === 'citaBiblica');
-    this.bJesus.setAttribute('aria-pressed', String(s.ed.isActive('jesus')));
+    this.pintarVoces(s.ed);
     this.mostrar(s);
   }
 
   /* Un solo paso de Ctrl+Z. Lo elegido sigue elegido: se puede volver a tocar para quitarlo. */
-  alternarJesus() {
+  alternarVoz(marca) {
     const s = this.seleccion();
-    if (!s || !s.ed.can().toggleMark('jesus')) return;
-    const habia = s.ed.isActive('jesus');
+    if (!s) return;
+    const habia = s.ed.isActive(marca);
     /* Sin focus(): el texto ya lo tiene (la burbuja no lo quita), y focus() desplaza la mesa con zoom y lo elegido se sale de la vista */
-    s.ed.commands.toggleMark('jesus');
-    this.bJesus.setAttribute('aria-pressed', String(!habia));
-    this.alDecir(habia ? this.tx.bbJesusQuitado : this.tx.bbJesusPuesto);
+    if (!alternarVoz(s.ed, marca)) return;
+    this.pintarVoces(s.ed);
+    this.alDecir((habia ? this.tx.bbVozQuitada : this.tx.bbVozPuesta).replace('{voz}', this.tx.palabrasDe[marca]));
   }
+  pintarVoces(ed) { for (const b of this.bVoz) b.setAttribute('aria-pressed', String(ed.isActive(b.dataset.voz))); }
 
   /* Junto a lo elegido: arriba si cabe, si no abajo; nunca tapa las letras y nunca sale de la mesa */
   mostrar(s) {

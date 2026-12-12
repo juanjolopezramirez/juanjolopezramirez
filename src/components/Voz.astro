@@ -1,0 +1,11 @@
+---
+/* LOS TRES DIBUJOS DE «¿QUIÉN HABLA?» (el filtro del Índice, Panels.astro). Un trazo, del color de cada uno (base.css → .voz). Las piezas
+   van sueltas, con su nombre, para que cada una se mueva a su modo al elegirla. `pathLength="1"`: se traza igual sin importar cuanto mida. */
+import { TRAZOS_VOZ } from '../data/trazosVoz.js';
+const { v } = Astro.props, t = TRAZOS_VOZ[v];
+---
+<svg class={`voz voz--${v}`} viewBox="0 0 24 24" aria-hidden="true">
+  {v === 'd' && <Fragment><path class="voz__llama" d={t.llama} /><g class="voz__ramas">{t.ramas.map((d) => <path pathLength="1" d={d} />)}</g></Fragment>}
+  {v === 'j' && <Fragment><path class="voz__palo" pathLength="1" d={t.palo} /><path class="voz__travesano" pathLength="1" d={t.travesano} /></Fragment>}
+  {v === 'e' && <g class="voz__ave"><path d={t.cuerpo} /><path class="voz__ala" d={t.ala} /></g>}
+</svg>

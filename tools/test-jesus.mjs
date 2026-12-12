@@ -267,14 +267,14 @@ await ok('el bloque: el rojo va en su trozo, la referencia sigue igual, el hebre
 await ok('el rojo de cada papel se lee, y si ninguno se lee, la tinta', () => {
   for (const papel of ['#ffffff', '#fbf6e9', '#111111', '#1f2a44', '#1e3a34', '#7a1f2b', '#2f7bff', '#b8860b']) {
     const t = tonosDe(papel);
-    assert.ok(contraste(t.rojo, t.papel) >= 4.5 || t.rojo === t.tinta, papel);
+    assert.ok(contraste(t.jesus, t.papel) >= 4.5 || t.jesus === t.tinta, papel);
   }
-  assert.equal(tonosDe('#ffffff').rojo, '#a82a1e');
-  assert.equal(tonosDe('#111111').rojo, '#ff9c8f');
+  assert.equal(tonosDe('#ffffff').jesus, '#a82a1e');
+  assert.equal(tonosDe('#111111').jesus, '#ff9c8f');
   assert.ok(VARIABLES_HOJA.includes('--hoja-rojo') && Object.isFrozen(VARIABLES_HOJA));
 });
 
-console.log('marcadas a mano en el Taller (nodos/jesus.js)');
+console.log('marcadas a mano en el Taller (nodos/voces.js)');
 const { limpiarMarcas } = await cargar('src/scripts/contenido/taller/marcas.js');
 const { aNodos } = await cargar('src/scripts/contenido/taller/TextoLibro.js');
 const { capturarEstilo, marcasPintadas } = await cargar('src/scripts/contenido/taller/estiloCopiado.js');
@@ -308,23 +308,24 @@ await ok('la mesa y la hoja que se imprime pintan .jesus con el rojo del papel',
 });
 console.log('el color de las palabras de Jesus, por libro');
 const C = await cargar('src/scripts/contenido/taller/colores.js');
+const { VOCES_A_MANO } = await cargar('src/scripts/contenido/taller/voces.js');
 const { ConfigPagina } = await cargar('src/scripts/contenido/taller/ConfigPagina.js');
 const { Obra } = await cargar('src/scripts/contenido/taller/Obra.js');
 const { aHoja } = await cargar('src/scripts/contenido/taller/hoja.js');
 await ok('sin color elegido, todo da exactamente lo de antes', () => {
-  for (const papel of C.MUESTRAS) assert.deepEqual(C.tonosDe(papel), C.tonosDe(papel, ''), papel);
-  assert.equal(C.tonosDe('#ffffff').rojo, '#a82a1e');
-  assert.equal(C.tonosDe('#111111').rojo, '#ff9c8f');
-  assert.equal(C.tonosDe('#ffffff', 'no es un color').rojo, '#a82a1e', 'un color raro no cuenta');
+  for (const papel of C.MUESTRAS) assert.deepEqual(C.tonosDe(papel), C.tonosDe(papel, {}), papel);
+  assert.equal(C.tonosDe('#ffffff').jesus, '#a82a1e');
+  assert.equal(C.tonosDe('#111111').jesus, '#ff9c8f');
+  assert.equal(C.tonosDe('#ffffff', { jesus: 'no es un color' }).jesus, '#a82a1e', 'un color raro no cuenta');
 });
 await ok('cualquier color: se lee en cada papel (o queda la tinta) y conserva su tono', () => {
   const tono = (hex) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, M = Math.max(r, g, b), m = Math.min(r, g, b); if (M === m) return null; const h = M === r ? ((g - b) / (M - m)) % 6 : M === g ? (b - r) / (M - m) + 2 : (r - g) / (M - m) + 4; return (h * 60 + 360) % 360; };
-  for (const elegido of [...C.JESUS_MUESTRAS, '#2f7bff', '#1e8a3c', '#b8860b', '#000000', '#ffffff']) {
+  for (const elegido of [...VOCES_A_MANO.find((v) => v.marca === 'jesus').muestras, '#2f7bff', '#1e8a3c', '#b8860b', '#000000', '#ffffff']) {
     for (const papel of C.MUESTRAS) {
-      const r = C.tonosDe(papel, elegido);
-      assert.ok(C.contraste(r.rojo, r.papel) >= 4.5 || r.rojo === r.tinta, `${elegido} sobre ${papel}: ${r.rojo}`);
-      const a = tono(elegido), b = tono(r.rojo);
-      if (a !== null && b !== null && r.rojo !== r.tinta) assert.ok(Math.min(Math.abs(a - b), 360 - Math.abs(a - b)) < 8, `${elegido} → ${r.rojo} cambio de tono`);
+      const r = C.tonosDe(papel, { jesus: elegido });
+      assert.ok(C.contraste(r.jesus, r.papel) >= 4.5 || r.jesus === r.tinta, `${elegido} sobre ${papel}: ${r.jesus}`);
+      const a = tono(elegido), b = tono(r.jesus);
+      if (a !== null && b !== null && r.jesus !== r.tinta) assert.ok(Math.min(Math.abs(a - b), 360 - Math.abs(a - b)) < 8, `${elegido} → ${r.jesus} cambio de tono`);
     }
   }
   assert.equal(C.legibleSobre('#c0392b', '#ffffff'), '#c0392b', 'si ya se lee, no se toca');
@@ -372,27 +373,29 @@ await ok('lo marcado a mano: la cita encima, o la mas cercana del parrafo, lo di
   assert.deepEqual(de(p(t('Salmo 1:1', c('PSA.1.1')), t(' y '), t('Escrito está', J), t(' '), t('Isaías 61:1', c('ISA.61.1')))), ['PSA.1.1', 'ISA.61.1+'], 'solo la mas cercana');
   assert.deepEqual(de(p(t('Isaías ', c('ISA.61.1'), J), t('61:1', c('ISA.61.1'), B), t(' y '), t('Salmo 1:1', c('PSA.1.1')))), ['ISA.61.1+', 'ISA.61.1+', 'PSA.1.1'], 'encima: solo esa, y entera aunque este partida');
   assert.deepEqual(de(p(t('Escrito está', J)), p(t('Isaías 61:1', c('ISA.61.1')))), ['ISA.61.1'], 'otro parrafo no cuenta');
-  assert.deepEqual(de(p(t('Escrito está', J), t('x'.repeat(NL.JESUS_CERCA + 1)), t('Isaías 61:1', c('ISA.61.1')))), ['ISA.61.1'], 'lejos no cuenta');
+  assert.deepEqual(de(p(t('Escrito está', J), t('x'.repeat(NL.VOZ_CERCA + 1)), t('Isaías 61:1', c('ISA.61.1')))), ['ISA.61.1'], 'lejos no cuenta');
   assert.deepEqual(de(p(t('Isaías 61:1', c('ISA.61.1')), t(' sin rojo'))), ['ISA.61.1']);
   assert.deepEqual(de(p(t('Escrito está', J), t(' mala ', c('ZZZ.1.1')), t('Isaías 61:1', c('ISA.61.1')))), ['ISA.61.1+'], 'una cita mala no le quita el sitio a la buena');
   /* El lector: basta con que una de sus veces lo diga; un valor raro no pasa; una nota sin `j` da el enlace de siempre */
   const nota = (j) => N.enlaceDeNota({ v: 1, k: 'c', r: 'ISA.61.1', ...(j === undefined ? {} : { j }) });
   const citas = IL.citasDe([{ links: [{ href: nota() }] }, { links: [{ href: nota(1) }] }]);
-  assert.deepEqual([citas.length, citas[0].mano, IL.filtrarCitas(citas, { j: true }).length, IL.filtrosDeCitas(citas).jesus], [1, true, 1, 1]);
+  assert.deepEqual([citas.length, citas[0].mano, IL.filtrarCitas(citas, { q: 'j' }).length, IL.filtrosDeCitas(citas).voces.j], [1, 'j', 1, 1]);
   for (const x of [0, '1', true, {}]) assert.equal(nota(x), nota());
   assert.ok(!('j' in N.limpiarNota({ v: 1, k: 'd', t: 'Ahavá', j: 1 })), 'una definicion no lo lleva');
 });
-await ok('en el editor la marca va de ultima: por dentro de las demas (prioridad 90 en nodos/jesus.js)', async () => {
+await ok('en el editor la marca va de ultima: por dentro de las demas (prioridad 90 en nodos/voces.js)', async () => {
   const sk = await import('@tiptap/starter-kit'), ts = await import('@tiptap/extension-text-style');
   const sub = await import('@tiptap/extension-subscript'), sup = await import('@tiptap/extension-superscript');
   const { getSchema } = await import('@tiptap/core');
-  const { Jesus } = await cargar('src/scripts/portal/panel/dev/taller/nodos/jesus.js');
+  const { MarcasDeVoz } = await cargar('src/scripts/portal/panel/dev/taller/nodos/voces.js');
   const { Definicion, CitaBiblica } = await cargar('src/scripts/portal/panel/dev/taller/nodos/notas.js').catch(() => ({}));
   const otras = [Definicion, CitaBiblica].filter(Boolean);
   const s = getSchema([(sk.StarterKit || sk.default).configure({ code: false, codeBlock: false }), ts.TextStyle, ts.Color,
-    sup.Superscript || sup.default, sub.Subscript || sub.default, ...otras, Jesus]);
+    sup.Superscript || sup.default, sub.Subscript || sub.default, ...otras, ...MarcasDeVoz]);
   const marcas = Object.keys(s.marks);
-  assert.equal(marcas[marcas.length - 1], 'jesus', marcas.join(', '));
+  assert.deepEqual(marcas.slice(-3), ['dios', 'jesus', 'espiritu'], marcas.join(', '));
+  const [d, j, e] = marcas.slice(-3).map((k) => s.marks[k]);
+  assert.ok(d.excludes(j) && j.excludes(e) && e.excludes(d) && !d.excludes(s.marks.bold) && !s.marks.bold.excludes(d), 'un trozo lo dice uno solo; la negrita no estorba');
 });
 
 console.log(`\n${bien} bien, ${mal} mal`);

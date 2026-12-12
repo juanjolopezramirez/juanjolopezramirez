@@ -8,7 +8,8 @@
 
    Dos clases de linea:
      - FRASES: el Taller las escribe solo con los datos del libro. Se encienden o se apagan (`lineas`); si el autor escribe la suya
-       (`textos`), manda la suya. La de las notas biblicas y la de las palabras de Jesus solo salen si el libro las usa.
+       (`textos`), manda la suya. La de las notas biblicas solo sale si el libro las usa, y la de las palabras de Jesus
+       es la aclaracion de los colores: un renglon por cada voz que el libro trae en color (Dios, Jesus, el Espiritu), cada uno en el suyo.
      - DATOS: lo que solo sabe el autor (ISBN, editorial…). Vacio no sale.
    Nunca sale una linea a medias. El mismo arbol en la mesa y en el PDF (`arbolCreditos`), con el mismo estilo (`CSS_CREDITOS`).
    Puro: sin pagina y sin red. */
@@ -16,6 +17,7 @@ import { objeto, textoCrudo } from '../comun.js';
 import { familiaCss, nombreDeFuente } from './fuentes.js';
 import { colorValido, tamanoValido } from './marcas.js';
 import { hayCitas } from './notasLibro.js';
+import { MARCAS_DE_VOZ, esMarcaDeVoz } from './voces.js';
 import { datos as datosDePasaje, jesusDePasaje } from './tipos/pasaje.js';
 import { el, txt } from './tipos/ayuda.js';
 
@@ -68,7 +70,7 @@ const TX = {
     edicion: (a) => (a ? `Primera edición, ${a}` : 'Primera edición'), portada: 'Diseño de portada: ', ilustraciones: 'Ilustraciones: ', contacto: 'Contacto: ', impreso: 'Impreso en ',
     libre: { rv1909: 'Las citas bíblicas son de la Reina-Valera 1909, de dominio público.', web: 'Las citas bíblicas son de la World English Bible, de dominio público.' },
     notas: 'En la edición digital, los versículos de las notas son de la Reina-Valera 1909, de dominio público.',
-    jesus: ['Las palabras de Jesús aparecen en rojo.', 'Las palabras de Jesús aparecen en este color.']
+    jesus: ['Las palabras de Jesús aparecen en rojo.', 'Las palabras de Jesús aparecen en este color.'], dios: 'Las palabras de Dios aparecen en este color.', espiritu: 'Las palabras del Espíritu Santo aparecen en este color.'
   },
   en: {
     todos: 'All rights reserved.', cc: (n, s) => `Published under the Creative Commons ${n} 4.0 International license (CC ${s.toUpperCase()} 4.0): creativecommons.org/licenses/${s}/4.0/`,
@@ -76,7 +78,7 @@ const TX = {
     edicion: (a) => (a ? `First edition, ${a}` : 'First edition'), portada: 'Cover design: ', ilustraciones: 'Illustrations: ', contacto: 'Contact: ', impreso: 'Printed in ',
     libre: { rv1909: 'Scripture quotations are from the Reina-Valera 1909, which is in the public domain.', web: 'Scripture quotations are from the World English Bible, which is in the public domain.' },
     notas: 'In the digital edition, the verses in the notes are from the World English Bible, which is in the public domain.',
-    jesus: ['The words of Jesus are printed in red.', 'The words of Jesus are printed in this color.']
+    jesus: ['The words of Jesus are printed in red.', 'The words of Jesus are printed in this color.'], dios: 'The words of God are printed in this color.', espiritu: 'The words of the Holy Spirit are printed in this color.'
   }
 };
 const lengua = (idioma) => (idioma === 'en' ? 'en' : 'es');
@@ -85,10 +87,11 @@ const esDe = (tabla, k) => typeof k === 'string' && Object.hasOwn(tabla, k);
 /* ---- Los datos guardados ---- */
 const listaDe = (v) => (Array.isArray(v) ? v : []);
 const escrito = (v, max) => textoCrudo(typeof v === 'string' ? v.replace(/\r\n?/g, '\n') : '', max).trim();
-/* Cada renglon que puede llevar su letra. El de las palabras de Jesus no elige color: su color ES la muestra de lo que dice. */
-export const PARTES = Object.freeze(['todo', 'titulo', 'autor', ...FRASES.filter((k) => k !== 'titulo'), ...DATOS]);
+/* Cada renglon que puede llevar su letra. Los que dicen el color de una voz no eligen color: su color ES la muestra de lo que dicen. */
+export const PARTES = Object.freeze(['todo', 'titulo', 'autor', ...FRASES.filter((k) => k !== 'titulo'), 'dios', 'espiritu', ...DATOS]);
+export const sinColorPropio = esMarcaDeVoz;
 export function estiloDeParte(x, parte = '') {
-  const e = objeto(x), r = {}, tam = parte === 'todo' ? '' : tamanoValido(e.tam), color = parte === 'jesus' ? '' : colorValido(e.color);
+  const e = objeto(x), r = {}, tam = parte === 'todo' ? '' : tamanoValido(e.tam), color = sinColorPropio(parte) ? '' : colorValido(e.color);
   if (nombreDeFuente(e.fuente)) r.fuente = e.fuente;
   if (tam) r.tam = tam;
   for (const k of ['negrita', 'cursiva']) if (typeof e[k] === 'boolean') r[k] = e[k];
@@ -126,18 +129,19 @@ export const creditosNuevos = (anio, m) => ({
 });
 
 /* ---- Lo que el bloque sabe del libro ---- */
-/* ¿Usa el libro citas biblicas en sus notas? ¿Trae palabras de Jesus en su color? `contenidos`: el JSON de los capitulos. */
+/* ¿Usa el libro citas biblicas en sus notas? ¿Trae palabras de Dios, de Jesus o del Espiritu en su color? `contenidos`: el JSON de los capitulos. */
 export function usoBiblico(contenidos, idioma) {
   const lista = (Array.isArray(contenidos) ? contenidos : []).map((c) => objeto(objeto(c).doc || c));
   const pila = [...lista];
-  let jesus = false, vistos = 0;
-  while (pila.length && !jesus && vistos++ < 200000) {
+  const voces = new Set();
+  let vistos = 0;
+  while (pila.length && voces.size < MARCAS_DE_VOZ.length && vistos++ < 200000) {
     const n = objeto(pila.pop());
-    if (n.type === 'text') jesus = Array.isArray(n.marks) && n.marks.some((m) => objeto(m).type === 'jesus');
-    else if (n.type === 'pasaje') { const r = jesusDePasaje(datosDePasaje(null, objeto(n.attrs)), idioma); jesus = !!r && r.some((x) => x.rojo); }
+    if (n.type === 'text') { for (const m of Array.isArray(n.marks) ? n.marks : []) if (esMarcaDeVoz(objeto(m).type)) voces.add(m.type); }
+    else if (n.type === 'pasaje') { const r = voces.has('jesus') ? null : jesusDePasaje(datosDePasaje(null, objeto(n.attrs)), idioma); if (r && r.some((x) => x.rojo)) voces.add('jesus'); }
     else if (Array.isArray(n.content)) for (const h of n.content) pila.push(h);
   }
-  return { notas: hayCitas(lista, idioma), jesus };
+  return { notas: hayCitas(lista, idioma), ...Object.fromEntries(MARCAS_DE_VOZ.map((k) => [k, voces.has(k)])) };
 }
 
 /* ¿El color elegido se llama «rojo»? Un vino o un azul no: entonces la frase dice «en este color». '' = el rojo de siempre. */
@@ -153,7 +157,7 @@ export function esRojo(color) {
 /* Lo que las frases necesitan del libro. `obra`: sus datos (Obra); `uso`: lo que dio usoBiblico. */
 export const contextoDeCreditos = (obra, uso) => {
   const o = objeto(obra), p = objeto(o.pagina);
-  return { titulo: typeof o.titulo === 'string' ? o.titulo.trim() : '', autor: typeof p.autor === 'string' ? p.autor.trim() : '', idioma: o.idioma === 'en' ? 'en' : 'es', color: colorValido(objeto(p.jesus).color), notas: objeto(uso).notas === true, jesus: objeto(uso).jesus === true };
+  return { titulo: typeof o.titulo === 'string' ? o.titulo.trim() : '', autor: typeof p.autor === 'string' ? p.autor.trim() : '', idioma: o.idioma === 'en' ? 'en' : 'es', color: colorValido(objeto(p.jesus).color), notas: objeto(uso).notas === true, ...Object.fromEntries(MARCAS_DE_VOZ.map((k) => [k, objeto(uso)[k] === true])) };
 };
 
 export const hayCreditos = (contenidos) => (Array.isArray(contenidos) ? contenidos : []).some((c) => {
@@ -162,7 +166,7 @@ export const hayCreditos = (contenidos) => (Array.isArray(contenidos) ? contenid
 });
 
 /* ---- Las frases ---- */
-/* La frase que el Taller escribe sola para `k`, o '' si ahora no toca. `ctx`: { titulo, autor, idioma, notas, jesus, color }. */
+/* La frase que el Taller escribe sola para `k`, o '' si ahora no toca. `ctx`: { titulo, autor, idioma, notas, dios, jesus, espiritu, color }. */
 export function fraseDe(k, o, ctx = {}) {
   const tx = TX[lengua(ctx.idioma)], cc = LICENCIAS[o.licencia];
   switch (k) {
@@ -178,6 +182,7 @@ export function fraseDe(k, o, ctx = {}) {
     case 'edicion': return tx.edicion(o.anio);
     case 'notas': return ctx.notas ? tx.notas : '';
     case 'jesus': return ctx.jesus ? tx.jesus[esRojo(ctx.color) ? 0 : 1] : '';
+    case 'dios': case 'espiritu': return ctx[k] ? tx[k] : '';
     default: return '';
   }
 }
@@ -213,7 +218,8 @@ export function gruposDeCreditos(datos, ctx = {}) {
     [...de(['edicion'], frase), ...de(['isbn', 'editorial', 'impreso'], dato)],
     de(['portada', 'ilustraciones'], dato),
     o.biblias.flatMap((b, i) => { const t = avisoDeBiblia(b, o, ctx.idioma); return t ? [{ k: 'biblia', t, i }] : []; }),
-    de(['notas', 'jesus'], frase),
+    /* Los tres colores van con el mismo interruptor; la frase propia (textos.jesus) cambia solo la de Jesus */
+    [...de(['notas'], frase), ...(o.lineas.includes('jesus') ? de(MARCAS_DE_VOZ, (k) => (k === 'jesus' ? frase(k) : fraseDe(k, o, ctx))) : [])],
     de(['contacto', 'web', 'otras'], dato)
   ].filter((g) => g.length);
 }
@@ -250,11 +256,11 @@ function letraDe(e) {
   return { ...(e.fuente ? { 'font-family': familiaCss(e.fuente) } : {}), ...(e.tam ? { 'font-size': e.tam } : {}), ...(e.negrita === undefined ? {} : { 'font-weight': e.negrita ? '700' : '400' }), ...(e.color ? { color: e.color } : {}) };
 }
 
-/* Lo de Jesus va en su propio color (la clase del texto) */
+/* El renglon de cada voz va en su propio color (la clase del texto) */
 export function arbolCreditos(datos, ctx = {}) {
   const o = datosDeCreditos(datos);
   const con = (tag, clase, hijos, parte) => { const e = estiloPuesto(o, parte); return el(tag, [clase, claseDeLetra(e)].filter(Boolean).join(' '), hijos, ...(e ? [{}, letraDe(e)] : [])); };
-  const parrafo = (r) => renglonesDe(r.t).map((x, n) => con('p', r.k === 'titulo' && !n ? 'creditos__titulo' : '', [r.k === 'jesus' ? el('span', 'jesus', [txt(x)]) : txt(x)], parteDe(r, n)));
+  const parrafo = (r) => renglonesDe(r.t).map((x, n) => con('p', r.k === 'titulo' && !n ? 'creditos__titulo' : '', [esMarcaDeVoz(r.k) ? el('span', r.k, [txt(x)]) : txt(x)], parteDe(r, n)));
   return con('div', 'creditos', gruposDeCreditos(o, ctx).map((g) => el('div', 'creditos__grupo', g.flatMap(parrafo))), 'todo');
 }
 

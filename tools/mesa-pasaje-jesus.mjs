@@ -6,7 +6,7 @@
 
    Cubre: en el libro de prueba, un pasaje de Juan 3:9-10 con un versiculo por renglon; en la mesa, Nicodemo en la tinta y Jesus en
    rojo desde «¿Tú eres…»; con papel oscuro, el rojo suave; y la hoja que se imprime (el mismo arbol que el PDF) con el mismo rojo.
-   Y lo marcado a mano (nodos/jesus.js): el boton «Palabras de Jesús» de la burbuja lo pone y lo quita, Alt+Mayús+J tambien, Ctrl+Z
+   Y lo marcado a mano (nodos/voces.js): el boton «Palabras de Jesús» de la burbuja lo pone y lo quita, Alt+Mayús+J tambien, Ctrl+Z
    lo deshace, lo escrito justo despues no sale en rojo, y la hoja del PDF lo trae en rojo. */
 import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
@@ -42,7 +42,7 @@ await parrafo.click(); await p.keyboard.press('Home');
 await p.keyboard.press('Control+Shift+ArrowRight'); await p.keyboard.press('Control+Shift+ArrowRight'); await esperar(600);
 const elegido = await p.evaluate(() => getSelection().toString());
 const rojosMano = () => p.evaluate(() => [...document.querySelectorAll('.tal-lienzo .ProseMirror span.jesus')].map((s) => ({ t: s.textContent, c: getComputedStyle(s).color })));
-const boton = p.locator('.tal-burbuja__jesus');
+const boton = p.locator('.tal-burbuja__voz[data-voz="jesus"]');
 verifica(await boton.isVisible(), 'la burbuja trae «Palabras de Jesús»', elegido);
 await boton.click(); await esperar(400);
 let r = await rojosMano();
@@ -54,6 +54,23 @@ await p.keyboard.press('Alt+Shift+J'); await esperar(300);
 verifica((await rojosMano()).length === 1, 'Alt+Mayús+J lo pone', await rojosMano());
 await p.keyboard.press('Control+z'); await esperar(300);
 verifica((await rojosMano()).length === 0, 'Ctrl+Z lo deshace', await rojosMano());
+/* Dios y el Espiritu Santo: lo mismo, con su color; uno quita al otro */
+const deVoz = () => p.evaluate(() => ['dios', 'jesus', 'espiritu'].map((k) => [...document.querySelectorAll(`.tal-lienzo .ProseMirror span.${k}`)].map((s) => [s.textContent, getComputedStyle(s).color])));
+const bVoz = (k) => p.locator(`.tal-burbuja__voz[data-voz="${k}"]`);
+verifica(await bVoz('dios').getAttribute('aria-label') === 'Palabras de Dios' && await bVoz('espiritu').getAttribute('aria-label') === 'Palabras del Espíritu Santo', 'la burbuja trae tambien la zarza y la paloma, con su nombre');
+await bVoz('dios').click(); await esperar(400);
+let tres = await deVoz();
+verifica(JSON.stringify(tres) === JSON.stringify([[[elegido, 'rgb(154, 75, 0)']], [], []]), 'la zarza: lo elegido, en su color', tres);
+if (SHOTS) await p.screenshot({ path: `${SHOTS}/voces-burbuja.png` });
+await bVoz('espiritu').click(); await esperar(400);
+tres = await deVoz();
+verifica(JSON.stringify(tres) === JSON.stringify([[], [], [[elegido, 'rgb(29, 95, 168)']]]) && await bVoz('dios').getAttribute('aria-pressed') === 'false' && await bVoz('espiritu').getAttribute('aria-pressed') === 'true', 'la paloma toma su lugar: un trozo lo dice uno solo', tres);
+await p.keyboard.press('Alt+Shift+E'); await esperar(300);
+await p.keyboard.press('Alt+Shift+D'); await esperar(300);
+tres = await deVoz();
+verifica(tres[0].length === 1 && !tres[2].length, 'con el teclado tambien (Alt+Mayús+E, Alt+Mayús+D)', tres);
+await p.keyboard.press('Alt+Shift+D'); await esperar(300);
+verifica((await deVoz()).every((x) => !x.length), 'y otro toque lo quita');
 await p.keyboard.press('Alt+Shift+J'); await esperar(300);
 await p.keyboard.press('ArrowRight'); await p.keyboard.type('Q'); await esperar(300);
 r = await rojosMano();

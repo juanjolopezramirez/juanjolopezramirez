@@ -20,6 +20,7 @@ let bien = 0, mal = 0;
 const ok = async (nombre, fn) => {
   try { await fn(); bien++; console.log('  ok   ' + nombre); } catch (e) { mal++; console.log('  MAL  ' + nombre + '\n       ' + String(e && e.message).split('\n').slice(0, 8).join('\n       ')); }
 };
+const SIN = { dios: false, jesus: false, espiritu: false };
 const CTX = { titulo: 'El camino', autor: 'Ana Ruiz', idioma: 'es', notas: true, jesus: true, color: '' };
 const lineas = (o, ctx = CTX) => C.gruposDeCreditos(o, ctx).flat().map((x) => x.t);
 const textoDe = (n) => (typeof n.texto === 'string' ? n.texto : (n.hijos || []).map(textoDe).join('|'));
@@ -118,13 +119,13 @@ const t = (text, ...marks) => ({ type: 'text', text, marks });
 const CITA = { type: 'citaBiblica', attrs: { r: 'JHN.3.16' } };
 await ok('citas en notas, en pasajes; palabras de Jesus a mano y en un pasaje', () => {
   const uso = (...content) => C.usoBiblico([{ doc: { type: 'doc', content } }], 'es');
-  assert.deepEqual(uso(p(t('hola'))), { notas: false, jesus: false });
-  assert.deepEqual(uso(p(t('hola', CITA))), { notas: true, jesus: false });
-  assert.deepEqual(uso(p(t('hola', { type: 'citaBiblica', attrs: { r: 'ZZZ.1.1' } }))), { notas: false, jesus: false }, 'una cita mala no cuenta');
-  assert.deepEqual(uso({ type: 'bulletList', content: [p(t('yo', { type: 'jesus' }))] }), { notas: false, jesus: true });
-  assert.deepEqual(uso({ type: 'pasaje', attrs: { texto: 'Yo soy el camino, y la verdad, y la vida', referencia: 'Juan 15:5' } }), { notas: true, jesus: true });
-  assert.deepEqual(uso({ type: 'pasaje', attrs: { texto: 'En el principio', referencia: 'Génesis 1:1' } }), { notas: true, jesus: false });
-  assert.deepEqual(C.usoBiblico(null), { notas: false, jesus: false });
+  assert.deepEqual(uso(p(t('hola'))), { notas: false, ...SIN });
+  assert.deepEqual(uso(p(t('hola', CITA))), { notas: true, ...SIN });
+  assert.deepEqual(uso(p(t('hola', { type: 'citaBiblica', attrs: { r: 'ZZZ.1.1' } }))), { notas: false, ...SIN }, 'una cita mala no cuenta');
+  assert.deepEqual(uso({ type: 'bulletList', content: [p(t('yo', { type: 'jesus' }))] }), { notas: false, ...SIN, jesus: true });
+  assert.deepEqual(uso({ type: 'pasaje', attrs: { texto: 'Yo soy el camino, y la verdad, y la vida', referencia: 'Juan 15:5' } }), { notas: true, ...SIN, jesus: true });
+  assert.deepEqual(uso({ type: 'pasaje', attrs: { texto: 'En el principio', referencia: 'Génesis 1:1' } }), { notas: true, ...SIN });
+  assert.deepEqual(C.usoBiblico(null), { notas: false, ...SIN });
 });
 
 console.log('la hoja del PDF');

@@ -21,7 +21,7 @@ import { Boton } from './nodos/boton.js';
 import { Pasaje } from './nodos/pasaje.js';
 import { Subetapa } from './nodos/subetapa.js';
 import { CitaBiblica, Definicion } from './nodos/notas.js';
-import { Jesus } from './nodos/jesus.js';
+import { MarcasDeVoz } from './nodos/voces.js';
 import { tablas } from './nodos/tabla.js';
 import { META_PAGINA } from './Varias.js';
 import { POR_NODO } from '../../../../contenido/taller/tipos/indice.js';
@@ -202,8 +202,8 @@ export function crearEditor(elemento, o) {
       ...tablas(o.mesa),
       /* Definicion y cita biblica sobre cualquier trozo de texto (nodos/notas.js, la ventana en NotaEditor.js) */
       Definicion, CitaBiblica,
-      /* Las palabras de Jesus en rojo, marcadas a mano (nodos/jesus.js) */
-      Jesus,
+      /* Las palabras de Dios, de Jesus y del Espiritu en su color, marcadas a mano (nodos/voces.js) */
+      ...MarcasDeVoz,
       GuardaPaginas(o), Anclas
     ],
     editorProps: {
