@@ -274,5 +274,50 @@ await ok('el rojo de cada papel se lee, y si ninguno se lee, la tinta', () => {
   assert.ok(VARIABLES_HOJA.includes('--hoja-rojo') && Object.isFrozen(VARIABLES_HOJA));
 });
 
+console.log('marcadas a mano en el Taller (nodos/jesus.js)');
+const { limpiarMarcas } = await cargar('src/scripts/contenido/taller/marcas.js');
+const { aNodos } = await cargar('src/scripts/contenido/taller/TextoLibro.js');
+const { capturarEstilo, marcasPintadas } = await cargar('src/scripts/contenido/taller/estiloCopiado.js');
+const { cssLibro: cssDelLibro } = await cargar('src/scripts/contenido/taller/hoja.js');
+await ok('se guarda solo { type: jesus }, sin atributos', () => {
+  assert.deepEqual(limpiarMarcas([{ type: 'jesus', attrs: { color: 'red', onclick: 'x' } }]), [{ type: 'jesus' }]);
+});
+await ok('en el libro: un <span class="jesus"> por DENTRO de un color puesto a mano y de la negrita', () => {
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'text', text: 'Dijo: ' },
+    { type: 'text', text: 'Yo soy', marks: [{ type: 'bold' }, { type: 'textStyle', attrs: { color: '#2f7bff' } }, { type: 'jesus' }] }
+  ] }] };
+  const p = aNodos(doc, 'pdf')[0];
+  assert.deepEqual(p.hijos[0], { texto: 'Dijo: ' });
+  let n = p.hijos[1];
+  while (n.clase !== 'jesus') { assert.equal(n.hijos.length, 1); n = n.hijos[0]; }
+  assert.equal(n.tag, 'span');
+  assert.deepEqual(n.hijos, [{ texto: 'Yo soy' }], 'el rojo va pegado a las letras');
+});
+await ok('un libro sin la marca no lleva ningun rojo', () => {
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hola', marks: [{ type: 'bold' }] }] }] };
+  assert.ok(!JSON.stringify(aNodos(doc, 'pdf')).includes('jesus'));
+});
+await ok('«Copiar estilo» ni copia ni borra el rojo', () => {
+  const estilo = capturarEstilo([{ type: 'jesus' }, { type: 'italic' }], { type: 'paragraph' });
+  assert.deepEqual(estilo.marcas, [{ type: 'italic' }]);
+  assert.deepEqual(marcasPintadas([{ type: 'jesus' }, { type: 'bold' }], estilo), [{ type: 'jesus' }, { type: 'italic' }]);
+});
+await ok('la mesa y la hoja que se imprime pintan .jesus con el rojo del papel', () => {
+  assert.ok(cssDelLibro().includes('.libro .jesus { color: var(--hoja-rojo'));
+});
+await ok('en el editor la marca va de ultima: por dentro de las demas (prioridad 90 en nodos/jesus.js)', async () => {
+  const sk = await import('@tiptap/starter-kit'), ts = await import('@tiptap/extension-text-style');
+  const sub = await import('@tiptap/extension-subscript'), sup = await import('@tiptap/extension-superscript');
+  const { getSchema } = await import('@tiptap/core');
+  const { Jesus } = await cargar('src/scripts/portal/panel/dev/taller/nodos/jesus.js');
+  const { Definicion, CitaBiblica } = await cargar('src/scripts/portal/panel/dev/taller/nodos/notas.js').catch(() => ({}));
+  const otras = [Definicion, CitaBiblica].filter(Boolean);
+  const s = getSchema([(sk.StarterKit || sk.default).configure({ code: false, codeBlock: false }), ts.TextStyle, ts.Color,
+    sup.Superscript || sup.default, sub.Subscript || sub.default, ...otras, Jesus]);
+  const marcas = Object.keys(s.marks);
+  assert.equal(marcas[marcas.length - 1], 'jesus', marcas.join(', '));
+});
+
 console.log(`\n${bien} bien, ${mal} mal`);
 if (mal) process.exit(1);

@@ -81,7 +81,13 @@ export class Burbuja {
     this.rodillo.setAttribute('aria-label', tx.bbRodillo);
     this.rodillo.setAttribute('aria-pressed', 'false');
     this.rodillo.title = tx.bbRodilloAyuda;
-    c.append(this.bDef, this.bCita, this.sep, this.rodillo);
+    /* Las palabras de Jesus, a mano (nodos/jesus.js): pone o quita el rojo de lo elegido. Puesto en todo lo elegido, se ve apretado. */
+    this.bJesus = boton('tal-burbuja__b tal-burbuja__jesus', tx.bbJesus || 'Palabras de Jesús');
+    this.bJesus.setAttribute('aria-pressed', 'false');
+    this.bJesus.setAttribute('aria-keyshortcuts', 'Alt+Shift+J');
+    this.bJesus.title = tx.bbJesusAyuda || '';
+    this.bJesus.addEventListener('click', () => this.alternarJesus());
+    c.append(this.bDef, this.bCita, this.bJesus, this.sep, this.rodillo);
     (this.mesa || document.body).append(c);
     /* Como la cinta: un clic aqui no le quita al texto lo elegido */
     c.addEventListener('mousedown', (e) => e.preventDefault());
@@ -123,7 +129,19 @@ export class Burbuja {
     if (this.caja.firstChild !== primero) this.caja.insertBefore(primero, this.caja.firstChild);
     if (primero.nextSibling !== segundo) this.caja.insertBefore(segundo, primero.nextSibling);
     this.bCita.classList.toggle('tal-burbuja__b--sugerida', orden[0] === 'citaBiblica');
+    this.bJesus.setAttribute('aria-pressed', String(s.ed.isActive('jesus')));
     this.mostrar(s);
+  }
+
+  /* Un solo paso de Ctrl+Z. Lo elegido sigue elegido: se puede volver a tocar para quitarlo. */
+  alternarJesus() {
+    const s = this.seleccion();
+    if (!s || !s.ed.can().toggleMark('jesus')) return;
+    const habia = s.ed.isActive('jesus');
+    /* Sin focus(): el texto ya lo tiene (la burbuja no lo quita), y focus() desplaza la mesa con zoom y lo elegido se sale de la vista */
+    s.ed.commands.toggleMark('jesus');
+    this.bJesus.setAttribute('aria-pressed', String(!habia));
+    this.alDecir(habia ? this.tx.bbJesusQuitado : this.tx.bbJesusPuesto);
   }
 
   /* Junto a lo elegido: arriba si cabe, si no abajo; nunca tapa las letras y nunca sale de la mesa */

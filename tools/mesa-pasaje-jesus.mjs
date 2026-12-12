@@ -5,7 +5,9 @@
    playwright-core si no esta instalado aqui), SHOTS (carpeta donde dejar capturas y el PDF). Sale con codigo 1 si algo falla.
 
    Cubre: en el libro de prueba, un pasaje de Juan 3:9-10 con un versiculo por renglon; en la mesa, Nicodemo en la tinta y Jesus en
-   rojo desde «¿Tú eres…»; con papel oscuro, el rojo suave; y la hoja que se imprime (el mismo arbol que el PDF) con el mismo rojo. */
+   rojo desde «¿Tú eres…»; con papel oscuro, el rojo suave; y la hoja que se imprime (el mismo arbol que el PDF) con el mismo rojo.
+   Y lo marcado a mano (nodos/jesus.js): el boton «Palabras de Jesús» de la burbuja lo pone y lo quita, Alt+Mayús+J tambien, Ctrl+Z
+   lo deshace, lo escrito justo despues no sale en rojo, y la hoja del PDF lo trae en rojo. */
 import { pathToFileURL } from 'node:url';
 import { writeFileSync } from 'node:fs';
 
@@ -33,6 +35,32 @@ await p.waitForSelector('.tal-fondo .flujo', { timeout: 60000 });
 await p.evaluate(() => document.querySelector('astro-dev-toolbar')?.remove());
 await esperar(1000);
 
+/* Primero, antes del pasaje: el parrafo elegido no queda en el borde de una hoja (al cambiar, pasaria a la siguiente) */
+console.log('D. marcadas a mano: el boton de la burbuja y Alt+Mayús+J');
+const parrafo = p.locator('.tal-lienzo .ProseMirror > p').filter({ hasText: /\S{3,}\s+\S{3,}/ }).first();
+await parrafo.click(); await p.keyboard.press('Home');
+await p.keyboard.press('Control+Shift+ArrowRight'); await p.keyboard.press('Control+Shift+ArrowRight'); await esperar(600);
+const elegido = await p.evaluate(() => getSelection().toString());
+const rojosMano = () => p.evaluate(() => [...document.querySelectorAll('.tal-lienzo .ProseMirror span.jesus')].map((s) => ({ t: s.textContent, c: getComputedStyle(s).color })));
+const boton = p.locator('.tal-burbuja__jesus');
+verifica(await boton.isVisible(), 'la burbuja trae «Palabras de Jesús»', elegido);
+await boton.click(); await esperar(400);
+let r = await rojosMano();
+verifica(r.length === 1 && r[0].t === elegido && r[0].c === ROJO_CLARO, 'lo elegido queda en rojo, y solo eso', { elegido, r });
+verifica(await boton.getAttribute('aria-pressed') === 'true', 'el boton se ve apretado');
+await boton.click(); await esperar(400);
+verifica((await rojosMano()).length === 0, 'otro clic lo quita', await rojosMano());
+await p.keyboard.press('Alt+Shift+J'); await esperar(300);
+verifica((await rojosMano()).length === 1, 'Alt+Mayús+J lo pone', await rojosMano());
+await p.keyboard.press('Control+z'); await esperar(300);
+verifica((await rojosMano()).length === 0, 'Ctrl+Z lo deshace', await rojosMano());
+await p.keyboard.press('Alt+Shift+J'); await esperar(300);
+await p.keyboard.press('ArrowRight'); await p.keyboard.type('Q'); await esperar(300);
+r = await rojosMano();
+verifica(r.length === 1 && r[0].t === elegido, 'lo que se escribe justo despues ya no sale en rojo', r);
+await p.keyboard.press('Backspace'); await esperar(300);
+if (SHOTS) await parrafo.screenshot({ path: `${SHOTS}/jesus-a-mano.png` });
+
 /* El cursor en un parrafo del texto, y el pasaje desde «Insertar» */
 await p.locator('.tal-lienzo .ProseMirror p').first().click(); await esperar(300);
 await p.locator('[data-pestana="insertar"]').click(); await esperar(200);
@@ -59,15 +87,16 @@ verifica(m && m.rojos[0] && m.rojos[0].c === ROJO_CLARO && m.tinta !== ROJO_CLAR
 if (SHOTS) await p.locator('.tal-lienzo figure.pasaje').last().screenshot({ path: `${SHOTS}/pasaje-jesus-mesa.png` });
 
 console.log('B. papel oscuro');
-const caja = '.tal-lienzo .capitulo';
-const papel = await p.evaluate((sel) => {
-  const c = document.querySelector(sel) || document.querySelector('.tal-lienzo .libro');
+/* El papel del capitulo DE ESTE pasaje: el editor que lo tiene (.libro) */
+const papel = await p.evaluate(() => {
+  const f = [...document.querySelectorAll('.tal-lienzo figure.pasaje')].pop(), c = f && f.closest('.libro');
+  if (!c) return false;
   for (const [k, v] of Object.entries({ '--hoja-papel': '#111111', '--hoja-tinta': '#ffffff', '--hoja-rojo': '#ff9c8f' })) c.style.setProperty(k, v);
-  return !!c;
-}, caja);
+  return true;
+});
 m = await enMesa();
 verifica(papel && m && m.rojos[0] && m.rojos[0].c === ROJO_OSCURO, 'sobre papel oscuro, el rojo suave', m);
-await p.evaluate((sel) => { const c = document.querySelector(sel) || document.querySelector('.tal-lienzo .libro'); for (const k of ['--hoja-papel', '--hoja-tinta', '--hoja-rojo']) c.style.removeProperty(k); }, caja);
+await p.evaluate(() => { const f = [...document.querySelectorAll('.tal-lienzo figure.pasaje')].pop(), c = f && f.closest('.libro'); if (c) for (const k of ['--hoja-papel', '--hoja-tinta', '--hoja-rojo']) c.style.removeProperty(k); });
 
 console.log('B2. cambia la lengua del libro');
 const lengua = async (v) => {
@@ -96,6 +125,8 @@ await esperar(4000);
 f = marco();
 const hoja = f ? await f.evaluate(() => [...document.querySelectorAll('.pasaje__jesus')].map((s) => ({ t: s.textContent, c: getComputedStyle(s).color }))) : null;
 verifica(hoja && hoja.some((x) => x.t === JESUS && x.c === ROJO_CLARO), 'en la hoja del PDF, el mismo rojo', hoja);
+const aMano = f ? await f.evaluate(() => [...document.querySelectorAll('.jesus')].map((s) => ({ t: s.textContent, c: getComputedStyle(s).color }))) : null;
+verifica(aMano && aMano.some((x) => x.t === elegido && x.c === ROJO_CLARO), 'y lo marcado a mano, tambien en rojo en la hoja del PDF', aMano);
 if (f && SHOTS) {
   let html = await f.evaluate(() => '<!doctype html>' + document.documentElement.outerHTML);
   html = html.replace(/<script[\s\S]*?<\/script>/g, '');

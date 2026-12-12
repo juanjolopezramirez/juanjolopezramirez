@@ -176,7 +176,10 @@ function conNota(nodo, m, o) {
 
 function marcado(n, o = {}) {
   let nodo = txt(n.text);
+  /* Las palabras de Jesus van por DENTRO de todo: un color puesto a mano o un enlace encima no tapan el rojo (hoja.js → .libro .jesus) */
+  if ((n.marks || []).some((m) => m.type === 'jesus')) nodo = el('span', 'jesus', [nodo]);
   for (const m of n.marks || []) {
+    if (m.type === 'jesus') continue;
     if (esMarcaNota(m.type)) { nodo = conNota(nodo, m, o); continue; }
     if (m.type === 'bold') nodo = el('strong', '', [nodo]);
     else if (m.type === 'italic') nodo = el('em', '', [nodo]);

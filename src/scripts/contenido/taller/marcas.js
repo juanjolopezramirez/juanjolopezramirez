@@ -5,7 +5,8 @@ import { enlaceSeguro, objeto } from '../comun.js';
 import { nombreDeFuente } from './fuentes.js';
 import { enlaceDeMarca, esMarcaNota, marcaLimpia } from './notasLibro.js';
 
-const SIMPLES = new Set(['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript']);
+/* `jesus`: las palabras de Jesus en rojo, marcadas a mano (panel/dev/taller/nodos/jesus.js) */
+const SIMPLES = new Set(['bold', 'italic', 'underline', 'strike', 'superscript', 'subscript', 'jesus']);
 
 export function colorValido(v) {
   if (typeof v !== 'string') return '';

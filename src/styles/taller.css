@@ -680,6 +680,10 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
 .tal-mesa .tal-burbuja__b--sugerida { background: rgb(var(--prompt-rgb) / .16); border-color: rgb(var(--prompt-rgb) / .5); }
 .tal-burbuja__sep { width: 1px; height: 18px; margin: 0 3px; background: var(--raya-fuerte); }
 .tal-mesa .tal-burbuja__rodillo { width: 30px; padding: 0; }
+/* «Palabras de Jesús»: un punto rojo antes del nombre dice qué hace; puesto, se queda marcado */
+.tal-mesa .tal-burbuja__jesus { gap: .4rem; }
+.tal-burbuja__jesus::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--alef-rojo, #ff7b6b); flex: none; }
+.tal-mesa .tal-burbuja__jesus[aria-pressed="true"] { background: rgb(var(--prompt-rgb) / .24); border-color: var(--prompt); color: var(--prompt); }
 .tal-mesa .tal-burbuja__rodillo[aria-pressed="true"] { background: rgb(var(--prompt-rgb) / .24); border-color: var(--prompt); color: var(--prompt); }
 /* Puesto para varias veces (doble clic): un punto debajo, como el de una herramienta fija */
 .tal-burbuja__rodillo[data-fijo="1"]::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }

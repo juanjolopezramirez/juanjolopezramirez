@@ -451,6 +451,8 @@ export const PORTAL_TEXTOS = {
         cpFicha: 'Actualizar la ficha', cpFichaAyuda: 'Pone la ficha de ahora en los enlaces de esta versión, sin subir otro PDF.', cpFichaSeguro: 'Otra vez: poner la ficha de ahora', cpFichaLista: 'Listo. Los enlaces de esta versión ya muestran la ficha de ahora.',
         notaSinSeleccion: 'Primero elige con el mouse las letras o palabras.', notaNoAqui: 'Las notas van en el texto de un capítulo.',
         notaSinPalabra: 'Escribe la palabra.', notaUrlMala: 'Ese enlace no sirve. Debe empezar con https://', notaMuyLarga: 'Es muy larga para el PDF. Acorta la explicación.',
+        bbJesus: 'Palabras de Jesús', bbJesusAyuda: 'Pone en rojo lo que dice Jesús. Otro clic lo quita (Alt+Mayús+J).',
+        bbJesusPuesto: 'Palabras de Jesús en rojo.', bbJesusQuitado: 'Ya no van en rojo.',
         bbEtiqueta: 'Lo elegido', bbRodillo: 'Copiar estilo', bbRodilloAyuda: 'Copiar estilo: un clic lo pasa a lo próximo que elijas. Doble clic: a varios.',
         bbPintando: 'Elige el texto que recibe el estilo. Escape para no hacerlo.', bbPintandoFijo: 'Copiar estilo queda puesto. Escape para terminar.',
         bbPintado: 'Estilo pegado.', bbApagado: 'Copiar estilo terminado.',
