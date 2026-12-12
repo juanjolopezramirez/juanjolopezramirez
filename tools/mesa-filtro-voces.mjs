@@ -86,7 +86,7 @@ for (const [donde, o] of [['telefono', { ancho: 390, alto: 844, tema: 'oscuro', 
   await foto(p, donde + '-2-abierto');
 
   await p.click(V('j')); await p.waitForTimeout(120);
-  verifica((await moviendose(p, V('j'))).includes('vozTraza') && !(await moviendose(p, V('d'))).length, 'al elegir a Jesus se traza su cruz, y solo la suya', await moviendose(p, V('j')));
+  verifica((await moviendose(p, V('j'))).includes('vozLevanta') && (await moviendose(p, V('j'))).includes('vozOndea') && !(await moviendose(p, V('d'))).length, 'al elegir a Jesus se levanta su cruz y ondea el lienzo, y solo la suya', await moviendose(p, V('j')));
   await p.waitForTimeout(1700);
   verifica(await apretado(p, 'j') && await p.evaluate((s) => document.activeElement === document.querySelector(s), V('j')), 'se queda puesto, con el foco');
   verifica(await texto(p, '[data-lector-cielo-ver]') === 'Ver 7 referencias' && await texto(p, '[data-lector-habla-t]') === 'Palabras de Jesús', 'Ver 7 referencias', await texto(p, '[data-lector-cielo-ver]'));
@@ -98,7 +98,7 @@ for (const [donde, o] of [['telefono', { ancho: 390, alto: 844, tema: 'oscuro', 
   const resto = await p.$$eval('[data-lector-filas] .lector__fila', (x) => x.map((y) => [...y.querySelectorAll('span')].map((s) => s.textContent).find((s) => /^\d+ de \d+ versículos$/.test(s)) || ''));
   verifica(JSON.stringify(resto) === JSON.stringify(['', '', '', '7 de 11 versículos', '', '', '']), 'solo Juan 3:1-11 dice «7 de 11 versículos»', resto);
   verifica(/Palabras de Jesús$/.test(await texto(p, '[data-lector-filtrar-texto]')) && await p.isVisible('[data-lector-filtrar] .voz--j') && !(await p.isVisible('[data-lector-filtrar] > svg')), '«Filtrar» lo dice, con la cruz y sin el embudo');
-  verifica(await p.$eval('[data-lector-filtrar] .voz--j', (x) => getComputedStyle(x).stroke) === (o.tema === 'oscuro' ? 'rgb(168, 42, 30)' : 'rgb(255, 156, 143)'), 'y la cruz conserva su rojo', await p.$eval('[data-lector-filtrar] .voz--j', (x) => getComputedStyle(x).stroke));
+  verifica(await p.$eval('[data-lector-filtrar] .voz--j', (x) => getComputedStyle(x).fill) === (o.tema === 'oscuro' ? 'rgb(168, 42, 30)' : 'rgb(255, 156, 143)'), 'y la cruz conserva su rojo', await p.$eval('[data-lector-filtrar] .voz--j', (x) => getComputedStyle(x).fill));
 
   /* Con un lugar: las dos cosas, en dos renglones, sin cortarse */
   await cielo(p);
@@ -120,8 +120,8 @@ for (const [donde, o] of [['telefono', { ancho: 390, alto: 844, tema: 'oscuro', 
   const zarza = await moviendose(p, V('d'));
   verifica(zarza.includes('vozPrende') && zarza.includes('vozLuz'), 'al elegir a Dios, la zarza prende', zarza);
   await foto(p, donde + '-4-zarza');
-  await p.waitForTimeout(1500);
-  verifica(await p.$eval(V('d') + ' .voz__llama', (x) => getComputedStyle(x).fill) !== 'rgba(0, 0, 0, 0)', 'y queda encendida');
+  await p.waitForTimeout(2000);
+  verifica(await p.$eval(V('d') + ' .voz__llama', (x) => getComputedStyle(x).opacity) === '0.55', 'y queda encendida', await p.$eval(V('d') + ' .voz__llama', (x) => getComputedStyle(x).opacity));
   await ver(p);
   verifica(JSON.stringify(await filas(p)) === JSON.stringify(DE_DIOS), 'la lista de Dios', await filas(p));
   verifica((await p.$$eval('[data-lector-filas] .lector__fila', (x) => x[0].textContent)).includes('9 de 14 versículos'), 'Éxodo 3:1-14 dice cuantos versiculos', await p.$$eval('[data-lector-filas] .lector__fila', (x) => x[0].textContent));
@@ -179,7 +179,7 @@ console.log('telefono acostado y movimiento reducido');
   const q = await abrir('A', { ancho: 390, alto: 844, tema: 'claro', tactil: true });
   await q.emulateMedia({ reducedMotion: 'reduce' });
   await cielo(q); await q.click(BOTON); await q.waitForTimeout(300); await q.click(V('d')); await q.waitForTimeout(100);
-  verifica(!(await moviendose(q, V('d'))).length && await apretado(q, 'd') && await q.$eval(V('d') + ' .voz__llama', (x) => getComputedStyle(x).opacity) === '1', 'con movimiento reducido no se mueve nada, y la zarza sale ya encendida', await moviendose(q, V('d')));
+  verifica(!(await moviendose(q, V('d'))).length && await apretado(q, 'd') && await q.$eval(V('d') + ' .voz__llama', (x) => getComputedStyle(x).opacity) === '0.55', 'con movimiento reducido no se mueve nada, y la zarza sale ya encendida', await moviendose(q, V('d')));
   await foto(q, 'telefono-claro');
   await q.context().close();
 }
