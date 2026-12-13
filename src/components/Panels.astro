@@ -284,6 +284,7 @@ const creditos = [...new Set(VIDEOS.map((v) => v.for).filter(Boolean))]
       </button>
       <label class="lector__campo" data-lector-campo>
         <span data-lector-campo-rotulo></span>
+        <span class="lector__campo-nombre" aria-hidden="true" data-lector-campo-nombre></span>
         <input type="text" inputmode="text" enterkeyhint="go" maxlength="30" autocomplete="off" aria-label={t('lector.irA')} data-lector-pagina />
         <span data-lector-campo-de></span>
       </label>

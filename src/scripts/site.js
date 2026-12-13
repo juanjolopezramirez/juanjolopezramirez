@@ -914,6 +914,7 @@ function initBook() {
   const asaFolio = lz('[data-lector-asa-folio]');
   const volverTexto = lz('[data-lector-volver-texto]');
   const campoCaja = lz('[data-lector-campo]');
+  const campoNombre = lz('[data-lector-campo-nombre]');
   const campo = lz('[data-lector-pagina]');
   const masBtn = lz('[data-lector-mas]');
   const hojaMas = lz('[data-lector-hoja]');
@@ -2195,11 +2196,13 @@ function initBook() {
      portada», «Respaldo de contraportada», «Contraportada»; pliegos.js → etiquetaDeHoja). Nunca una raya. */
   const rotuloDe = (pags) => pags.map(folioNum).filter((x) => x != null).join('–')
     || (pags.length ? tl(etiquetaDeHoja(num, pags[pags.length - 1] === count() - 1 ? pags[pags.length - 1] : pags[0], count()).clave) : '');
-  /* El campo con un numero dice «Pág. 12 de 120»; con un nombre («Portada»), solo el nombre, y crece para que se lea entero */
+  /* El campo con un numero dice «Pág. 12 de 120»; con un nombre («Portada»), solo el nombre, escrito aparte (hasta dos renglones) con el
+     campo transparente encima: crecia con el nombre y tapaba las flechas del telefono */
   const ponerCampo = (texto) => {
     const nombre = !!texto && !/\d/.test(texto);
     campo.value = texto;
-    campo.size = nombre ? Math.min(28, texto.length + 1) : 4;
+    campoNombre.textContent = nombre ? texto : '';
+    campo.style.setProperty('--letras', String(nombre ? 4 : Math.min(13, texto.length)));   // «1233–1234» se lee entero
     campoCaja.toggleAttribute('data-nombre', nombre);
   };
   /* ...y para un valor de la barra: en el telefono, esa pagina; en pantalla ancha, su pliego */

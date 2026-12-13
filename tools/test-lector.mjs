@@ -646,7 +646,12 @@ await ok('el lector: la banda, el campo de pagina, el asa y «Más» estan en el
   assert.match(a, /<input type="text" inputmode="text" enterkeyhint="go" maxlength="30" autocomplete="off" aria-label=\{t\('lector\.irA'\)\} data-lector-pagina \/>/);
   /* Su nombre para un lector de pantalla no depende del «Pág.» de al lado (que se esconde con «Portada»): site.js lo pone en cada idioma */
   assert.match(leer('src/scripts/site.js'), /campo\.setAttribute\('aria-label', tl\('irA'\)\)/);
-  assert.match(leer('src/styles/base.css'), /\.lector__campo\[data-nombre\] input \{[^}]*field-sizing: content/);
+  /* Un nombre largo no ensancha el campo (tapaba las flechas del telefono): va aparte, y el campo, encima, nunca baja de 16 px (el iPhone acercaria la pantalla) */
+  assert.match(a, /<span class="lector__campo-nombre" aria-hidden="true" data-lector-campo-nombre><\/span>/);
+  assert.match(leer('src/styles/base.css'), /\.lector__campo \{[^}]*max-width: 100%/);
+  assert.match(leer('src/styles/base.css'), /\.lector__campo input \{[^}]*font-size: max\(16px, 1rem\)/);
+  assert.match(leer('src/styles/base.css'), /\.lector__campo\[data-nombre\] input \{[^}]*position: absolute/);
+  assert.ok(!/\.lector__campo\[data-nombre\] input \{[^}]*font-size/.test(leer('src/styles/base.css')) && !/campo\.size/.test(leer('src/scripts/site.js')));
   assert.match(leer('src/scripts/site.js'), /leerPagina\(campo\.value, num, count\(\)\)/);
   /* el asa dice lo que hara con su nombre; sin aria-pressed (las dos cosas se anunciaban dos veces) */
   assert.match(a, /<button class="lector__asa" type="button" data-lector-asa>/);
