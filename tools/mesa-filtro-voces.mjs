@@ -42,6 +42,8 @@ const nav = await chromium.launch({ headless: true, ...(NAVEGADOR && NAVEGADOR !
 async function abrir(libro, { ancho, alto, tema, tactil = false }) {
   const ctx = await nav.newContext({ viewport: { width: ancho, height: alto }, hasTouch: tactil, isMobile: tactil, serviceWorkers: 'block', deviceScaleFactor: 2 });
   await ctx.addInitScript(`try { localStorage.setItem('jlr:tema', '${tema}'); } catch (e) {} window.__vistaDemo = ${demo};`);
+  /* Un oido en la salida del audio: cuanto llega a sonar */
+  await ctx.addInitScript(() => { const C = window.AudioContext; window.AudioContext = class extends C { get destination() { if (!this.oido) { this.oido = this.createAnalyser(); this.oido.fftSize = 2048; this.oido.connect(super.destination); window.__oido = this.oido; } return this.oido; } }; });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errores.push(e.message.slice(0, 300)));
   await p.goto(`${BASE}/es/vista/?demo#k=${token[libro]}&p=1`, { waitUntil: 'domcontentloaded', timeout: 120000 });
@@ -66,6 +68,9 @@ const apretado = (p, v) => p.getAttribute(V(v), 'aria-pressed').then((x) => x ==
 const numero = (p, v) => texto(p, V(v) + ' [data-lector-voz-n]');
 const moviendose = (p, s) => p.evaluate((x) => document.querySelector(x).getAnimations({ subtree: true }).filter((a) => a.animationName && /^voz/.test(a.animationName)).map((a) => a.animationName), s);
 const ver = async (p) => { await p.click('[data-lector-cielo-ver]'); await p.waitForTimeout(700); };
+const oye = (p, ms) => p.evaluate(async (ms) => { let alto = 0; const x = new Float32Array(2048), fin = performance.now() + ms; while (performance.now() < fin) { if (window.__oido) { window.__oido.getFloatTimeDomainData(x); for (const v of x) alto = Math.max(alto, Math.abs(v)); } await new Promise((r) => setTimeout(r, 25)); } return Number(alto.toFixed(3)); }, ms);
+const fondo = (p, s, seudo = null) => p.$eval(s, (x, y) => getComputedStyle(x, y).backgroundImage, seudo);
+const ORO = /rgb\(154, 106, 31\)/;
 const sinCorte = (p, s) => p.$$eval(s, (x) => x.every((y) => y.scrollWidth <= y.clientWidth + 1));
 
 for (const [donde, o] of [['telefono', { ancho: 390, alto: 844, tema: 'oscuro', tactil: true }], ['escritorio', { ancho: 1280, alto: 800, tema: 'claro' }]]) {
@@ -116,25 +121,42 @@ for (const [donde, o] of [['telefono', { ancho: 390, alto: 844, tema: 'oscuro', 
 
   /* Dios y el Espiritu */
   await cielo(p); await p.click(BOTON); await p.waitForTimeout(500);
-  await p.click(V('d')); await p.waitForTimeout(450);
+  await p.click(V('d'));
+  const fuego = oye(p, 1300);
+  await p.waitForTimeout(450);
   const zarza = await moviendose(p, V('d'));
   verifica(zarza.includes('vozPrende') && zarza.includes('vozLuz'), 'al elegir a Dios, la zarza prende', zarza);
   await foto(p, donde + '-4-zarza');
   await p.waitForTimeout(2000);
+  verifica(await fuego > .03 && await fuego < .8, 'la zarza suena, sin saturar', await fuego);
   verifica(await p.$eval(V('d') + ' .voz__llama', (x) => getComputedStyle(x).opacity) === '0.55', 'y queda encendida', await p.$eval(V('d') + ' .voz__llama', (x) => getComputedStyle(x).opacity));
   await ver(p);
   verifica(JSON.stringify(await filas(p)) === JSON.stringify(DE_DIOS), 'la lista de Dios', await filas(p));
   verifica((await p.$$eval('[data-lector-filas] .lector__fila', (x) => x[0].textContent)).includes('9 de 14 versículos'), 'Éxodo 3:1-14 dice cuantos versiculos', await p.$$eval('[data-lector-filas] .lector__fila', (x) => x[0].textContent));
   await cielo(p);
-  await p.click(V('e')); await p.waitForTimeout(200);
+  await p.click(V('e'));
+  const alas = oye(p, 1200);
+  await p.waitForTimeout(200);
   const ave = await moviendose(p, V('e'));
+  verifica(await alas > .03 && await alas < .8, 'la paloma suena, sin saturar', await alas);
   verifica(ave.includes('vozBaja') && ave.includes('vozAletea'), 'al sumar al Espiritu, baja la paloma', ave);
   await p.waitForTimeout(1500);
   verifica(await apretado(p, 'd') && await apretado(p, 'e') && await texto(p, '[data-lector-habla-t]') === 'Dios y el Espíritu' && await texto(p, '[data-lector-cielo-ver]') === 'Ver 4 referencias', 'los dos se suman', await texto(p, '[data-lector-cielo-ver]'));
-  await p.click(V('j')); await p.waitForTimeout(1700);
+  verifica(!(await p.getAttribute('[data-lector-voces]', 'data-trino') !== null) && !ORO.test(await fondo(p, BOTON)) && await p.$eval('.lector__voces-fila', (x) => getComputedStyle(x, '::before').opacity) === '0', 'con dos, nada de oro');
+  await p.waitForTimeout(2600);
+  await p.click(V('j'));
+  const [alto] = await Promise.all([oye(p, 1200), p.waitForTimeout(120).then(async () => {
+    const m = await p.evaluate(() => document.querySelector('[data-lector-habla]').getAnimations({ subtree: true }).filter((a) => a.playState === 'running').map((a) => a.animationName));
+    verifica(m.includes('trinoPasa') && m.includes('trinoChispa') && ['vozPrende', 'vozLevanta', 'vozBaja'].every((x) => m.includes(x)), 'al juntarse las tres: el brillo cruza el oro, saltan las chispas y se encienden las tres', m);
+  }), p.waitForTimeout(760).then(() => foto(p, donde + '-5-brillo'))]);
+  verifica(alto > .03 && alto < .8, 'la Trinidad suena, sin saturar', alto);
+  await p.waitForTimeout(1500);
+  const oro = await p.evaluate(() => { const r = document.querySelector('[data-lector-voces]'), g = (s, k, e) => getComputedStyle(r.querySelector(s), e)[k]; return { hay: r.hasAttribute('data-trino'), op: g('.lector__voces-fila', 'opacity', '::before'), letra: g('[data-v="d"] b', 'color'), num: g('[data-v="d"] small', 'color'), dibujos: ['.voz--d', '.voz--j', '.voz--e'].map((s) => g(s, 'fill')), chispa: g('.lector__chispas i', 'opacity'), brilla: document.querySelector('[data-lector-habla]').hasAttribute('data-brilla') }; });
+  verifica(oro.hay && oro.op === '1' && [oro.letra, oro.num, ...oro.dibujos].every((x) => x === 'rgb(255, 255, 255)') && oro.chispa === '0' && !oro.brilla && ORO.test(await fondo(p, '.lector__voces-fila', '::before')) && ORO.test(await fondo(p, BOTON)), 'las tres en oro, los dibujos y las letras en blanco, y el brillo ya paso', oro);
   await foto(p, donde + '-5-los-tres');
   await ver(p);
   verifica((await filas(p)).length === 11 && await sinCorte(p, '[data-lector-filtrar-texto] > *:not(.sr-only)') && await sinCorte(p, '[data-lector-filtro]'), 'los tres: 11, y el boton cabe', await texto(p, '[data-lector-filtrar-texto]'));
+  verifica(ORO.test(await fondo(p, '[data-lector-filtrar]')) && await p.$$eval('[data-lector-filtrar] .voz', (x) => x.every((y) => getComputedStyle(y).fill === 'rgb(255, 255, 255)')), '«Filtrar» tambien va en oro, con los dibujos en blanco');
   await foto(p, donde + '-6-tres-lista');
   /* las parejas, con el lugar mas largo debajo: nada se corta */
   for (const quita of ['d', 'j', 'e']) {
@@ -151,8 +173,21 @@ for (const [donde, o] of [['telefono', { ancho: 390, alto: 844, tema: 'oscuro', 
   await p.click('[data-f="s:poesia"]'); await p.waitForTimeout(500);
   await p.focus(BOTON); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
   await p.focus(V('j')); await p.keyboard.press('Space'); await p.waitForTimeout(500);
+  const suenaJ = await oye(p, 500);
+  verifica(suenaJ > .01, 'la cruz suena, tambien con el teclado', suenaJ);
+  await p.keyboard.press('Space'); await p.waitForTimeout(350);
+  const calla = await oye(p, 300);
+  verifica(calla < .004, 'al quitarla se calla enseguida', calla);
+  await p.evaluate(() => document.querySelector('[data-book-sound]').click());
+  await p.focus(V('j')); await p.keyboard.press('Space');
+  const mudo = await oye(p, 700);
+  verifica(mudo < .004 && await apretado(p, 'j'), 'con el sonido del libro apagado no suena nada, y se elige igual', mudo);
+  await p.evaluate(() => document.querySelector('[data-book-sound]').click()); await p.waitForTimeout(300);
   verifica(await texto(p, '[data-lector-cielo-ver]') === 'Ver 7 referencias', 'con el teclado, desde Poesia: nunca cero', await texto(p, '[data-lector-cielo-ver]'));
+  await p.click(V('e')); await p.waitForTimeout(250);
   await p.click('[data-lector-cielo-todo]'); await p.waitForTimeout(600);
+  const despues = await oye(p, 250);
+  verifica(despues < .004, '«Ver todo» tambien calla el sonido', despues);
   verifica((await filas(p)).length === 16, '«Ver todo» lo quita');
   await p.context().close();
 
@@ -175,12 +210,18 @@ console.log('telefono acostado y movimiento reducido');
   const m = await p.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const v = r('[data-lector-cielo-ver]'), h = r('[data-lector-cielo]'), c = r('.lector__cielo-cuerpo'); return { dentro: v.bottom <= h.bottom + 1, cuerpo: c.height, voz: r('[data-lector-voces] [data-v]').height }; });
   verifica(m.dentro && m.cuerpo >= 60 && m.voz >= 44, 'acostado, todo cabe y se puede tocar', m);
   await foto(p, 'acostado');
+  await p.click(V('d')); await p.click(V('j')); await p.click(V('e')); await p.waitForTimeout(1900);
+  await foto(p, 'acostado-trino');
   await p.context().close();
   const q = await abrir('A', { ancho: 390, alto: 844, tema: 'claro', tactil: true });
   await q.emulateMedia({ reducedMotion: 'reduce' });
   await cielo(q); await q.click(BOTON); await q.waitForTimeout(300); await q.click(V('d')); await q.waitForTimeout(100);
   verifica(!(await moviendose(q, V('d'))).length && await apretado(q, 'd') && await q.$eval(V('d') + ' .voz__llama', (x) => getComputedStyle(x).opacity) === '0.55', 'con movimiento reducido no se mueve nada, y la zarza sale ya encendida', await moviendose(q, V('d')));
   await foto(q, 'telefono-claro');
+  await q.click(V('j')); await q.click(V('e')); await q.waitForTimeout(200);
+  const quieto = await q.evaluate(() => document.querySelector('[data-lector-habla]').getAnimations({ subtree: true }).filter((a) => a.animationName).length);
+  verifica(quieto === 0 && await q.getAttribute('[data-lector-voces]', 'data-trino') !== null, 'y la Trinidad sale en oro, sin brillo que se mueva', quieto);
+  await foto(q, 'trino-quieto');
   await q.context().close();
 }
 verifica(!errores.length, 'sin errores en la pagina', errores);

@@ -5232,6 +5232,7 @@ main:has(> .camino:last-child) + .site-footer .site-footer__meta { color: rgb(24
   /* «¿Quién habla?»: la brasa de la zarza, el rojo de la hoja de la nota y el cielo de la paloma; claros de noche, hondos de dia */
   --l-dios: #FFB257; --l-jesus: #FF9C8F; --l-espiritu: #8FC4FF;
   --l-dios-lleno: #9A4B00; --l-jesus-lleno: #A82A1E; --l-espiritu-lleno: #1D5FA8;   /* los mismos, sobre el boton «Filtrar» lleno de tinta */
+  --l-trino-brillo: #C08A2E; --l-trino: #9A6A1F; --l-trino-hondo: #7F5514;      /* el oro de la Trinidad (las tres personas elegidas), y de nada mas */
   --l-lienzo: 0; --l-lienzo-lleno: .55;     /* el borde del manto blanco de la cruz: solo donde el fondo es claro */
   --l-polvo: .55;                           /* lo mas que brilla el polvo de estrellas */
   --l-oro: var(--ring-300);                 /* el oro que marca: fino sobre oscuro, hondo sobre claro */
@@ -5947,7 +5948,7 @@ html[data-tema="claro"] :is(.lector__cielo-t small, .lector__parte-de, .lector__
 /* Los dibujos (Voz.astro): siluetas llenas del color de cada uno; lo de atras (la llama, el ala lejana), mas suave. El manto de la cruz
    es blanco; sobre claro (el tema claro, o el boton «Filtrar» lleno del oscuro) lleva un borde fino del color de la cruz para que se vea. */
 .voz { display: block; fill: var(--voz); overflow: visible; }
-.voz__atras { opacity: .55; }
+.voz__atras { opacity: var(--l-atras, .55); }
 .voz__llama { transform-origin: 12px 23px; transition: opacity .4s var(--ease); }
 .lector__voz[aria-pressed="false"] .voz__llama { opacity: .34; }      /* sin elegir, el fuego esta bajo; elegida, queda encendida */
 .voz__mata { transform-origin: 12px 23px; }
@@ -5980,11 +5981,48 @@ html[data-tema="claro"] :is(.lector__cielo-t small, .lector__parte-de, .lector__
   50% { transform: scale(.95, .93) skewX(4deg); }
   66% { transform: scale(1.03, 1.08) skewX(-3deg); }
   82% { transform: scale(.98, .97) skewX(1.5deg); }
-  100% { opacity: .55; transform: none; }
+  100% { opacity: var(--l-atras, .55); transform: none; }
 }
 @keyframes vozBaja { 0% { opacity: 0; transform: translate(9px, -13px) rotate(-16deg) scale(.82); } 22% { opacity: 1; } 78% { transform: translate(0, .6px) rotate(3deg); } 100% { opacity: 1; transform: none; } }
 @keyframes vozAletea { 0%, 24%, 50%, 100% { transform: none; } 12% { transform: scaleY(.2) skewX(-10deg); } 37% { transform: scaleY(.3) skewX(-8deg); } 66% { transform: scaleY(.6) skewX(-4deg); } }
 @keyframes vozLuz { from { opacity: 0; transform: scale(.5); } 45% { opacity: 1; transform: scale(1.15); } to { opacity: .75; transform: none; } }
+/* LA TRINIDAD: con las tres elegidas, las tres casillas se vuelven UNA sola pieza de oro y los dibujos quedan blancos; el oro sigue en el boton
+   y en «Filtrar». Al juntarse, un brillo cruza el oro y saltan unas chispas, una sola vez (site.js, [data-brilla]). */
+.lector__voces-fila { position: relative; isolation: isolate; }
+.lector__voces-fila::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 0 .6rem; border-radius: 14px; opacity: 0; transition: opacity .35s var(--ease);
+  background: linear-gradient(105deg, transparent 42%, rgb(255 241 200 / .7) 50%, transparent 58%) 160% 0 / 260% 100% no-repeat,
+    linear-gradient(180deg, var(--l-trino-brillo), var(--l-trino) 46%, var(--l-trino-hondo));
+}
+.lector__voces[data-trino] .lector__voces-fila::before { opacity: 1; }
+/* Con el telefono acostado la letra queda a media altura: ahi el oro empieza mas hondo, para que se lea */
+@media (max-height: 460px) { .lector__voces[data-trino] { --l-trino-brillo: var(--l-trino); } }
+.book-panel[data-lector] .lector__voces[data-trino] .lector__voz[aria-pressed] { --voz: #fff; border-color: transparent; background: transparent; color: #fff; }
+.book-panel[data-lector] .lector__voces[data-trino] .lector__voz:focus-visible { outline: 2px solid #fff; outline-offset: -5px; }
+:is([data-trino], .lector__habla-b[data-q="dje"], .lector__filtrar[data-q="dje"]) .voz { --voz: #fff; --l-atras: .75; }
+:is([data-trino], .lector__habla-b[data-q="dje"], .lector__filtrar[data-q="dje"]) .voz__lienzo { stroke: var(--l-trino-hondo); stroke-width: .8; }
+.book-panel[data-lector] :is(.lector__habla-b[data-q="dje"], .lector__filtrar[data-puesto][data-q="dje"]) {
+  border-color: transparent; color: #fff;
+  background: linear-gradient(105deg, transparent 42%, rgb(255 241 200 / .55) 50%, transparent 58%) 160% 0 / 260% 100% no-repeat border-box,
+    linear-gradient(180deg, var(--l-trino), var(--l-trino-hondo)) border-box;
+}
+.lector__filtrar[data-q="dje"] :is(.lector__filtrar-lugar, small) { opacity: 1; }
+.lector__chispas { position: absolute; inset: 0 0 .6rem; pointer-events: none; }
+.lector__chispas i {
+  position: absolute; left: var(--x); top: var(--y); width: 1.15rem; height: 1.15rem; opacity: 0;
+  background: #FFF8DF; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.lector__chispas i:nth-child(1) { --x: 5%; --y: 9%; --d: .3s; }
+.lector__chispas i:nth-child(2) { --x: 29%; --y: 62%; --d: .45s; }
+.lector__chispas i:nth-child(3) { --x: 47%; --y: 5%; --d: .55s; }
+.lector__chispas i:nth-child(4) { --x: 62%; --y: 26%; --d: .67s; }
+.lector__chispas i:nth-child(5) { --x: 90%; --y: 12%; --d: .8s; }
+@media (prefers-reduced-motion: no-preference) {
+  [data-brilla] .lector__voces-fila::before, [data-brilla] .lector__habla-b[data-q="dje"], .lector__filtrar[data-q="dje"][data-enciende] { animation: trinoPasa 1.15s .2s cubic-bezier(.4, 0, .3, 1) both; }
+  [data-brilla] .lector__chispas i { animation: trinoChispa .75s var(--d) ease-out both; }
+}
+@keyframes trinoPasa { from { background-position: 106% 0, 0 0; } to { background-position: -6% 0, 0 0; } }
+@keyframes trinoChispa { 0% { opacity: 0; transform: scale(0) rotate(-30deg); } 45% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(.2) rotate(30deg); } }
 .book-panel[data-lector] .lector__cielo-todo,
 .book-panel[data-lector] .lector__cielo-ver { min-height: 3rem; border-radius: 999px; font-family: var(--l-filtro-letra); font-size: .88rem; font-weight: 700; transition: background-color .2s var(--ease), box-shadow .2s var(--ease); }
 .book-panel[data-lector] .lector__cielo-todo { padding: 0 1.1rem; border: 1px solid var(--l-riel); background: transparent; color: var(--l-tinta); }
@@ -6402,7 +6440,7 @@ html[data-tema="claro"] .book-panel[data-lector] {
   .book-panel[data-lector] .lector__cielo, .lector__mapa-g, .lector__estrella::before, .book-panel[data-lector] .lector__cielo-t,
   .lector__hoja li button.lector__parte, .lector__mapa-fila, .lector__mapa-globo, .lector__mapa-fam, .lector__mapa-lectura,
   .lector__mapa-nombre, .lector__mapa-fam-n, .lector__mapa-corchete, .lector__mapa-fam-c,
-  .book-panel[data-lector] .lector__habla-b, .lector__habla-punta, .book-panel[data-lector] .lector__voces, .book-panel[data-lector] .lector__voz, .lector__voz-luz::before, .voz__llama { transition: none; }
+  .book-panel[data-lector] .lector__habla-b, .lector__habla-punta, .book-panel[data-lector] .lector__voces, .book-panel[data-lector] .lector__voz, .lector__voz-luz::before, .lector__voces-fila::before, .voz__llama { transition: none; }
   .lector__cielo-polvo i { animation: none; opacity: calc(var(--l-polvo) * .5); }
   .lector__nota-cargando, .flip__copiado { animation: none; }
   .flip__boton-cara, .flip__boton-papel, .flip__boton-foto { transition: none; }

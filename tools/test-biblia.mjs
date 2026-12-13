@@ -972,14 +972,18 @@ ok('la linea se desliza: un control (slider) con su globo y sus corchetes, con e
   const volver = site.slice(site.indexOf('function volverAlElegido'), site.indexOf('function elegirLibro'));
   assert.ok(volver.length > 50 && !/pintarCielo\(/.test(volver), 'volverAlElegido solo toca la linea');
 });
-ok('las letras: Young Serif solo en los testamentos, Bricolage en los pasajes, Montserrat en negrita en el filtro; sin dorado', () => {
+ok('las letras: Young Serif solo en los testamentos, Bricolage en los pasajes, Montserrat en negrita en el filtro; dorado solo en la Trinidad', () => {
   const css = fs.readFileSync(path.join(raiz, 'src/styles/base.css'), 'utf8');
   assert.match(css, /\.lector__testamento h4 \{[^}]*font-family: var\(--serif\)/);
   assert.match(css, /--l-filtro-letra: "Montserrat"/);
   assert.match(css, /\.lector__filas\[data-citas\] \.lector__fila strong \{[^}]*font-family: var\(--sans\)[^}]*font-weight: 300/, 'Bricolage fina en los pasajes');
   const filtro = css.slice(css.indexOf('/* «Referencias bíblicas»: el boton'), css.indexOf('.lector__testamento h4'));
   assert.ok(filtro.length > 500, 'el bloque del filtro esta');
-  assert.ok(!/--l-oro/.test(filtro), 'sin dorado en el filtro');
+  assert.ok(!/--l-oro/.test(filtro), 'sin el dorado de las correcciones en el filtro');
+  /* El oro de la Trinidad es solo de las tres personas juntas: toda regla que lo pinta pide data-trino o data-q="dje" (o es la bandeja, apagada hasta entonces) */
+  const deOro = [...css.matchAll(/([^{}]+)\{([^{}]*var\(--l-trino[^{}]*)\}/g)].map((m) => [m[1].replace(/\/\*[^]*?\*\//g, '').trim(), m[2]]);
+  assert.ok(deOro.length >= 3, 'la Trinidad va en oro');
+  for (const [sel, cuerpo] of deOro) assert.ok(/data-trino|data-q="dje"/.test(sel) || (sel === '.lector__voces-fila::before' && /opacity: 0;/.test(cuerpo)), 'oro fuera de la Trinidad: ' + sel);
   assert.ok(!/font-family: var\(--serif\)/.test(filtro.replace(/\.lector__cielo-t span \{[^}]*\}/, '')), 'la serif solo en el nombre del testamento');
   assert.match(css, /\.lector__mapa\[data-zoom="at"\] \.lector__mapa-g\[data-t="nt"\]/, 'el zoom del AT esconde el NT');
   assert.match(css, /\.lector__mapa\[data-zoom="nt"\] \.lector__mapa-g\[data-t="at"\]/, 'y el del NT esconde el AT');

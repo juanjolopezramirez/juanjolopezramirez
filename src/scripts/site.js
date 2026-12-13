@@ -1568,6 +1568,7 @@ function initBook() {
     paintSound();
     try { localStorage.setItem('book-sound', soundOn ? 'on' : 'off'); } catch (err) { /* nada */ }
     if (soundOn) rustle(false, 0.7);
+    else callarVoz();
   };
   soundBtns.forEach((b) => b.addEventListener('click', cambiarSonido));
 
@@ -1714,6 +1715,27 @@ function initBook() {
     src.connect(master);
     src.start(c.currentTime + 0.01 + Math.max(0, land - COVER_HIT));
   }
+
+  /* «¿QUIÉN HABLA?»: la voz de quien se acaba de elegir (lector/sonidosVoces.js; se trae al abrir las tres personas). Suena con el toque o no
+     suena: si el modulo o el audio tardan, se deja pasar, para que no llegue tarde. Una calla a la otra. */
+  let sonidosVoces = null, vozSonando = null, turnoVoz = 0;
+  const traerVoces = () => (sonidosVoces ||= import('./lector/sonidosVoces.js').catch(() => { sonidosVoces = null; return null; }));
+  function callarVoz() {
+    turnoVoz++;
+    if (vozSonando) { vozSonando(); vozSonando = null; }
+  }
+  function tocarVoz(cual) {
+    callarVoz();
+    if (!soundOn) return;
+    const c = audio();
+    if (!c) return;
+    const turno = turnoVoz, desde = performance.now();
+    const despierto = c.state === 'running' ? null : c.resume();      // dentro del toque: iPhone no lo acepta despues
+    Promise.all([traerVoces(), despierto]).then(([m]) => {
+      if (m && turno === turnoVoz && performance.now() - desde < 400) vozSonando = m.sonar(c, master, cual);
+    }).catch(() => { /* sin sonido, el boton hace lo suyo igual */ });
+  }
+  d.addEventListener('visibilitychange', () => { if (d.hidden) callarVoz(); });
 
   /* `heavy`: es carton. `land`: en cuantos segundos se posa la hoja. */
   function rustle(heavy, land) {
@@ -2289,6 +2311,7 @@ function initBook() {
 
   function closeFlip() {
     fbGen++;
+    callarVoz();
     if (controlResalte) { controlResalte.parar(); controlResalte = null; }
     soltarEfectos();
     moduloEfecto = null;
@@ -3233,18 +3256,19 @@ function initBook() {
      referencias quedaron (en otra vuelta: pintarIndice vacio el aviso, y asi se anuncia aunque diga lo mismo que antes) */
   /* Lo recien elegido se enciende UNA vez (base.css → [data-enciende]): pintar de nuevo la lista o el cielo no lo repite */
   const encendidos = new WeakMap();
-  function encender(b, si = true) {
+  function encender(b, si = true, marca = 'data-enciende') {
     clearTimeout(encendidos.get(b));
-    b.removeAttribute('data-enciende');
+    b.removeAttribute(marca);
     if (!si) return;
     void b.offsetWidth;      // si aun se estaba moviendo, empieza de nuevo
-    b.setAttribute('data-enciende', '');
-    encendidos.set(b, setTimeout(() => b.removeAttribute('data-enciende'), 1600));
+    b.setAttribute(marca, '');
+    encendidos.set(b, setTimeout(() => b.removeAttribute(marca), 1600));
   }
   function ponerFiltro(f) {
     const antes = filtroCitas.q;
     filtroCitas = { t: f.t || null, s: f.s || null, l: f.l || null, q: modIndice.vocesLimpias(f.q) };
     const nueva = !!filtroCitas.q && filtroCitas.q !== antes;
+    if (!filtroCitas.q) callarVoz();
     cerrarCielo(true);
     pintarIndice();
     if (nueva) setTimeout(() => encender(filtrarBtn), 260);      // cuando el cielo ya se quito de encima
@@ -3500,12 +3524,14 @@ function initBook() {
     }
     lz('[data-lector-habla]').hidden = !alguna;
     hablaBtn.dataset.q = el.q;
+    cajaVoces.toggleAttribute('data-trino', el.q === 'dje');      // las tres: la Trinidad, en oro
     lz('[data-lector-habla-t]').textContent = el.q ? tl('voz.' + el.q) : tl('habla');
     cajaVoces.setAttribute('aria-label', tl('habla'));
   }
   function abrirVoces(si) {
     hablaBtn.setAttribute('aria-expanded', String(si));
     cajaVoces.inert = !si;
+    if (si && soundOn) traerVoces();
   }
   hablaBtn.addEventListener('click', () => abrirVoces(hablaBtn.getAttribute('aria-expanded') !== 'true'));
   /* Alguien se pone o se quita sin tocar lo demas; si en lo escogido no dijo nada, eso se suelta */
@@ -3513,8 +3539,13 @@ function initBook() {
     if (!mapaListo()) return;
     const v = b.dataset.v, si = !cieloElegido.q.includes(v), M = modIndice;
     const f = { ...cieloElegido, q: M.vocesLimpias(si ? cieloElegido.q + v : cieloElegido.q.replace(v, '')) };
-    encender(b, si);
+    /* Al juntarse las tres, se encienden todas y el brillo pasa una vez por el oro */
+    const trino = si && f.q === 'dje';
+    for (const x of trino ? personas : [b]) encender(x, si);
+    encender(lz('[data-lector-habla]'), trino, 'data-brilla');
     elegirEnCielo(f.q && !M.filtrarCitas(datosIndice.citas, si ? { ...f, q: v } : f).length ? { ...SIN_FILTRO, q: f.q } : f, b.dataset.f);
+    /* Al final, aun dentro del toque: pintar la lista en un telefono lento no le gasta su tiempo */
+    if (si) tocarVoz(trino ? 'dje' : v); else callarVoz();
   }));
   /* DESLIZAR LA LINEA: el dedo (o el cursor, o las flechas) va libro por libro; el globo dice cual y en que etapa, y sus
      corchetes se encienden. Soltar (o hacer clic, o Enter) elige ese libro; tocarlo otra vez lo quita. Si el dedo se va a
