@@ -319,7 +319,8 @@ export const RUTAS_RESERVADAS = [
   'copiar',                                                         // la pagina del boton de copiar de un PDF (pages/copiar.astro)
   'nota',                                                           // la pagina de una nota de un PDF: definicion o cita (pages/nota.astro)
   'ir',                                                             // la pagina que dice a donde lleva un boton de un PDF antes de ir (pages/ir.astro)
-  'idioma-apagado'                                                  // el guion de las direcciones de un idioma apagado (public/idioma-apagado.js)
+  'idioma-apagado',                                                 // el guion de las direcciones de un idioma apagado (public/idioma-apagado.js)
+  'contenido'                                                       // la huella del contenido publicado (public/contenido.huella, la escribe tools/traer-contenido.mjs en CI)
 ];
 export const RESERVADOS = new Set([...ANCLAS_RESERVADAS, ...RUTAS_RESERVADAS]);
 /* Lo que makePages (site.js) necesita para armar un libro de una palabra: si
