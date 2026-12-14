@@ -19,6 +19,8 @@
      hojas[0].tapa      el color del carton de la tapa de delante ('#rrggbb'), solo si el libro es de tapa dura
      hojas[n-1].tapa    el de la tapa de detras
      hojas[0].lomo      el lomo { c, t, x, g, img } (lector/lomo.js: su color, su letra, su texto, su grueso y una imagen pequeña)
+     hojas[0].recursos  el id del libro en Recursos (solo si la obra ya esta ahi): el lector del enlace privado avisa «Ahora esta en Recursos».
+                        Se valida con la MISMA regla de ids de Libro; un valor raro se tira
    Un `tapa` en otra fila, o que no es un color, se tira; un `lomo` fuera de la fila 0 tambien, y del de la fila 0 solo queda lo
    que vale. Una edicion de antes no los trae: el lector usa su color de siempre y el titulo en el lomo. */
 
@@ -29,6 +31,7 @@ import { esEnlaceBoton, pareceEnlaceBoton } from '../../lector/botonEnPdf.js';
 import { FOLIO_MAX } from '../../lector/pliegos.js';
 import { limpiarLomoEdicion } from '../../lector/lomo.js';
 import { limpiarApertura } from '../../lector/apertura.js';
+import { Libro } from '../Libro.js';
 
 export const ENLACES_MAX = 200;
 export const AREA_MAX = 0.25;
@@ -234,6 +237,8 @@ export function hojasSeguras(hojas, n) {
     /* Cuanto se ve la portada al abrir un enlace a una pagina: solo en la primera fila, y solo { tapaMs } (lector/apertura.js) */
     const apertura = h && i === 0 ? limpiarApertura(h.apertura) : null;
     if (apertura) hoja.apertura = apertura;
+    /* El libro de Recursos de esta obra: solo en la primera fila, y solo un id valido de Libro */
+    if (h && i === 0 && Libro.idValido(h.recursos)) hoja.recursos = h.recursos;
     salida.push(hoja);
   }
   return salida;
@@ -278,6 +283,23 @@ export function ponerApertura(hojas, apertura) {
     if (i !== 0) return h;
     const { apertura: vieja, ...resto } = h && typeof h === 'object' ? h : {};
     return a ? { ...resto, apertura: a } : resto;
+  });
+}
+
+/* El id del libro de Recursos de una edicion (las filas de hojasSeguras) → 'id' o null si no trae (una edicion subida antes) */
+export function recursosDeHojas(hojas) {
+  const id = Array.isArray(hojas) && hojas.length && hojas[0] && typeof hojas[0] === 'object' ? hojas[0].recursos : null;
+  return Libro.idValido(id) ? id : null;
+}
+
+/* Escribe ese id en la primera fila de una edicion nueva (una copia; las demas no cambian). Lo que no vale no entra. */
+export function ponerRecursos(hojas, id) {
+  if (!Array.isArray(hojas) || !hojas.length) return hojas;
+  return hojas.map((h, i) => {
+    if (i !== 0) return h;
+    const resto = h && typeof h === 'object' ? { ...h } : {};
+    delete resto.recursos;
+    return Libro.idValido(id) ? { ...resto, recursos: id } : resto;
   });
 }
 

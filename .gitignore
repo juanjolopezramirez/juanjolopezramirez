@@ -27,3 +27,6 @@ graphify-out/
 # en la maquina de GitHub, nunca en el repositorio. Los src/data/remoto/*.js SI se suben,
 # pero vacios: si alguna vez tienen filas, es que se corrio con --aqui y no hay que subirlos.
 public/assets/remoto/
+
+# La huella de lo publicado que deja tools/traer-contenido.mjs al armar la web (se publica con ella, no se sube)
+public/contenido.huella

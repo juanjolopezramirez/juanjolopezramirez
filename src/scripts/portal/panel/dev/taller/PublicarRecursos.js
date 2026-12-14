@@ -10,7 +10,7 @@
      · con el libro publicado se ve su enlace corto para compartir (juanjolopezramirez.com/<id>, con el dominio de `site`) y un
        boton «Copiar enlace»; el privado no se toca;
      · publicar otra edicion REEMPLAZA el mismo libro; borrar el libro del Taller o una edicion NO lo quita de Recursos;
-     · «Quitar de Recursos» corta la descarga del PDF al instante; el libro sigue en la web hasta el proximo «Actualizar la web».
+     · «Quitar de Recursos» corta la descarga del PDF al instante; el libro sale de la web en la proxima madrugada (la web se arma sola hacia las 5:00 de Colombia) o antes, con «Actualizar la web».
    Publicar no crea ni apaga enlaces privados. Todo texto se escribe con textContent. */
 import { Libro } from '../../../../contenido/Libro.js';
 import { TEMAS, proponerId, publicarLibro, quitarDeRecursos, recortarTitulo } from '../../../../contenido/taller/Recursos.js';
@@ -66,7 +66,7 @@ export class PublicarRecursos {
     this.yaTxt.after(this.enlaceCaja);
     this.enlaceBtn.addEventListener('click', () => this.copiarEnlace());
     this.enlaceId = '';
-    this.recien = false;  // se acaba de publicar en esta ventana: la web aun no lo tiene hasta «Actualizar la web»
+    this.recien = false;  // se acaba de publicar en esta ventana: la web aun no lo tiene hasta la proxima madrugada (hacia las 5:00 de Colombia) o hasta «Actualizar la web»
     this.ed = null;
     this.libroId = '';
     this.ocupado = false;

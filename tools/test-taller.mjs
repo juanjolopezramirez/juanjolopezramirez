@@ -2841,6 +2841,153 @@ await ok('Recursos: «Quitar de Recursos» deja el libro sin publicar (el PDF ya
   assert.ok((await R.publicarLibro({ be: m2.be, obraId: x.o, edicionId: x.e, libroId: 'otrolib', lang: 'es', tema: 'musica', titulo: 'T', blando: true })).ok);
   assert.equal(m2.libros.filas.get('otrolib').publicado, true);
 });
+/* R2 · «Actualizar también Recursos» al subir la edicion del dia (contenido/taller/ActualizarRecursos.js) */
+const AR = await import('../src/scripts/contenido/taller/ActualizarRecursos.js');
+async function libroEnRecursos(m, extra = {}) {
+  const x = await conEdicion(m, { titulo: 'Jesús es la Razón', blando: true });
+  const p = await R.publicarLibro({ be: m.be, obraId: x.o, edicionId: x.e, libroId: 'jesusrazon', lang: 'es', tema: 'teologia', titulo: 'Jesús es la Razón', blando: true, ...extra });
+  assert.ok(p.ok, JSON.stringify(p));
+  return x;
+}
+async function edicionNueva(m, o, { blando = true, titulo = 'Jesús es la Razón · día 2' } = {}) {
+  const e = await m.taller.crearEdicion({ obraId: o, titulo, idioma: 'es', paginas: 1, ratio: 0.7, blando, hojas: [{ text: '' }] });
+  m.archivos.set(`taller/${o}/ediciones/${e.id}/original.pdf`, `PDF-${e.id}`);
+  return e.id;
+}
+const pedir = (m, o, e, extra = {}) => ({ be: m.be, obraId: o, edicionId: e, lang: 'es', tituloEdicion: 'Jesús es la Razón · día 2', blando: true, ...extra });
+await ok('R2: casilla solo si la obra YA esta en Recursos (publicada); sin libro, quitada o sin poder saberlo, no hay casilla', async () => {
+  const m = beDeMemoria();
+  const sin = await conEdicion(m);
+  assert.deepEqual(await AR.datosDeRecursos({ be: m.be, obraId: sin.o, lang: 'es', tituloEdicion: 'x' }), { casilla: false });
+  const x = await libroEnRecursos(m);
+  const d = await AR.datosDeRecursos({ be: m.be, obraId: x.o, lang: 'es', tituloEdicion: 'otro' });
+  assert.deepEqual(d, { casilla: true, libroId: 'jesusrazon', tema: 'teologia', titulo: 'Jesús es la Razón' }, 'lee tema y titulo de la fila de Recursos, no de la edicion');
+  /* en Recursos solo esta en español: una edicion en ingles NO lo publica en silencio en otro idioma */
+  assert.deepEqual(await AR.datosDeRecursos({ be: m.be, obraId: x.o, lang: 'en', tituloEdicion: 'x' }), { casilla: false, libroId: 'jesusrazon', otroIdioma: true });
+  const eEn = await edicionNueva(m, x.o);
+  assert.equal((await AR.actualizarRecursos(pedir(m, x.o, eEn, { lang: 'en' }))).error, 'otroIdioma');
+  /* quitada de Recursos: no se vuelve a publicar en silencio */
+  await R.quitarDeRecursos({ be: m.be, obraId: x.o });
+  assert.deepEqual(await AR.datosDeRecursos({ be: m.be, obraId: x.o, lang: 'es', tituloEdicion: 'x' }), { casilla: false, libroId: 'jesusrazon', quitado: true });
+  /* no se puede leer el vinculo: sin casilla */
+  const mal = { ...m.be, taller: { libroDe: async () => ({ error: 'red' }) } };
+  assert.equal((await AR.datosDeRecursos({ be: mal, obraId: x.o, lang: 'es', tituloEdicion: 'x' })).casilla, false);
+  for (const be of [null, {}, { taller: {} }]) assert.equal((await AR.datosDeRecursos({ be, obraId: x.o, lang: 'es', tituloEdicion: 'x' })).casilla, false);
+});
+await ok('R2: exito. Reemplaza el mismo libro con la edicion nueva, con el tema y titulo que ya tenia, y la pasta de la edicion', async () => {
+  const m = beDeMemoria();
+  const x = await libroEnRecursos(m);
+  const viejo = m.libros.filas.get('jesusrazon').pdf.es;
+  const e2 = await edicionNueva(m, x.o, { blando: false });
+  const r = await AR.actualizarRecursos(pedir(m, x.o, e2, { blando: false }));
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.reemplaza, true);
+  const fila = m.libros.filas.get('jesusrazon');
+  assert.equal(fila.titulo.es, 'Jesús es la Razón', 'el titulo de Recursos no cambia con el del PDF');
+  assert.equal(fila.seccion, 'teologia');
+  assert.equal(fila.tipo, 'tapa-dura', 'la pasta sale de la edicion nueva');
+  assert.equal(fila.publicado, true);
+  assert.notEqual(fila.pdf.es, viejo);
+  assert.equal(m.archivos.get(fila.pdf.es), `PDF-${e2}`, 'copio el PDF de la edicion nueva');
+  assert.ok(!m.archivos.has(viejo), 'el PDF anterior se quito');
+  assert.equal(m.libros.filas.size, 1);
+  assert.equal(m.taller.enlacesM.size, 0, 'no toca enlaces privados');
+  const res = AR.resumenDeActualizar(r);
+  assert.deepEqual([res.ok, res.clave, res.reintentar], [true, 'cpRecursosListo', false]);
+});
+await ok('R2: si Recursos falla, la edicion sigue subida, nada queda a medias, y «Reintentar» publica SOLO Recursos con esa misma edicion', async () => {
+  const m = beDeMemoria();
+  const x = await libroEnRecursos(m);
+  const e2 = await edicionNueva(m, x.o);
+  const filaAntes = JSON.stringify(m.libros.filas.get('jesusrazon'));
+  const publicarReal = m.libros.publicar.bind(m.libros);
+  m.libros.publicar = async () => ({ error: 'red' });
+  const r = await AR.actualizarRecursos(pedir(m, x.o, e2));
+  assert.equal(r.error, 'red');
+  assert.equal(JSON.stringify(m.libros.filas.get('jesusrazon')), filaAntes, 'lo publicado no cambio');
+  assert.equal([...m.archivos.keys()].filter((k) => k.startsWith('libros/')).length, 1, 'no quedo un PDF copiado de mas');
+  assert.equal((await m.taller.ediciones(x.o)).filas.length, 2, 'la edicion subida sigue ahi');
+  const res = AR.resumenDeActualizar(r);
+  assert.deepEqual([res.ok, res.clave, res.reintentar], [false, 'cpRecursosFalla', true]);
+  /* Reintentar: la misma edicion, solo Recursos */
+  m.libros.publicar = publicarReal;
+  const total = (await m.taller.ediciones(x.o)).filas.length;
+  const otra = await AR.actualizarRecursos(pedir(m, x.o, e2));
+  assert.ok(otra.ok, JSON.stringify(otra));
+  assert.equal((await m.taller.ediciones(x.o)).filas.length, total, 'no se subio otra edicion');
+  assert.equal(m.archivos.get(m.libros.filas.get('jesusrazon').pdf.es), `PDF-${e2}`);
+});
+await ok('R2: si entre medias hay una edicion mas nueva, sale edicionNueva en llano y no se reintenta; un borrador tampoco', async () => {
+  const m = beDeMemoria();
+  const x = await libroEnRecursos(m);
+  const e2 = await edicionNueva(m, x.o);
+  const e3 = await edicionNueva(m, x.o, { titulo: 'tercera' });
+  const filaAntes = JSON.stringify(m.libros.filas.get('jesusrazon'));
+  const r = await AR.actualizarRecursos(pedir(m, x.o, e2));
+  assert.equal(r.error, 'edicionNueva');
+  assert.equal(JSON.stringify(m.libros.filas.get('jesusrazon')), filaAntes);
+  const res = AR.resumenDeActualizar(r);
+  assert.deepEqual([res.ok, res.clave, res.detalle, res.reintentar], [false, 'cpRecursosFalla', 'rcEdicionNueva', false]);
+  assert.ok((await AR.actualizarRecursos(pedir(m, x.o, e3))).ok, 'con la ultima si');
+  m.libros.borradores.set('jesusrazon', { id: 'jesusrazon', clase: null, fila: { titulo: { es: 'borrador' } } });
+  const e4 = await edicionNueva(m, x.o, { titulo: 'cuarta' });
+  const b = AR.resumenDeActualizar(await AR.actualizarRecursos(pedir(m, x.o, e4)));
+  assert.deepEqual([b.ok, b.detalle, b.reintentar], [false, 'rcHayBorrador', false]);
+});
+await ok('R2: si no se puede leer como esta en Recursos, no publica nada y lo explica; sin libro o quitado, tampoco', async () => {
+  const m = beDeMemoria();
+  const x = await libroEnRecursos(m);
+  const e2 = await edicionNueva(m, x.o);
+  const filaAntes = JSON.stringify(m.libros.filas.get('jesusrazon'));
+  const listar = m.libros.listar.bind(m.libros);
+  m.libros.listar = async () => ({ error: 'red', entradas: [] });
+  const r = await AR.actualizarRecursos(pedir(m, x.o, e2));
+  assert.equal(r.error, 'noLeo');
+  assert.equal(JSON.stringify(m.libros.filas.get('jesusrazon')), filaAntes);
+  assert.equal([...m.archivos.keys()].filter((k) => k.startsWith('libros/')).length, 1, 'no copio nada');
+  const res = AR.resumenDeActualizar(r);
+  assert.deepEqual([res.ok, res.detalle], [false, 'cpRecursosNoLeo']);
+  assert.equal(res.reintentar, true, 'sin red puede ser pasajero');
+  m.libros.listar = listar;
+  /* sin libro_id */
+  const s = await conEdicion(m);
+  assert.equal((await AR.actualizarRecursos(pedir(m, s.o, s.e))).error, 'sinLibro');
+  assert.equal(m.libros.filas.size, 1);
+  /* quitado */
+  await R.quitarDeRecursos({ be: m.be, obraId: x.o });
+  const q = await AR.actualizarRecursos(pedir(m, x.o, e2));
+  assert.equal(q.error, 'quitado');
+  assert.equal(m.libros.filas.get('jesusrazon').publicado, false, 'no se vuelve a publicar en silencio');
+  assert.deepEqual([AR.resumenDeActualizar(q).detalle, AR.resumenDeActualizar(q).reintentar], ['cpRecursosQuitado', false]);
+});
+await ok('R2: solo se reintenta lo pasajero; los textos nuevos existen, son claros y la UI solo llama a la funcion', async () => {
+  for (const e of ['red', 'generico']) assert.equal(AR.resumenDeActualizar({ error: e }).reintentar, true, e);
+  for (const e of ['edicionNueva', 'hayBorrador', 'quitado', 'sinLibro', 'invalido', 'idOcupado', 'permiso', 'base', 'temaNoExiste']) assert.equal(AR.resumenDeActualizar({ error: e }).reintentar, false, e);
+  assert.equal(AR.resumenDeActualizar(null).ok, false);
+  const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+  const tx = PORTAL_TEXTOS.es.panel.taller;
+  const fs = await import('node:fs');
+  const ui = fs.readFileSync(new URL('../src/scripts/portal/panel/dev/taller/Publicar.js', import.meta.url), 'utf8') + fs.readFileSync(new URL('../src/components/portal/dev/Taller.astro', import.meta.url), 'utf8');
+  for (const m of ui.matchAll(/\btx\.(cpRecursos[A-Za-z0-9]+)\b/g)) assert.ok(typeof tx[m[1]] === 'string' && tx[m[1]], m[1]);
+  for (const k of ['cpRecursosActualizar', 'cpRecursosActualizando', 'cpRecursosListo', 'cpRecursosFalla', 'cpRecursosReintentar', 'cpRecursosNoLeo', 'cpRecursosQuitado']) assert.ok(tx[k], k);
+  assert.equal(tx.cpRecursosActualizar, 'Actualizar también Recursos (lo ve todo el mundo)');
+  assert.match(tx.cpRecursosListo, /^Listo\. El enlace privado ya lo tiene/);
+  assert.match(tx.cpRecursosListo, /«Actualizar la web»/);
+  assert.equal(tx.cpRecursosFalla, 'El enlace privado ya está al día. Recursos no se pudo actualizar.');
+  assert.equal(tx.cpRecursosReintentar, 'Reintentar');
+  for (const k of ['cpRecursosListo', 'cpRecursosFalla', 'cpRecursosNoLeo', 'cpRecursosQuitado']) assert.ok(!/\bCEO\b|JSON|backend|API|bucket|SQL/i.test(tx[k]), `sin tecnicismos: ${k}`);
+  /* la frase completa: lo que SI quedo hecho, y despues lo que no, con su motivo */
+  const dicho = (r) => AR.textoDeActualizar(AR.resumenDeActualizar(r), r, tx, (k) => `[${k}]`);
+  assert.equal(dicho({ ok: true }), tx.cpRecursosListo);
+  assert.ok(dicho({ ok: true, sueltos: 2 }).endsWith('Quedaron 2 archivos sueltos. Solo ocupan espacio.'));
+  assert.equal(dicho({ error: 'red' }), `${tx.cpRecursosFalla} [red]`);
+  assert.equal(dicho({ error: 'generico' }), tx.cpRecursosFalla);
+  assert.equal(dicho({ error: 'edicionNueva' }), `${tx.cpRecursosFalla} ${tx.rcEdicionNueva}`);
+  assert.equal(dicho({ error: 'noLeo' }), `${tx.cpRecursosFalla} ${tx.cpRecursosNoLeo}`);
+  assert.match(dicho({ error: 'edicionNueva' }), /^El enlace privado ya está al día\. Recursos no se pudo actualizar\. Hay una edición más nueva/);
+  assert.match(ui, /actualizarRecursos\(/, 'Publicar.js llama a la funcion');
+  assert.ok(!/publicarLibro\(/.test(fs.readFileSync(new URL('../src/scripts/portal/panel/dev/taller/Publicar.js', import.meta.url), 'utf8')), 'la UI no hace las cuentas ella misma');
+});
 await ok('Recursos: la ventana trae todos sus textos y no nombra palabras prohibidas en el portal', async () => {
   const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
   const tx = PORTAL_TEXTOS.es.panel.taller;
@@ -2848,7 +2995,9 @@ await ok('Recursos: la ventana trae todos sus textos y no nombra palabras prohib
   const fuente = fs.readFileSync(new URL('../src/scripts/portal/panel/dev/taller/PublicarRecursos.js', import.meta.url), 'utf8') + fs.readFileSync(new URL('../src/components/portal/dev/Taller.astro', import.meta.url), 'utf8');
   for (const m of fuente.matchAll(/\btx\.(rc[A-Za-z0-9]+|borrarRecursos|cpRecursosQuedo)\b/g)) assert.ok(typeof tx[m[1]] === 'string' && tx[m[1]], m[1]);
   assert.match(tx.rcPublicoAviso, /Recursos es público: cualquiera podrá bajar el PDF completo de «\{id\}»/);
-  assert.match(tx.rcQuitado, /próximo «Actualizar la web»/);
+  assert.match(tx.rcQuitado, /próxima madrugada, hacia las 5:00 \(hora de Colombia\)/);
+  assert.match(tx.rcQuitado, /«Actualizar la web»/);
+  for (const k of ['rcListo', 'rcReemplazado']) { assert.match(tx[k], /cada madrugada, hacia las 5:00 \(hora de Colombia\)/); assert.match(tx[k], /«Actualizar la web»/); }
   assert.ok(!/localStorage|sessionStorage|innerHTML|insertAdjacentHTML|eval\(|document\.write/.test(fuente));
   assert.match(tx.borrarRecursos, /NO lo quita de Recursos/);
 });

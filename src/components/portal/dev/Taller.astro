@@ -89,9 +89,14 @@ const { tx } = Astro.props;
           <p class="tal-ayuda">{tx.cpEdicionAyuda}</p>
           <p class="tal-comp__actual" data-cp-actual role="status"></p>
           <label class="tal-marca"><input type="checkbox" data-cp-duro /><span>{tx.cpTapaDura}</span></label>
+          {/* Solo si el libro ya está en Recursos (Publicar.js → leerRecursos): marcada de fábrica. La caja se esconde, no la etiqueta (`.tal-marca` fuerza su display). */}
+          <div data-cp-rc-caja hidden>
+            <label class="tal-marca"><input type="checkbox" data-cp-rc-casilla checked /><span>{tx.cpRecursosActualizar}</span></label>
+          </div>
           <div class="tal-fila">
             <button class="tal-btn tal-btn--fuerte" type="button" data-cp-subir>{tx.cpSubir}</button>
             <button class="tal-btn" type="button" data-cp-parar hidden>{tx.cpParar}</button>
+            <button class="tal-btn" type="button" data-cp-rc-reintentar hidden>{tx.cpRecursosReintentar}</button>
           </div>
           <input type="file" accept="application/pdf,.pdf" data-cp-archivo hidden />
           <p class="tal-borrar__estado" data-cp-avance aria-hidden="true"></p>

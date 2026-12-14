@@ -16,7 +16,8 @@
    Lo que llega de la funcion es dato ajeno: se revisa antes de dar nada al lector (medidas, direcciones, enlaces). */
 import { leerConfig } from '../portal/config.js';
 import { leerToken } from '../contenido/taller/Enlaces.js';
-import { hojasSeguras, aperturaDeHojas, foliosDeHojas, lomoDeHojas, tapasDeHojas, PAGINAS_MAX } from '../contenido/taller/PaginasEdicion.js';
+import { hojasSeguras, aperturaDeHojas, foliosDeHojas, lomoDeHojas, recursosDeHojas, tapasDeHojas, PAGINAS_MAX } from '../contenido/taller/PaginasEdicion.js';
+import { recursosVisible, rutaDeRecursos } from './avisoRecursos.js';
 import { preguntar } from './preguntar.js';
 import { claveDeEnlace } from './marcadores.js';
 import { limpiarFicha } from './ficha.js';
@@ -82,7 +83,8 @@ async function pedir(cfg, token, renovar) {
   return preguntar({ url: cfg.url, clave: cfg.clave }, token, renovar);
 }
 
-/* Lo que llega se comprueba entero. Devuelve { titulo, idioma, n, ratio, blando, hojas, folios, tapas, lomo, apertura, ficha, w900, w1600 } o null.
+/* Lo que llega se comprueba entero. Devuelve { titulo, idioma, n, ratio, blando, hojas, folios, tapas, lomo, apertura, recursos, ficha, w900, w1600 } o null.
+   `recursos`: el id del libro en Recursos si la obra ya esta ahi (PaginasEdicion.recursosDeHojas: un id valido de Libro, o null).
    `lomo`: el de «Ver el lomo» (lector/lomo.js: color, letra, texto, grueso, imagen pequeña), o null; solo en tapa dura.
    `ficha`: la del «ⓘ» (016), otra vez limpia (lector/ficha.js); {} si la edicion no trae.
    `tapas`: [delante, detras], los colores del carton que trae la edicion (PaginasEdicion.tapasDeHojas), o null: el lector usa
@@ -107,7 +109,58 @@ function revisar(d, cfg) {
   const blando = d.blando === true;
   /* v3: el id de la edicion que llego (enlace fijo: al renovar se pide la misma, aunque se haya subido otra) */
   const edicion = typeof d.edicion === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(d.edicion) ? d.edicion : '';
-  return { titulo: String(d.titulo || '').slice(0, 200), edicion, idioma, n, ratio, blando, hojas, folios: foliosDeHojas(hojas), tapas: blando ? null : tapasDeHojas(hojas), lomo: blando ? null : lomoDeHojas(hojas), apertura: aperturaDeHojas(hojas), ficha: limpiarFicha(d.ficha), w900, w1600 };
+  return { titulo: String(d.titulo || '').slice(0, 200), edicion, idioma, n, ratio, blando, hojas, folios: foliosDeHojas(hojas), tapas: blando ? null : tapasDeHojas(hojas), lomo: blando ? null : lomoDeHojas(hojas), apertura: aperturaDeHojas(hojas), recursos: recursosDeHojas(hojas), ficha: limpiarFicha(d.ficha), w900, w1600 };
+}
+
+/* LA FRANJA «Este libro ya está en Recursos · Ábrelo allí» (R4). Vive DENTRO del lector (#book-panel): al abrirse el libro, todo lo
+   demas de la pagina queda inerte y un enlace de fuera no se podria tocar. Se pone solo si la pagina del libro ya existe en el sitio
+   (avisoRecursos.js: HEAD al mismo dominio): antes de que la web se arme, llevaria a un 404. Se arma con createElement y textContent, y
+   su enlace sale solo del id ya validado. Cae justo bajo la banda del lector (`--l-techo`, que mide site.js), se cierra con ×, y si algo
+   falla no se entera nadie. Su texto va en el idioma del libro (los textos de cada idioma en vivo vienen en data-recursos). */
+function textosDeRecursos(idioma) {
+  try {
+    const todos = JSON.parse(caja.dataset.recursos || '{}');
+    const t = todos[idioma] || todos[document.documentElement.lang] || todos.es;
+    return t && [t.aviso, t.abrir, t.cerrar].every((x) => typeof x === 'string' && x) ? t : null;
+  } catch (e) { return null; }
+}
+async function franjaDeRecursos(id, idioma) {
+  const panel = document.getElementById('book-panel');
+  const ruta = rutaDeRecursos(id);
+  if (!ruta || !panel || panel.querySelector('[data-vista-recursos]')) return;
+  const t = textosDeRecursos(idioma);
+  if (!t || !(await recursosVisible(id))) return;
+  const franja = document.createElement('aside');
+  franja.className = 'vista__recursos';
+  franja.setAttribute('data-vista-recursos', '');
+  franja.setAttribute('aria-label', t.aviso);
+  if (idioma && /^[a-z]{2}$/.test(idioma)) franja.setAttribute('lang', idioma);
+  const texto = document.createElement('span');
+  texto.className = 'vista__recursos-texto';
+  texto.textContent = t.aviso;
+  const enlace = document.createElement('a');
+  enlace.className = 'vista__recursos-enlace';
+  enlace.setAttribute('data-vista-recursos-enlace', '');
+  enlace.href = ruta;
+  enlace.target = '_blank';
+  enlace.rel = 'noopener noreferrer';
+  enlace.textContent = t.abrir;
+  const cerrar = document.createElement('button');
+  cerrar.type = 'button';
+  cerrar.className = 'vista__recursos-cerrar';
+  cerrar.setAttribute('data-vista-recursos-cerrar', '');
+  cerrar.setAttribute('aria-label', t.cerrar);
+  cerrar.textContent = '×';
+  cerrar.addEventListener('click', () => {
+    /* Si el foco estaba aqui, no se pierde: pasa a la × del lector */
+    if (franja.contains(document.activeElement)) {
+      const salir = panel.querySelector('.book-panel__close');
+      if (salir) salir.focus({ preventScroll: true });
+    }
+    franja.remove();
+  });
+  franja.append(texto, enlace, cerrar);
+  panel.append(franja);
 }
 
 function cuandoListo(fn) {
@@ -200,6 +253,8 @@ async function iniciar() {
     destino = null;
   };
   boton.addEventListener('click', abrir);
+  /* Sin esperar a nadie: el libro no depende de esto */
+  franjaDeRecursos(libro.recursos, libro.idioma).catch(() => {});
   /* Si el lector no esta listo en unos segundos (site.js no cargo), el boton queda para intentarlo */
   const espera = setTimeout(() => { boton.hidden = false; }, 8000);
   cuandoListo(() => { clearTimeout(espera); abrir(); });

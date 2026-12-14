@@ -6,6 +6,18 @@ on:
   # «Publicar» desde el panel (Developer-Mode): el boton lleva a la pestaña Actions de
   # GitHub, donde «Run workflow» vuelve a armar la web con lo publicado en la base.
   workflow_dispatch:
+    # «Solo comprobar»: hace lo mismo que la madrugada (consulta si algo cambio y arma SOLO si hace falta).
+    # Sirve para probar la revision sin esperar a las 5:00. Sin marcarla, «Run workflow» arma siempre.
+    inputs:
+      comprobar:
+        description: 'Solo comprobar: armar unicamente si cambio algo publicado'
+        type: boolean
+        default: false
+  # Cada madrugada, 10:00 UTC = 5:00 en Bogota: recoge lo publicado desde el Taller, pero SOLO si algo
+  # cambio (job «revisar»: tools/revisar-cambios.mjs). GitHub puede retrasarla unos minutos (o mas, con
+  # mucha carga) y apaga las tareas programadas de un repositorio tras 60 dias sin actividad en el.
+  schedule:
+    - cron: '0 10 * * *'
 
 # Lo justo: la compilacion solo lee el repositorio. Publicar en Pages (y el token que
 # eso pide) es cosa del paso «deploy», no del que lee la base y convierte los PDF.
@@ -17,7 +29,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # ¿Hay algo nuevo? Solo en la tarea de la madrugada se consulta (a la base y a la web: dos peticiones
+  # pequeñas, sin bajar ningun archivo). Con un push o con «Run workflow» se arma SIEMPRE, sin consultar.
+  # Ante cualquier duda (error, 404, respuesta rara, huella incompleta) tambien: cambiar=true.
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      cambiar: ${{ steps.huella.outputs.cambiar }}
+    steps:
+      - name: Checkout
+        if: github.event_name == 'schedule' || inputs.comprobar == true
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        if: github.event_name == 'schedule' || inputs.comprobar == true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check whether published content changed
+        id: huella
+        env:
+          EVENTO: ${{ github.event_name }}
+          COMPROBAR: ${{ inputs.comprobar }}
+          PUBLIC_SUPABASE_URL: ${{ secrets.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          if [ "$EVENTO" != "schedule" ] && [ "$COMPROBAR" != "true" ]; then
+            echo "cambiar=true" >> "$GITHUB_OUTPUT"
+            echo "Push o armado a mano: se arma sin consultar."
+          else
+            node tools/revisar-cambios.mjs
+          fi
+
   build:
+    needs: revisar
+    # Con la madrugada y sin cambios, no se arma (ni «deploy», que depende de este). Si «revisar» fallo por lo que
+    # sea, o no dio respuesta, se arma: ante la duda, armar. Solo «false» salta el armado.
+    if: ${{ !cancelled() && (needs.revisar.result != 'success' || needs.revisar.outputs.cambiar != 'false') }}
     runs-on: ubuntu-latest
     # Un PDF raro no deja la publicacion colgada horas (el tope de GitHub son 6)
     timeout-minutes: 30
@@ -112,6 +166,7 @@ jobs:
           node tools/test-idiomas.mjs
           node tools/test-nota-area.mjs
           node tools/test-boveda.mjs
+          node tools/test-huella.mjs
 
       # Astro 7.4 pide Node 22.23.4 o mas; 24 es el que se probo en local.
       - name: Install, build, and upload Site

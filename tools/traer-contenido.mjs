@@ -13,15 +13,21 @@
         bytes) y no pasar de su tope; un destino nunca sale de books/ o public/, nunca
         pisa un archivo que ya existe y se arma solo con ids ya validados;
      4. escribe src/data/remoto/{biblioteca,casas,etapas}.js, que data/biblioteca.js,
-        partners.js, projects.js y camino.js juntan con lo del codigo.
+        partners.js, projects.js y camino.js juntan con lo del codigo;
+     5. escribe public/contenido.huella: el SHA-256 de «id + editado» de las filas que LEYO (src/scripts/
+        contenido/huella.js), y «-incompleta» si algun libro o casa se quedo fuera por un archivo que no
+        bajo. La tarea de la madrugada (tools/revisar-cambios.mjs) la compara con la de la base y solo arma
+        la web si cambio; con «-incompleta» arma siempre, para reintentar.
 
-   SIN LAS VARIABLES de Supabase no hace nada: la web sale igual que siempre. FUERA DE
+   SIN LAS VARIABLES de Supabase no hace nada (y no escribe la huella: «no hay huella» se trata como
+   «hay que armar»): la web sale igual que siempre. FUERA DE
    GITHUB tampoco hace nada salvo con `--aqui` (para probarlo en local sin dejar datos
    de la base en la copia de trabajo por descuido).
 
    SI LA BASE NO CONTESTA, PARA (codigo 1): la web publicada sigue como estaba, sin
    perder lo que ya habia salido del panel. Un archivo que no baja deja fuera SOLO su
    libro o su casa. */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -54,6 +60,7 @@ if (revision.vacio) {
 const { createClient } = await import('@supabase/supabase-js');
 const P = await cargar('src/scripts/contenido/publicar.js');
 const AL = await cargar('src/scripts/contenido/Almacen.js');
+const HU = await cargar('src/scripts/contenido/huella.js');
 const BIB = await cargar('src/data/biblioteca.js');
 const PAR = await cargar('src/data/partners.js');
 const PRO = await cargar('src/data/projects.js');
@@ -100,14 +107,22 @@ for (const a of pub.avisos) console.warn('  ?  ' + a);
 const DENTRO = [path.join(raiz, 'books') + path.sep, path.join(raiz, 'public') + path.sep];
 const medidas = {};
 let gastado = 0;                     // bytes bajados en esta publicacion (tope: TOPE_TOTAL)
+/* Un fallo «de paso» (la red, la espera, Storage que no contesta) puede salir bien manana: deja la huella
+   «incompleta» y la proxima madrugada se reintenta. Un archivo que NO PASA las reglas (tamano, formato, ruta)
+   fallara igual cada noche: no se reintenta (cada intento volveria a bajar todo de Supabase y gastaria cupo). */
+let fallosDePaso = 0;
+const dePaso = (mensaje) => Object.assign(new Error(mensaje), { dePaso: true });
 async function bajar(archivo, escritos) {
   const donde = AL.ubicacion(archivo.ruta);
   if (!donde) throw new Error(`ruta rara: ${archivo.ruta}`);
   const destino = path.resolve(raiz, archivo.destino);
   if (!DENTRO.some((d) => destino.startsWith(d))) throw new Error(`destino fuera de books/ o public/: ${archivo.destino}`);
   if (fs.existsSync(destino)) throw new Error(`ya existe ${archivo.destino} (no se pisa lo del codigo)`);
-  const { data, error } = await conTope(sb.storage.from(donde.cajon).download(donde.nombre));
-  if (error || !data) throw new Error(`no bajo ${archivo.ruta}: ${error ? error.message : 'vacio'}`);
+  let r;
+  try { r = await conTope(sb.storage.from(donde.cajon).download(donde.nombre)); }
+  catch (e) { throw dePaso(`no bajo ${archivo.ruta}: ${e.message}`); }
+  const { data, error } = r;
+  if (error || !data) throw dePaso(`no bajo ${archivo.ruta}: ${error ? error.message : 'vacio'}`);
   if (data.size > TOPE_BYTES[archivo.ext]) throw new Error(`${archivo.ruta} pesa ${data.size} bytes (tope ${TOPE_BYTES[archivo.ext]})`);
   if (gastado + data.size > TOPE_TOTAL) throw new Error(`con ${archivo.ruta} se pasaria del tope de ${TOPE_TOTAL} bytes por publicacion`);
   const bytes = new Uint8Array(await data.arrayBuffer());
@@ -130,6 +145,7 @@ async function conArchivos(lista, deQue, nombre) {
       salen.push(obj);
     } catch (e) {
       for (const f of escritos) { try { fs.unlinkSync(f); } catch (x) { /* ya no esta */ } }
+      if (e && e.dePaso) fallosDePaso += 1;
       console.warn(`  ?  ${nombre} «${obj.id}» se queda fuera: ${e.message}`);
     }
   }
@@ -146,5 +162,11 @@ const escribir = (nombre, lista) => {
 escribir('biblioteca', libros.map(P.paraBiblioteca));
 escribir('casas', casas.map((c) => P.paraCasa(c, medidas)));
 escribir('etapas', pub.etapas.map(P.paraEtapa));
+
+/* ---- La huella de lo leido: para que la proxima madrugada solo arme si algo cambio ---- */
+const incompleta = fallosDePaso > 0;
+const huella = crypto.createHash('sha256').update(HU.huellaDeFilas(datos)).digest('hex');
+fs.writeFileSync(path.join(raiz, 'public', 'contenido.huella'), HU.etiquetaDeHuella(huella, incompleta) + '\n');
+console.log(`[traer-contenido] huella de lo publicado: ${huella.slice(0, 12)}…${incompleta ? ' (incompleta: se reintenta la proxima madrugada)' : ''}`);
 console.log(`[traer-contenido] listo: ${libros.length} libro(s), ${casas.length} casa(s), ${pub.etapas.length} etapa(s) del panel.`);
 }

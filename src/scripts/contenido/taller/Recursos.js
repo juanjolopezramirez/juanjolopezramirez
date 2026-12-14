@@ -162,7 +162,7 @@ export async function publicarLibro({ be, obraId, edicionId, libroId, lang, tema
   return { ok: true, id: libroId, ruta: c.ruta, reemplaza: !!previo, avisos: p.avisos || [], recortado: t.recortado, sueltos };
 }
 
-/* Quitar de Recursos: corta la descarga del PDF al instante; el libro sigue en la web hasta la proxima «Actualizar la web» */
+/* Quitar de Recursos: corta la descarga del PDF al instante; el libro sale de la web en la proxima madrugada (se arma sola hacia las 5:00 de Colombia) o con «Actualizar la web» */
 export async function quitarDeRecursos({ be, obraId }) {
   if (!be || !be.taller || !be.contenido) return { error: 'generico' };
   const l = await be.taller.libroDe(obraId);

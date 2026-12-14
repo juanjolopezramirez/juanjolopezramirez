@@ -274,11 +274,11 @@ export const PORTAL_TEXTOS = {
         rcTema: 'Tema', rcElige: 'Elige un tema', rcPasta: 'Pasta {pasta}. Sale de «Con tapa dura» de la edición.', rcPastaBlanda: 'blanda (revista)', rcPastaDura: 'dura',
         rcPublicar: 'Publicar en Recursos', rcConfirmar: 'Sí, publicar',
         rcPublicoAviso: 'Recursos es público: cualquiera podrá bajar el PDF completo de «{id}». Pulsa otra vez para publicar.',
-        rcPublicando: 'Copiando el PDF…', rcListo: 'Publicado. Saldrá en la web con el próximo «Actualizar la web».',
-        rcReemplazado: 'Reemplazado. La edición nueva saldrá en la web con el próximo «Actualizar la web».',
+        rcPublicando: 'Copiando el PDF…', rcListo: 'Publicado. La web se pone al día sola cada madrugada, hacia las 5:00 (hora de Colombia). Para verla antes, pulsa «Actualizar la web».',
+        rcReemplazado: 'Reemplazado. La web se pone al día sola cada madrugada, hacia las 5:00 (hora de Colombia). Para verla antes, pulsa «Actualizar la web».',
         rcYa: 'Ya está en Recursos como «{id}» ({estado}).', rcEstadoPublicado: 'publicado', rcEstadoFuera: 'quitado',
         rcQuitar: 'Quitar de Recursos', rcQuitarSeguro: 'Otra vez: se corta la descarga del PDF ya',
-        rcQuitado: 'Quitado. La descarga del PDF se cortó ya; el libro sigue en la web hasta el próximo «Actualizar la web».',
+        rcQuitado: 'Quitado. La descarga del PDF se cortó ya. El libro sale de la web en la próxima madrugada, hacia las 5:00 (hora de Colombia). Para quitarlo antes, pulsa «Actualizar la web».',
         rcIdNoValido: 'Esa dirección no sirve: una palabra en minúsculas, sin espacios ni guiones, que empiece por una letra (y que no sea una reservada).',
         rcIdCambia: 'Este libro ya está en Recursos con otra dirección, y no cambia.', rcIdOcupado: 'Esa dirección ya la usa otro libro de Recursos.',
         rcTemaFalta: 'Elige un tema.', rcTituloFalta: 'Escribe el título.', rcFalla: 'No se pudo publicar. Revisa tu conexión y vuelve a intentar.',
@@ -304,6 +304,12 @@ export const PORTAL_TEXTOS = {
         cpListoFijo: 'Listo. Quien tenga el enlace verá esta versión.', cpLaDelEnlace: 'la que abre el enlace',
         cpFijoNoReviso: 'No pude revisar el enlace. Intenta otra vez.', cpFijoSinRed: 'No pude traerlo. Intenta otra vez.',
         cpFijoSinEdicion: 'No abre hasta que subas un PDF.', cpEspera: 'Espera un momento…',
+        /* «Actualizar también Recursos» (R2, contenido/taller/ActualizarRecursos.js): solo si el libro ya está en Recursos */
+        cpRecursosActualizar: 'Actualizar también Recursos (lo ve todo el mundo)', cpRecursosActualizando: 'Poniendo al día Recursos…',
+        cpRecursosListo: 'Listo. El enlace privado ya lo tiene. Recursos se pone al día solo en la madrugada, hacia las 5:00 (hora de Colombia), o ya mismo con «Actualizar la web».',
+        cpRecursosFalla: 'El enlace privado ya está al día. Recursos no se pudo actualizar.', cpRecursosReintentar: 'Reintentar',
+        cpRecursosNoLeo: 'No pude ver cómo está el libro en Recursos, así que no lo toqué.',
+        cpRecursosQuitado: 'Este libro está quitado de Recursos. Para ponerlo otra vez, usa «Publicar en Recursos».',
         cpQuitarUltimaFijo: 'Otra vez: el enlace mostrará la anterior', cpQuitarUnicaFijo: 'Otra vez: el enlace no abrirá hasta otra subida',
         indiceDespues: 'Poner el contenido después de esta hoja', indiceAlFinal: 'Al final del libro',
         indiceDespuesParte: 'Lo que sigue pasa a otra parte sin nombre, fuera del contenido. ¿Sí?',
@@ -684,7 +690,7 @@ export const PORTAL_TEXTOS = {
       dev: {
         actualizar: {
           titulo: 'Actualizar la web',
-          linea: 'Lo publicado sale en la web cuando la vuelves a armar. Se abre GitHub: pulsa «Run workflow» y en unos minutos está.',
+          linea: 'La web se pone al día sola cada madrugada, hacia las 5:00 (hora de Colombia). Para verlo antes, pulsa el botón: se abre GitHub. Allí pulsa «Run workflow» y en unos minutos está.',
           boton: 'Actualizar la web'
         },
         /* Lo que dice cada fila de la lista (contenido/Repositorio.js → Entrada.estado) */
@@ -705,8 +711,8 @@ export const PORTAL_TEXTOS = {
         borrarSeguro: 'Pulsa otra vez para borrar',
         guardado: 'Borrador guardado. La web no cambia hasta que lo publiques.',
         guardadoCambios: 'Borrador guardado. La web sigue con lo publicado hasta que vuelvas a publicar.',
-        publicado: 'Publicado. Para verlo en la web, actualízala.',
-        despublicado: 'Ya no está publicado. Al actualizar la web, se quita.',
+        publicado: 'Publicado. La web se pone al día sola cada madrugada, hacia las 5:00 (hora de Colombia). Para verlo antes, pulsa «Actualizar la web».',
+        despublicado: 'Ya no está publicado. Sale de la web en la próxima madrugada, hacia las 5:00 (hora de Colombia). Para quitarlo antes, pulsa «Actualizar la web».',
         descartado: 'Cambios descartados. Queda lo publicado.',
         borrado: 'Borrado.',
         /* Los formularios van por pasos (data/portal/etapas.js); el ultimo es «Revisar» */

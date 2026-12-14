@@ -1,6 +1,7 @@
 ---
 /* «Actualizar la web»: lo publicado en el panel sale en la web cuando GitHub la vuelve a
-   armar (tools/traer-contenido.mjs). Por ahora el boton lleva a la pagina de GitHub donde
+   armar (tools/traer-contenido.mjs). La web se arma SOLA cada madrugada, hacia las 5:00 de Colombia, y solo
+   si algo cambio (astro.yml → «revisar»). Para verlo antes, el boton lleva a la pagina de GitHub donde
    se pulsa «Run workflow» (decidido el 2026-10-27; un boton que lo haga solo, sin pasar
    por GitHub, queda para despues). Abre en otra pestaña: el panel no se pierde. */
 const { tx } = Astro.props;

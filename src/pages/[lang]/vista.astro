@@ -22,9 +22,14 @@ export function getStaticPaths() {
 
 const { lang } = Astro.params;
 const t = useT(lang);
+/* Los textos de la franja «Este libro ya está en Recursos», en cada idioma en vivo: vista.js elige el del libro (R4) */
+const recursos = JSON.stringify(Object.fromEntries(IDIOMAS_ACTIVOS.map((l) => {
+  const u = useT(l);
+  return [l, { aviso: u('vista.recursos'), abrir: u('vista.recursosAbrir'), cerrar: u('vista.recursosCerrar') }];
+})));
 ---
 <Base lang={lang} path="vista" noindex limpio sinReferencia title={t('vista.titulo')} description={t('vista.titulo')}>
-  <section class="vista" data-vista data-malo={t('vista.malo')} data-red={t('vista.red')} data-cargando={t('vista.cargando')}>
+  <section class="vista" data-vista data-malo={t('vista.malo')} data-red={t('vista.red')} data-cargando={t('vista.cargando')} data-recursos={recursos}>
     {/* Mientras llega el libro, solo la brujula, sin palabras: aun no se sabe en que idioma esta el libro (el enlace puede
         venir de otro idioma). «Abriendo el libro…» queda solo para un lector de pantalla. */}
     <div class="vista__rosa" data-vista-rosa aria-hidden="true"><Rosa prefijo="vista" /></div>

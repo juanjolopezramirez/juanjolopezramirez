@@ -2193,6 +2193,89 @@ console.log('compartir y «Abrir en…» (S1–S3)');
   });
 }
 
+console.log('la franja «Este libro ya está en Recursos» del enlace privado (R4)');
+{
+  const PE = await import('../src/scripts/contenido/taller/PaginasEdicion.js');
+  const AV = await import('../src/scripts/lector/avisoRecursos.js');
+  await ok('hojasSeguras: el id de Recursos solo viaja en la primera fila, y solo si es un id valido de Libro; ida y vuelta con ponerRecursos', () => {
+    const hs = PE.hojasSeguras([{ text: 'a', recursos: 'jesusrazon' }, { text: 'b', recursos: 'jesusrazon' }, { text: 'c' }], 3);
+    assert.equal(hs[0].recursos, 'jesusrazon');
+    assert.ok(!('recursos' in hs[1]) && !('recursos' in hs[2]), 'en otra fila se tira');
+    assert.equal(PE.recursosDeHojas(hs), 'jesusrazon');
+    /* lo raro se descarta: mayusculas, guiones, rutas, direcciones, reservados del codigo, tipos que no son texto */
+    for (const raro of ['Jesus', 'con-guion', '../x', 'a/b', 'https://x.com', 'x'.repeat(41), '1libro', '', ' jesus', 'jesus ', 'ahava', 'emet', 'es', 'vista', '<b>', 7, null, [], { id: 'x' }, true]) {
+      const fila = PE.hojasSeguras([{ text: 'a', recursos: raro }], 1)[0];
+      assert.ok(!('recursos' in fila), `se descarta: ${JSON.stringify(raro)}`);
+    }
+    assert.equal(PE.recursosDeHojas(PE.hojasSeguras([{ text: 'a' }], 1)), null, 'una edicion vieja no trae');
+    assert.equal(PE.recursosDeHojas([]), null); assert.equal(PE.recursosDeHojas(null), null);
+    /* ponerRecursos: una copia; quita el viejo; lo que no vale no entra; no pisa lo demas de la fila 0 */
+    const base = [{ text: 'a', recursos: 'viejo', tapa: '#111111' }, { text: 'b' }];
+    assert.deepEqual(PE.ponerRecursos(base, 'jesusrazon'), [{ text: 'a', tapa: '#111111', recursos: 'jesusrazon' }, { text: 'b' }]);
+    assert.equal(base[0].recursos, 'viejo', 'no toca la original');
+    for (const raro of ['Mal', '', null, undefined, 7, 'ahava']) assert.ok(!('recursos' in PE.ponerRecursos(base, raro)[0]), String(raro));
+    assert.deepEqual(PE.ponerRecursos([], 'jesusrazon'), []);
+    const junto = PE.hojasSeguras(PE.ponerRecursos(PE.ponerApertura(PE.ponerLomo([{ text: 'a' }], { c: '#123456' }), { tapaMs: 500 }), 'jesusrazon'), 1);
+    assert.deepEqual([junto[0].recursos, junto[0].apertura, junto[0].lomo.c], ['jesusrazon', { tapaMs: 500 }, '#123456']);
+  });
+  await ok('Publicar.js manda el id de Recursos en la primera hoja de la edicion que sube (solo el que da libroDe, ya validado por ponerRecursos)', () => {
+    const pub = leer('src/scripts/portal/panel/dev/taller/Publicar.js');
+    assert.match(pub, /be\.taller\.libroDe\(obraId\)[\s\S]*ponerRecursos\(ponerApertura\(/);
+    assert.match(pub, /ponerRecursos[^\n]*from '\.\.\/\.\.\/\.\.\/\.\.\/contenido\/taller\/PaginasEdicion\.js'/);
+  });
+  await ok('el enlace sale solo del id ya validado: /<id>/', () => {
+    assert.equal(AV.rutaDeRecursos('jesusrazon'), '/jesusrazon/');
+    for (const raro of ['Mal', '../x', 'a/b', '', null, undefined, 3, 'ahava', 'javascript:alert(1)', '//evil.com']) assert.equal(AV.rutaDeRecursos(raro), '', String(raro));
+  });
+  await ok('mostrar la franja: id valido + HEAD ok → si; 404, red caida, tiempo agotado, redireccion a otro sitio o id raro → no (y sin id raro ni se pregunta)', async () => {
+    const llamadas = [];
+    const resp = (status, extra = {}) => async (url, o) => { llamadas.push([url, o]); return { ok: status >= 200 && status < 300, status, ...extra }; };
+    assert.equal(await AV.recursosVisible('jesusrazon', { fetchFn: resp(200) }), true);
+    assert.equal(llamadas[0][0], '/jesusrazon/');
+    assert.equal(llamadas[0][1].method, 'HEAD');
+    assert.equal(llamadas[0][1].cache, 'no-store');
+    assert.equal(llamadas[0][1].credentials, 'omit');
+    assert.equal(llamadas[0][1].referrerPolicy, 'no-referrer');
+    for (const st of [404, 403, 500, 503, 301]) assert.equal(await AV.recursosVisible('jesusrazon', { fetchFn: resp(st) }), false, String(st));
+    assert.equal(await AV.recursosVisible('jesusrazon', { fetchFn: async () => { throw new TypeError('Failed to fetch'); } }), false, 'red caida');
+    assert.equal(await AV.recursosVisible('jesusrazon', { fetchFn: async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); } }), false);
+    assert.equal(await AV.recursosVisible('jesusrazon', { fetchFn: async () => null }), false);
+    assert.equal(await AV.recursosVisible('jesusrazon', { fetchFn: async () => ({ ok: true, status: 200, redirected: true }) }), false, 'una redireccion no es el libro');
+    assert.equal(await AV.recursosVisible('jesusrazon', { fetchFn: async () => ({ ok: true, status: 200, url: 'https://otro.com/x/' }) }), false);
+    /* tiempo agotado: una pregunta que no contesta no deja la franja esperando */
+    const colgada = (url, o) => new Promise((_, rechazar) => o.signal.addEventListener('abort', () => rechazar(Object.assign(new Error('abortado'), { name: 'AbortError' }))));
+    assert.equal(await AV.recursosVisible('jesusrazon', { fetchFn: colgada, tiempoMs: 20 }), false);
+    const antes = llamadas.length;
+    for (const raro of ['Mal', '../x', '', null, 'ahava']) assert.equal(await AV.recursosVisible(raro, { fetchFn: resp(200) }), false);
+    assert.equal(llamadas.length, antes, 'un id raro no pregunta nada');
+    assert.equal(await AV.recursosVisible('jesusrazon', {}), false, 'sin fetch (entorno sin red) no se muestra');
+  });
+  await ok('la politica de contenido deja a /vista/ preguntar a su propio sitio (connect-src \'self\')', async () => {
+    const { ponerPolitica } = await import('../tools/politica-contenido.mjs');
+    const html = '<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>';
+    for (const supabase of ['', 'https://x.supabase.co']) {
+      const out = ponerPolitica(html, { supabase, imagenesDe: supabase ? [supabase] : [] });
+      assert.match(out, /connect-src 'self'[ ;"]/, supabase || 'sin supabase');
+    }
+  });
+  await ok('vista.astro y vista.js: la franja es un <a> real con foco visible, se cierra con ×, sin innerHTML, y sus textos estan en los 5 idiomas', () => {
+    const astro = leer('src/pages/[lang]/vista.astro'), js = leer('src/scripts/lector/vista.js'), css = leer('src/styles/vista.css'), av = leer('src/scripts/lector/avisoRecursos.js');
+    assert.match(astro, /data-recursos=\{recursos\}/, 'los textos de cada idioma en vivo viajan en la pagina');
+    assert.match(js, /createElement\('a'\)[\s\S]*data-vista-recursos-enlace[\s\S]*enlace\.href = ruta/, 'un <a> real con la ruta ya validada');
+    assert.match(js, /createElement\('button'\)[\s\S]*data-vista-recursos-cerrar/, 'se cierra con ×');
+    assert.match(js, /getElementById\('book-panel'\)[\s\S]*panel\.append\(franja\)/, 'vive dentro del lector: lo de fuera queda inerte al abrir el libro');
+    assert.match(css, /\.vista__recursos[^{]*:focus-visible/);
+    assert.match(css, /prefers-reduced-motion/);
+    assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|document\.write|eval\(/.test(js + av), 'nada de HTML armado con datos');
+    assert.match(js, /rutaDeRecursos\(/);
+    assert.match(js, /recursosVisible\(/);
+    assert.ok(!/localStorage|sessionStorage|import .*portal\//.test(av), 'el aviso no guarda nada ni importa del portal');
+    for (const l of LANGS) for (const k of ['vista.recursos', 'vista.recursosAbrir', 'vista.recursosCerrar']) assert.ok(typeof UI[l][k] === 'string' && UI[l][k].length > 3, `${l} ${k}`);
+    assert.equal(UI.es['vista.recursos'], 'Este libro ya está en Recursos');
+    assert.equal(UI.es['vista.recursosAbrir'], 'Ábrelo allí');
+  });
+}
+
 const { probarNotas } = await import('./test-notas.mjs');
 await probarNotas(ok);
 

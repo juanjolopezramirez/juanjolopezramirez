@@ -19,7 +19,7 @@ import { crearToken, direccion, estadoDe, huella, idiomaDelEnlace, leerToken, ve
 import { IDIOMAS_ACTIVOS } from '../../../../../i18n/activos.js';
 import { conDestino, destinoDeHoja, parametrosDe, leerDestino } from '../../../../lector/destino.js';
 import { datosParaCompartir, enlacesParaCompartir, textoParaCompartir } from '../../../../lector/compartir.js';
-import { hojasDeEdicion, foliosDeEdicion, foliosDeHojas, hojasSeguras, ponerApertura, ponerLomo, ponerTapas } from '../../../../contenido/taller/PaginasEdicion.js';
+import { hojasDeEdicion, foliosDeEdicion, foliosDeHojas, hojasSeguras, ponerApertura, ponerLomo, ponerRecursos, ponerTapas } from '../../../../contenido/taller/PaginasEdicion.js';
 import { numeracion } from '../../../../lector/pliegos.js';
 import { edicionDeMesa } from '../../../../contenido/taller/Numeracion.js';
 import { lomoDeEdicion } from './LomoSubido.js';
@@ -28,6 +28,7 @@ import { revisarArchivo } from '../../../archivos.js';
 import { mirar, pintar } from './LeerEdicion.js';
 import { PublicarRecursos } from './PublicarRecursos.js';
 import { limpiarFicha } from '../../../../lector/ficha.js';
+import { actualizarRecursos, datosDeRecursos, resumenDeActualizar, textoDeActualizar } from '../../../../contenido/taller/ActualizarRecursos.js';
 
 const poner = (t, datos) => Object.entries(datos || {}).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), t || '');
 const SUBIDAS_A_LA_VEZ = 4;
@@ -62,6 +63,11 @@ export class Publicar {
     this.lista = q('[data-cp-lista]');
     this.dias = q('[data-cp-dias]');
     this.crear = q('[data-cp-crear]');
+    /* «Actualizar también Recursos» (R2): la casilla (solo si el libro ya está en Recursos) y «Reintentar» (solo si Recursos falló) */
+    this.rcCaja = q('[data-cp-rc-caja]');
+    this.rcCasilla = q('[data-cp-rc-casilla]');
+    this.rcReintentar = q('[data-cp-rc-reintentar]');
+    this.pendienteRc = null;      // lo que «Reintentar» vuelve a mandar a Recursos: la MISMA edicion ya subida
     /* El enlace fijo (022): su estado y «Apagar» */
     this.fijoEstado = q('[data-cp-fijo]');
     this.quitarFijo = q('[data-cp-fijo-quitar]');
@@ -100,6 +106,7 @@ export class Publicar {
       this.archivo.value = '';
       if (f) this.leer(f);
     });
+    if (this.rcReintentar) this.rcReintentar.addEventListener('click', () => this.reintentarRecursos());
     this.parar.addEventListener('click', () => { this.turno++; this.avance.textContent = ''; this.estado.textContent = this.tx.cpParando; });
     /* «Crear enlace»; si ya hay uno, «Cambiar el enlace» en dos pasos (el de ahora deja de abrir) */
     this.crearArmado = false;
@@ -144,11 +151,19 @@ export class Publicar {
     this.vida++;
     this.turno++;
     this.olvidarSecreto();
+    this.olvidarRecursos();
     this.recursos.cerrarYa();
     if (this.dialogo.open) this.dialogo.close();
   }
 
   cerrar() { if (!this.ocupado && this.dialogo.open) this.dialogo.close(); }
+
+  /* «Reintentar» y la casilla no se llevan de un libro a otro ni de una sesion a otra */
+  olvidarRecursos() {
+    this.pendienteRc = null;
+    if (this.rcReintentar) this.rcReintentar.hidden = true;
+    if (this.rcCaja) { this.rcCaja.hidden = true; if (this.rcCasilla) this.rcCasilla.checked = true; }
+  }
 
   /* Un toque mientras algo corre: se dice, en vez de no hacer nada */
   espera() { this.estado.textContent = this.tx.cpEspera || 'Espera un momento…'; }
@@ -264,6 +279,7 @@ export class Publicar {
     this.fallas.replaceChildren();
     this.estado.textContent = '';
     this.olvidarSecreto();
+    this.olvidarRecursos();
     this.dialogo.showModal();
     this.subir.focus();
     await this.pintar();
@@ -297,8 +313,49 @@ export class Publicar {
       if (!sigue()) return;
       await this.recursos.pintar(filas[0] || null);
       if (!sigue()) return;
+      await this.leerRecursos(filas[0] || null, sigue);
+      if (!sigue()) return;
       if (enfocar && !this.ocupado) this.titulo.focus();
     } finally { if (!this.ocupado) this.lista.removeAttribute('aria-busy'); }
+  }
+
+  /* La casilla «Actualizar también Recursos»: solo con el libro ya en Recursos. Marcada de fábrica cuando aparece; si ya estaba a la
+     vista, se queda como el autor la dejó. */
+  async leerRecursos(ed, sigue) {
+    if (!this.rcCaja) return;
+    const d = await datosDeRecursos({ be: this.be(), obraId: this.obraId(), lang: (ed && ed.idioma) || 'es', tituloEdicion: ed ? ed.titulo : '' });
+    if (!sigue()) return;
+    if (d.casilla && this.rcCaja.hidden && this.rcCasilla) this.rcCasilla.checked = true;
+    this.rcCaja.hidden = !d.casilla;
+  }
+
+  /* Pone al día Recursos con una edicion YA subida y dice que paso. Si falla por algo pasajero, se ofrece «Reintentar», que
+     manda SOLO Recursos con esa misma edicion (nunca vuelve a subir el PDF). → la frase para `estado`, o '' si se cerró el libro. */
+  async ponerAlDiaRecursos(pedido) {
+    const vida = this.vida;
+    this.pendienteRc = null;
+    if (this.rcReintentar) this.rcReintentar.hidden = true;
+    this.estado.textContent = this.tx.cpRecursosActualizando;
+    let r;
+    try { r = await actualizarRecursos({ be: this.be(), ...pedido }); } catch (e) { r = { error: 'generico' }; }
+    if (vida !== this.vida) return '';
+    const res = resumenDeActualizar(r);
+    if (res.ok) this.recursos.recien = true;
+    else if (res.reintentar && this.rcReintentar) { this.pendienteRc = pedido; this.rcReintentar.hidden = false; }
+    return textoDeActualizar(res, r, this.tx, (k) => this.textoDe(k));
+  }
+
+  async reintentarRecursos() {
+    if (this.ocupado) { this.espera(); return; }
+    const pedido = this.pendienteRc, vida = this.vida;
+    if (!pedido) return;
+    this.ocuparEnlace(true);
+    let texto = '';
+    /* Siempre se suelta, aunque el libro se haya cerrado entre medias: si no, el dialogo quedaria «ocupado» para siempre */
+    try { texto = await this.ponerAlDiaRecursos(pedido); } finally { this.ocuparEnlace(false); }
+    if (vida !== this.vida) return;
+    this.estado.textContent = texto;
+    await this.pintar();
   }
 
   edicion(e, enlaces, esLaUltima, obraId, total = 1) {
@@ -577,6 +634,10 @@ export class Publicar {
     const subidas = [];
     let pendientes = [];
     const vigente = () => turno === this.turno && vida === this.vida;
+    /* ¿Se pidió poner al día Recursos también? (la casilla solo está a la vista si el libro ya está en Recursos) */
+    const aRecursos = !!(this.rcCaja && !this.rcCaja.hidden && this.rcCasilla && this.rcCasilla.checked);
+    this.pendienteRc = null;
+    if (this.rcReintentar) this.rcReintentar.hidden = true;
     try {
       const c = await this.contexto();
       if (!c) { this.estado.textContent = this.tx.cpNoLibro; return; }
@@ -671,7 +732,10 @@ export class Publicar {
       if (!vigente()) throw Object.assign(new Error('parado'), { clave: 'parado' });
       /* Y cuanto se ve la portada al abrir un enlace a una pagina (el del libro en «Ajustes del libro»): tambien en la primera hoja,
          en las dos clases de libro. Cambiarlo en el Taller se aplica al volver a subir el PDF. */
-      const filas = ponerApertura(duro ? ponerLomo(ponerTapas(hojas.hojas, c.tapas, medidas), lomo) : hojas.hojas, c.apertura);
+      /* Y el libro de Recursos de esta obra, si ya esta ahi (R4): tambien en la primera hoja; el enlace privado avisa «Este libro ya
+         esta en Recursos» (lector/avisoRecursos.js). Si no se puede leer, la edicion sube sin el. */
+      const enRecursos = await be.taller.libroDe(obraId).catch(() => null);
+      const filas = ponerRecursos(ponerApertura(duro ? ponerLomo(ponerTapas(hojas.hojas, c.tapas, medidas), lomo) : hojas.hojas, c.apertura), enRecursos && enRecursos.ok ? enRecursos.libroId : '');
       /* El autor puso una imagen en el lomo y no entro (no se pudo achicar, o no cabia): se le dice */
       const lomoFila = duro && filas[0] ? filas[0].lomo : null;
       if (duro && c.lomo && c.lomo.ruta && !(lomoFila && lomoFila.img)) this.falla('cpLomoSinImagen');
@@ -685,6 +749,7 @@ export class Publicar {
       });
       if (r.error) throw Object.assign(new Error('fila'), { clave: r.error });
       subidas.length = 0;
+      const edicionId = id;
       id = '';
 
       /* Sale la mas vieja sin enlaces abiertos; se dice cuantos enlaces (apagados o vencidos) se van con ella */
@@ -693,7 +758,13 @@ export class Publicar {
         const b = await be.taller.borrarEdicion(e.id);
         if (b.ok) { muertos += n; sueltos += await this.quitarArchivos(obraId, e.id, e.paginas); }
       }
-      this.estado.textContent = sueltos ? poner(this.tx.cpSueltos, { n: sueltos }) : muertos ? poner(this.tx.cpQuitaron, { n: muertos }) : this.avisoDeSubida();
+      const dichoSubida = sueltos ? poner(this.tx.cpSueltos, { n: sueltos }) : muertos ? poner(this.tx.cpQuitaron, { n: muertos }) : this.avisoDeSubida();
+      this.estado.textContent = dichoSubida;
+      /* La edicion ya existe: lo que pase con Recursos nunca la deshace ni se cuenta como «no se pudo subir» */
+      if (aRecursos) {
+        const dicho = await this.ponerAlDiaRecursos({ obraId, edicionId, lang: c.idioma, tituloEdicion: c.titulo, blando: !duro });
+        if (dicho) this.estado.textContent = sueltos || muertos ? `${dichoSubida} ${dicho}` : dicho;
+      }
     } catch (e) {
       /* Lo que se alcanzo a subir de una edicion que no llego a existir se quita: primero se espera a las que iban en
          camino, y se piden TODAS las rutas posibles (quitar una que no existe no falla). */
