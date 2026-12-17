@@ -1,7 +1,9 @@
 /* GENERADO por tools/biblia.mjs — no se edita a mano. Para cada libro (USFM), cuantos versiculos tiene cada capitulo:
-   VERSOS es el MAYOR entre la Reina-Valera 1909 y la World English Bible (la numeracion cambia en algunos capitulos,
-   p. ej. Jonas 1-2 o Job 38-41): sirve para rechazar «Juan 3:99» sin bajar ningun libro.
-   MENOS dice, por version, los capitulos donde ESA version tiene menos versiculos que VERSOS (capitulo: versiculos). */
+   VERSOS es el MAYOR entre las cuatro Biblias del sitio (Reina-Valera 1909, World English Bible, Biblia en
+   Espanol Sencillo y Nueva Biblia Viva): la numeracion cambia en algunos capitulos, p. ej. Jonas 1-2 o Job 38-41, y sirve
+   para rechazar «Juan 3:99» sin bajar ningun libro.
+   MENOS dice, por version, los capitulos donde ESA version tiene menos versiculos que VERSOS (capitulo: versiculos).
+   Los versiculos unidos de la Nueva Biblia Viva (`11-12`) cuentan hasta su ultimo numero. */
 export const VERSOS = {
   'GEN': [31,25,24,26,32,22,24,22,29,32,32,20,18,24,21,16,27,33,38,18,34,24,20,67,34,35,46,22,35,43,55,32,20,31,29,43,36,30,23,23,57,38,34,34,28,34,31,22,33,26],
   'EXO': [22,25,22,31,23,30,25,32,35,29,10,51,22,31,27,36,16,27,25,26,36,31,33,18,40,37,21,43,46,38,18,35,23,35,35,38,29,31,43,38],
@@ -66,7 +68,7 @@ export const VERSOS = {
   '2PE': [21,22,18],
   '1JN': [10,29,24,21,21],
   '2JN': [13],
-  '3JN': [14],
+  '3JN': [15],
   'JUD': [25],
   'REV': [20,29,22,11,14,17,17,13,21,11,19,17,18,20,8,21,18,24,21,15,27,21]
 };
@@ -82,9 +84,18 @@ export const MENOS = {
     'JON': { 1: 16 },
     'ACT': { 19: 40 },
     'ROM': { 14: 23 },
-    '2CO': { 13: 13 }
+    '2CO': { 13: 13 },
+    '3JN': { 1: 14 }
   },
   web: {
-    'ROM': { 16: 24 }
+    'ROM': { 16: 24 },
+    '3JN': { 1: 14 }
+  },
+  bes: {
+    'ROM': { 14: 23 },
+    '3JN': { 1: 14 }
+  },
+  onbv: {
+    'ROM': { 14: 23 }
   }
 };

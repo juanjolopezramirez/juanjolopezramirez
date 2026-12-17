@@ -28,6 +28,8 @@ import { revisarArchivo } from '../../../archivos.js';
 import { mirar, pintar } from './LeerEdicion.js';
 import { PublicarRecursos } from './PublicarRecursos.js';
 import { limpiarFicha } from '../../../../lector/ficha.js';
+import { ElegirTipo } from '../ElegirTipo.js';
+import { tipoDeEdicion } from '../../../../contenido/taller/Recursos.js';
 import { actualizarRecursos, datosDeRecursos, resumenDeActualizar, textoDeActualizar } from '../../../../contenido/taller/ActualizarRecursos.js';
 
 const poner = (t, datos) => Object.entries(datos || {}).reduce((s, [k, v]) => s.split(`{${k}}`).join(String(v)), t || '');
@@ -52,7 +54,10 @@ export class Publicar {
     const q = (s) => dialogo.querySelector(s);
     this.q = q;
     this.actual = q('[data-cp-actual]');
-    this.duro = q('[data-cp-duro]');
+    /* «¿Como es tu libro?» (E3): revista o tapa dura. Sale marcado como la ultima edicion mientras nadie lo toque en esta ventana */
+    this.tipo = new ElegirTipo(q('[data-elegir-tipo="cp"]'));
+    this.tipoTocado = false;
+    this.tipo.alCambiar(() => { this.tipoTocado = true; });
     this.archivo = q('[data-cp-archivo]');
     this.subir = q('[data-cp-subir]');
     this.parar = q('[data-cp-parar]');
@@ -278,6 +283,7 @@ export class Publicar {
     if (!be || !be.taller || this.dialogo.open) return;
     this.fallas.replaceChildren();
     this.estado.textContent = '';
+    this.tipoTocado = false;
     this.olvidarSecreto();
     this.olvidarRecursos();
     this.dialogo.showModal();
@@ -303,6 +309,7 @@ export class Publicar {
       ]);
       if (!sigue()) return;
       this.ultima = filas[0] || null;
+      if (!this.tipoTocado && !this.ocupado) this.tipo.poner(tipoDeEdicion(filas[0] ? filas[0].blando : true));
       /* Sin poder leer el enlace fijo no se sabe si hay uno: «Crear» queda apagado (crear otro apagaria el que hubiera) */
       this.fijoDesconocido = !fijo || !fijo.ok;
       this.fijo = fijo && fijo.ok ? fijo.fila : null;
@@ -607,7 +614,7 @@ export class Publicar {
   ocuparTodo(si) {
     this.ocupado = si;
     this.subir.disabled = si;
-    this.duro.disabled = si;
+    this.tipo.bloquear(si, this.tx.cpTipoEspera);
     this.crear.disabled = si || !this.ultima || this.fijoDesconocido;
     if (this.quitarFijo) this.quitarFijo.disabled = si;
     this.cerrarBoton.disabled = si;
@@ -710,7 +717,7 @@ export class Publicar {
       this.estado.textContent = this.tx.cpGuardando;
       await guardar(`${carpeta}original.pdf`, archivo, 'original.pdf');
       /* La tapa de delante y la de detras: el color de su borde, por si el autor no eligio uno (como Recursos, tools/books.py) */
-      const duro = this.duro.checked;
+      const duro = this.tipo.valor === 'tapa-dura';
       const medidas = ['', ''];
       for (let n = 1; n <= leido.paginas; n++) {
         if (!vigente()) throw Object.assign(new Error('parado'), { clave: 'parado' });

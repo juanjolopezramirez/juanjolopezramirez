@@ -27,6 +27,7 @@ import { Seccion } from '../Seccion.js';
 import { quitarMarcaCampo } from '../formulario.js';
 import { Asistente } from './Asistente.js';
 import { Entrada } from '../../../contenido/Repositorio.js';
+import { EstadoWeb } from './EstadoWeb.js';
 
 const ARMADO_MS = 4000;
 /* 8 bytes al azar en hexadecimal: 16 letras (64 bits), el maximo que aceptan 008 y los
@@ -70,6 +71,8 @@ export class EditorContenido extends Seccion {
     this.voz.className = 'sr-only';
     this.voz.setAttribute('aria-live', 'polite');
     this.caja.appendChild(this.voz);
+    /* «¿Ya esta en la web?» junto a «Actualizar la web» (Actualizar.astro): se revisa al entrar y tras cada cambio */
+    this.estadoWeb = new EstadoWeb(this.$('[data-estado-web]'), ctx, this.tx.actualizar);
     this.armar();
   }
 
@@ -90,7 +93,7 @@ export class EditorContenido extends Seccion {
   armar() {
     const f = this.form;
     this.pasos = new Asistente(f, {
-      alCambiar: (id) => { if (id === 'revisar') this.pintarRevisar(); },
+      alCambiar: (id) => { if (id === 'revisar') this.pintarRevisar(); else if (typeof this.alEntrarPaso === 'function') this.alEntrarPaso(id); },
       pasoDe: this.tx.pasoDe
     });
     this.$('[data-dev-nuevo]').addEventListener('click', () => this.abrir(null));
@@ -161,6 +164,7 @@ export class EditorContenido extends Seccion {
 
   async recargar() {
     const r = await this.ctx.aTiempo(this.repo.listar());
+    this.estadoWeb.revisar();                  // sin esperarlo: dice «mirando…» hasta que sepa; nunca lanza
     if (r.error) { this.error(r.error); return false; }
     this.lista = r.entradas || [];
     this.pintarLista();
@@ -464,7 +468,7 @@ export class EditorContenido extends Seccion {
       const partes = [];
       if (p && p.falta.size) partes.push((rx.falta || '{campos}').replace('{campos}', [...p.falta].join(', ')));
       if (p && p.mal.size) partes.push((rx.mal || '{campos}').replace('{campos}', [...p.mal].join(', ')));
-      dice.textContent = p ? (partes.join(' ') || this.tx.revisa || '') : (rx.listo || '');
+      dice.textContent = p ? (partes.join(' ') || this.tx.revisa || '') : ((typeof this.resumenDePaso === 'function' && this.resumenDePaso(id)) || rx.listo || '');
       const cambiar = document.createElement('button');
       cambiar.type = 'button';
       cambiar.className = 'panel__boton panel__boton--suave';
@@ -487,6 +491,7 @@ export class EditorContenido extends Seccion {
     const pub = this.boton('publicar');
     pub.textContent = this.entrada && this.entrada.publicado && !igual ? pub.dataset.cambios : pub.dataset.publicar;
     this.$('[data-revisar-estado]').textContent = `${linea} ${sigue || ''}`.trim();
+    if (typeof this.alPintarRevisar === 'function') this.alPintarRevisar(porPaso, igual);
   }
 
   /* ---- Guardar borrador y publicar ------------------------------------------------------------ */
@@ -558,6 +563,7 @@ export class EditorContenido extends Seccion {
         }
       }
       const antes = this.entrada;
+      const publicadoAntes = antes && antes.enBase;
       this.actual = obj;
       this.sucio = false;
       bien = true;
@@ -571,6 +577,8 @@ export class EditorContenido extends Seccion {
       this.pintarEstado();
       this.mostrarErrores([], v.avisos);
       if (this.pasos.actual === 'revisar') this.pintarRevisar();
+      /* Algo que hacer con lo que ya no se usa (EditorLibro: la copia vieja del lomo del Taller). Nunca tumba el guardado. */
+      if (publicar && typeof this.despuesDePublicar === 'function') { try { await this.despuesDePublicar(publicadoAntes, obj); } catch (e) { /* queda suelto, no pasa nada */ } }
       const ya = this.entrada && this.entrada.publicado;
       this.avisar(publicar ? this.tx.publicado : (ya ? this.tx.guardadoCambios : this.tx.guardado));
     }, () => this.error('generico'));
@@ -653,6 +661,7 @@ export class EditorContenido extends Seccion {
     this.entrada = null;
     this.actual = null;
     this.sucio = false;
+    this.estadoWeb.olvidar();
     this.$('[data-dev-lista]').replaceChildren();
     if (this.form) { this.form.reset(); this.form.hidden = true; }
   }

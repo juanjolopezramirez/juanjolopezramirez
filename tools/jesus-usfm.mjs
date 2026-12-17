@@ -7,6 +7,10 @@
    del formato VPL que ya usa el sitio (public/biblia/web), palabra por palabra. Ese texto NO se guarda en ningun lado: solo
    sirve para saber QUE palabras (por su numero, contando desde 1, separadas por un espacio) dice Jesus.
 
+   Con { titulos: true } (la Nueva Biblia Viva, que trae titulos de seccion y versiculos unidos) tambien se quitan las lineas de
+   titulo (\s1, \s2, \r, \d, \sp, \ms1, \mr, \b…: eBible los quita del VPL) y se aceptan los versiculos unidos (\v 11-12): el
+   versiculo lleva el numero del primero y `hasta` el del ultimo.
+
    Lo que se lee es dato ajeno: un numero de capitulo o de versiculo raro, o repetido, detiene todo. */
 export const CAPS_MAX = 200;
 export const VERSOS_MAX = 200;
@@ -14,7 +18,7 @@ export const VERSOS_MAX = 200;
 const MARCA = /(\\\+?[a-z][a-z0-9]*\*?)/;
 const ESPACIO = /[\s ]/;
 
-/* El texto de un versiculo y cuales de sus palabras son de Jesus: { plano, n (cuantas palabras), rojas: [numeros, desde 1] } */
+/* El texto de un versiculo y cuales de sus palabras son de Jesus: { plano, n (cuantas palabras), rojas: [numeros, desde 1], hasta? } */
 function versoDe(partes) {
   let plano = '';
   const rojo = [];
@@ -39,8 +43,10 @@ function versoDe(partes) {
 }
 
 /* Todos los versiculos del libro: Map 'cap.verso' → { plano, n, rojas } */
-export function versosDeUsfm(fuente) {
-  const src = String(fuente).replace(/\r/g, '').replace(/\\f [\s\S]*?\\f\*/g, '').replace(/\\x [\s\S]*?\\x\*/g, '');
+const TITULOS = /^\\(?:s\d?|ms\d?|mr|r|sr|sp|d|b|cl|cp|qa|h|mt\d?|toc\d|rem)(?=\s|$).*$/gm;
+export function versosDeUsfm(fuente, { titulos = false } = {}) {
+  let src = String(fuente).replace(/\r/g, '').replace(/\\f [\s\S]*?\\f\*/g, '').replace(/\\x [\s\S]*?\\x\*/g, '');
+  if (titulos) src = src.replace(TITULOS, '');
   const trozos = src.split(MARCA);
   const crudos = new Map();
   let cap = 0, rojo = false, actual = null;
@@ -51,7 +57,7 @@ export function versosDeUsfm(fuente) {
       /* La marca se come el espacio que la sigue (las de cierre, «\w*», no) */
       if (!m.endsWith('*') && typeof trozos[i + 1] === 'string') trozos[i + 1] = trozos[i + 1].replace(/^ /, '');
       if (m === 'c' || m === 'v') {
-        const num = /^\s*(\d{1,3})(?=\s|$)/.exec(trozos[i + 1] || '');
+        const num = (titulos && m === 'v' ? /^\s*(\d{1,3})(?:-(\d{1,3}))?(?=\s|$)/ : /^\s*(\d{1,3})(?=\s|$)/).exec(trozos[i + 1] || '');
         if (!num) throw new Error(`\\${m} sin numero`);
         trozos[i + 1] = trozos[i + 1].slice(num[0].length).replace(/^ /, '');
         const k = Number(num[1]);
@@ -63,6 +69,11 @@ export function versosDeUsfm(fuente) {
           const clave = `${cap}.${k}`;
           if (crudos.has(clave)) throw new Error(`versiculo ${clave} repetido`);
           actual = [];
+          if (num[2]) {
+            const h = Number(num[2]);
+            if (h <= k || h > VERSOS_MAX) throw new Error(`versiculos unidos ${cap}:${k}-${h} raros`);
+            actual.hasta = h;
+          }
           crudos.set(clave, actual);
         }
         continue;
@@ -75,7 +86,7 @@ export function versosDeUsfm(fuente) {
     if (actual) actual.push({ t: t.replace(/\|[^\\]*$/, ''), r: rojo });
   }
   const salida = new Map();
-  for (const [k, partes] of crudos) salida.set(k, versoDe(partes));
+  for (const [k, partes] of crudos) salida.set(k, { ...versoDe(partes), ...(partes.hasta ? { hasta: partes.hasta } : {}) });
   return salida;
 }
 

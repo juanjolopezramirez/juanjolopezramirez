@@ -522,6 +522,118 @@ await ok('un libro publicado sale con la forma de LIBROS, y sus archivos van a b
   assert.equal(e.idiomaOriginal, 'es');
   assert.deepEqual(r.archivos.map((a) => a.destino).sort(), ['books/libertad.en.pdf', 'books/libertad.es.pdf', 'public/assets/lomos/libertad.es.png']);
 });
+console.log('E4a · el lomo del Taller y la ficha en un solo lugar');
+const RUTA_T = 'taller/0a1b2c3d-1111-2222-3333-444455556666/img/lomo-abc123def456.png';
+await ok('el lomo del Taller sale a public/assets/lomos/<id>.taller.png; el de Developer-Mode, a <id>.png como siempre', () => {
+  const delTaller = Libro.rutaLomoDelTaller('libertad', RUTA_T);
+  const a = P.archivosDeLibro(new Libro({ ...libroBueno(), lomo: { todos: delTaller } }));
+  assert.deepEqual(a.filter((x) => x.ext === 'png'), [{ ruta: delTaller, destino: 'public/assets/lomos/libertad.taller.png', ext: 'png', opcional: true }]);
+  assert.ok(P.archivosDeLibro(new Libro({ ...libroBueno(), lomo: { todos: 'lomos/libertad-a1b2c3d4e5f60718.png' } })).every((x) => !x.opcional), 'solo la imagen del Taller es opcional');
+  assert.ok(P.archivosDeLibro(new Libro(libroBueno())).filter((x) => x.ext === 'pdf').every((x) => !x.opcional), 'el PDF nunca es opcional');
+  const b = P.archivosDeLibro(new Libro({ ...libroBueno(), lomo: { todos: 'lomos/libertad-a1b2c3d4e5f60718.png' } }));
+  assert.deepEqual(b.filter((x) => x.ext === 'png').map((x) => x.destino), ['public/assets/lomos/libertad.png']);
+  const c = P.archivosDeLibro(new Libro({ ...libroBueno(), lomo: { es: 'lomos/libertad.es-a1b2c3.png' } }));
+  assert.deepEqual(c.filter((x) => x.ext === 'png').map((x) => x.destino), ['public/assets/lomos/libertad.es.png']);
+  /* la ruta de un lomo del Taller de OTRO libro no pasa las reglas: el libro no sale con ella */
+  const mala = Libro.rutaLomoDelTaller('otro', RUTA_T);
+  assert.ok(tieneError(new Libro({ ...libroBueno(), lomo: { todos: mala } }).validar(), 'lomo', 'ajeno'));
+});
+await ok('traer-contenido: si NO baja la imagen opcional del Taller, el libro sale igual (con aviso); si fue la red, la huella queda incompleta', () => {
+  const t = leer('tools/traer-contenido.mjs');
+  const i = t.indexOf('async function conArchivos');
+  const cuerpo = t.slice(i, t.indexOf('const libros = await conArchivos'));
+  assert.match(cuerpo, /try \{ await bajar\(a, escritos\); \}/);
+  assert.match(cuerpo, /if \(!a\.opcional\) throw e;/, 'solo lo opcional se salta; lo demas sigue tirando el libro');
+  assert.match(cuerpo, /if \(e && e\.dePaso\) fallosDePaso \+= 1;[\s\S]*console\.warn\([^)]*se sigue sin/, 'avisa, y cuenta el fallo de red');
+  assert.ok(cuerpo.indexOf('salen.push(obj)') > cuerpo.indexOf('if (!a.opcional)'), 'el libro entra despues de pasar por todos sus archivos');
+});
+await ok('un libro con lomo del Taller pasa prepararPublicacion y llega a la estanteria marcado como del panel', () => {
+  const lomo = { todos: Libro.rutaLomoDelTaller('libertad', RUTA_T) };
+  const r = P.prepararPublicacion({ biblioteca: [{ ...new Libro({ ...libroBueno(), lomo }).aFila(), publicado: true }] }, { libros: [] });
+  assert.deepEqual(r.avisos, []);
+  assert.equal(r.libros.length, 1);
+  assert.ok(r.archivos.some((a) => a.destino === 'public/assets/lomos/libertad.taller.png'));
+});
+await ok('el nombre del lomo del Taller cumple la regla de la base (007: lomos/<id>[.<idioma>]-<azar 6 a 16>.png)', () => {
+  const sql = leer('supabase/007_desarrollo.sql');
+  const m = sql.match(/rutas_validas\(lomo, '([^']+)'\)/);
+  assert.ok(m, 'no encontre la regla del lomo en 007');
+  const re = new RegExp(m[1]);
+  for (const id of ['libertad', 'jesuseslarazon2026', 'a']) {
+    const r = Libro.rutaLomoDelTaller(id, RUTA_T);
+    assert.ok(re.test(r), r);
+    assert.ok(Libro.esLomoDe(r, id, 'todos'));
+    assert.ok(C.rutaAlmacen(r, ['png']));
+  }
+  /* y el cajon «portadas» recibe PNG: 004 no pone limite por ruta, solo por tipo y peso */
+  assert.match(leer('supabase/004_almacen.sql'), /bucket_id in \('portadas', 'videos'\) and \(select public\.es_admin\(\)\)/);
+  assert.equal(AL.ubicacion(Libro.rutaLomoDelTaller('libertad', RUTA_T)).cajon, 'portadas');
+});
+await ok('FichaRecursos: los campos del formulario salen de un idioma y vuelven a su sitio sin tocar los otros', async () => {
+  const F = await cargar('src/scripts/contenido/FichaRecursos.js');
+  const mapa = { es: { resumen: 'Hola', tema: 'Fe', claves: ['a', 'b'], para_quien: 'todos' }, en: { resumen: 'Hi' } };
+  assert.deepEqual(F.camposDeFicha(mapa, 'es'), { resumen: 'Hola', tema: 'Fe', claves: ['a', 'b', '', '', ''], para_quien: 'todos' });
+  assert.deepEqual(F.camposDeFicha(mapa, 'pt'), { resumen: '', tema: '', claves: ['', '', '', '', ''], para_quien: '' });
+  for (const raro of [null, undefined, 'x', 5, [], { es: 'x' }]) assert.deepEqual(F.camposDeFicha(raro, 'es'), { resumen: '', tema: '', claves: ['', '', '', '', ''], para_quien: '' });
+  const nuevo = F.fichaConIdioma(mapa, 'es', { resumen: '  Nuevo  ', tema: '', claves: ['', 'x', '', ' y ', '', 'sexta'], para_quien: '' });
+  assert.deepEqual(nuevo.es, { resumen: 'Nuevo', claves: ['x', 'y', 'sexta'] });
+  assert.deepEqual(nuevo.en, { resumen: 'Hi' }, 'el otro idioma no se toca');
+  /* vaciar todo quita la ficha de ese idioma (no deja un objeto vacio) */
+  const sin = F.fichaConIdioma(mapa, 'es', { resumen: '', tema: '', claves: [], para_quien: '' });
+  assert.deepEqual(Object.keys(sin), ['en']);
+  assert.deepEqual(F.fichaConIdioma({}, 'es', {}), {});
+  /* un idioma que no existe o un nombre peligroso no entra */
+  for (const l of ['zz', '__proto__', 'constructor', '', null]) assert.deepEqual(F.fichaConIdioma(mapa, l, { resumen: 'x' }), { es: mapa.es, en: mapa.en }, String(l));
+  /* los topes son los de siempre (lector/ficha.js) */
+  const largo = F.fichaConIdioma({}, 'es', { resumen: 'x'.repeat(900), tema: 'y'.repeat(200), claves: ['k'.repeat(300)], para_quien: 'p'.repeat(300) });
+  assert.equal(largo.es.resumen.length, 500); assert.equal(largo.es.tema.length, 60); assert.equal(largo.es.claves[0].length, 70); assert.equal(largo.es.para_quien.length, 80);
+  assert.equal(Object.getPrototypeOf(largo), Object.prototype);
+  /* el libro la guarda como siempre */
+  const l = new Libro({ ...libroBueno(), ficha: nuevo });
+  assert.ok(l.validar().ok);
+  assert.equal(l.ficha.es.resumen, 'Nuevo');
+});
+await ok('VistaLomo: la forma del lomo en el estante (la misma que pinta la estanteria) y como la imagen la cubre sin estirarla', async () => {
+  const V = await cargar('src/scripts/contenido/VistaLomo.js');
+  /* ancho / alto del hueco: tapa dura .2 / .245 / .3 (--w-fino, --w-medio, --w-grueso); la revista, .17 de ancho y 88 % de alto */
+  assert.equal(V.formaDelLomo('tapa-dura', 'fino').ratio, 0.2);
+  assert.equal(V.formaDelLomo('tapa-dura', 'medio').ratio, 0.245);
+  assert.equal(V.formaDelLomo('tapa-dura', 'grueso').ratio, 0.3);
+  assert.equal(V.formaDelLomo('tapa-dura', '').ratio, 0.245, 'sin grosor, el medio');
+  assert.equal(V.formaDelLomo('tapa-dura', 'raro').ratio, 0.245);
+  const r = V.formaDelLomo('revista', 'grueso');
+  assert.equal(Math.round(r.ratio * 1000), Math.round((0.17 / 0.88) * 1000), 'la revista es mas fina y baja, y no le importa el grosor');
+  assert.equal(r.alto, 0.88);
+  assert.equal(V.formaDelLomo('comic', 'fino').ratio, V.formaDelLomo('revista', 'fino').ratio, 'el comic es de pasta blanda');
+  for (const raro of [null, undefined, 5, {}]) assert.equal(V.formaDelLomo(raro, raro).ratio, 0.245);
+  /* el lomo que viene del Taller (E4a) no pide forma: toma su ANCHO de su proporcion (entre .10 y .30 del alto) y se ve entero */
+  assert.equal(V.formaDelTaller(154 / 2400, 'tapa-dura').ratio, 0.1, 'una tira muy fina sube al minimo');
+  assert.equal(V.formaDelTaller(0.5, 'tapa-dura').ratio, 0.3, 'una muy ancha baja al maximo');
+  assert.equal(V.formaDelTaller(0.2, 'tapa-dura').ratio, 0.2);
+  assert.equal(V.formaDelTaller(0.2, 'tapa-dura').alto, 1);
+  assert.equal(V.formaDelTaller(0.2, 'revista').alto, 0.88, 'la revista, al 88 % del alto');
+  assert.equal(V.formaDelTaller(0.2, 'comic').alto, 0.88);
+  assert.equal(V.formaDelTaller(0.2, 'revista').ratio, 0.2, 'el hueco guarda la proporcion; --w del estante es ratio * .88');
+  for (const raro of [0, -1, NaN, null, undefined, 'x']) assert.equal(V.formaDelTaller(raro, 'tapa-dura'), null, String(raro));
+  /* contener: la imagen se ve ENTERA dentro del hueco, centrada, sin estirarse */
+  const c1 = V.encajeContener({ w: 154, h: 2400 }, { w: 40, h: 400 });
+  assert.ok(c1.d.w <= 40 && c1.d.h <= 400);
+  assert.ok(Math.abs(c1.d.w / c1.d.h - 154 / 2400) < 1e-9, 'misma forma que la imagen');
+  assert.ok(Math.abs(c1.d.x - (40 - c1.d.w) / 2) < 1e-9 && Math.abs(c1.d.y - (400 - c1.d.h) / 2) < 1e-9, 'centrada');
+  for (const malo of [null, {}, { w: 0, h: 1 }]) assert.equal(V.encajeContener(malo, { w: 1, h: 1 }), null);
+  /* cubrir: la imagen llena el hueco, cortando lo que sobra por igual a cada lado; nunca se estira */
+  const e = V.encajeCubrir({ w: 154, h: 2400 }, { w: 60, h: 240 });
+  assert.ok(e.s.w <= 154 && e.s.h <= 2400 && e.s.x >= 0 && e.s.y >= 0);
+  assert.ok(Math.abs(e.s.w / e.s.h - 60 / 240) < 1e-9, 'la parte que se toma tiene la forma del hueco');
+  assert.equal(e.s.w, 154, 'una imagen mas fina que el hueco se toma a lo ancho entero…');
+  assert.ok(e.s.y > 0, '…y se corta arriba y abajo, por igual');
+  assert.ok(Math.abs(e.s.y - (2400 - e.s.h) / 2) < 1e-9);
+  const ancha = V.encajeCubrir({ w: 600, h: 200 }, { w: 60, h: 240 });
+  assert.ok(Math.abs(ancha.s.x - (600 - ancha.s.w) / 2) < 1e-9);
+  assert.equal(ancha.s.h, 200);
+  for (const malo of [null, {}, { w: 0, h: 1 }, { w: 1, h: -1 }, { w: NaN, h: 1 }]) { assert.equal(V.encajeCubrir(malo, { w: 1, h: 1 }), null); assert.equal(V.encajeCubrir({ w: 1, h: 1 }, malo), null); }
+});
+
 await ok('lo que no esta publicado, lo que no pasa sus reglas y lo que choca con el codigo se queda FUERA (con aviso)', () => {
   const r = P.prepararPublicacion({
     biblioteca: [

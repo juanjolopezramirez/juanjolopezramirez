@@ -2732,9 +2732,9 @@ await ok('Recursos: publicar otra edicion REEMPLAZA el mismo libro (mismo id), c
   assert.equal(b.sueltos, 0);
   assert.equal(m.libros.filas.size, 1, 'no crea otro libro');
   const f = m.libros.filas.get('milibro');
-  assert.equal(f.titulo.es, 'Segundo');
-  assert.equal(f.seccion, 'diseno');
-  assert.equal(f.tipo, 'tapa-dura');
+  assert.equal(f.titulo.es, 'Primero', 'E4a: despues de la primera vez el titulo es de Developer-Mode: el Taller solo cambia el PDF');
+  assert.equal(f.seccion, 'teologia', 'E4a: el tema tambien se conserva');
+  assert.equal(f.tipo, 'revista', 'E3: republicar sin pedir otro tipo conserva el que ya tenia en Recursos (la edicion ya no lo pisa)');
   assert.notEqual(f.pdf.es, primera.pdf.es, 'un PDF nuevo, con otro trozo al azar');
   assert.equal(m.archivos.get(f.pdf.es), 'PDF2');
   assert.ok(!m.archivos.has(primera.pdf.es), 'el PDF anterior de ese idioma se quito del cajon');
@@ -2874,7 +2874,7 @@ await ok('R2: casilla solo si la obra YA esta en Recursos (publicada); sin libro
   assert.equal((await AR.datosDeRecursos({ be: mal, obraId: x.o, lang: 'es', tituloEdicion: 'x' })).casilla, false);
   for (const be of [null, {}, { taller: {} }]) assert.equal((await AR.datosDeRecursos({ be, obraId: x.o, lang: 'es', tituloEdicion: 'x' })).casilla, false);
 });
-await ok('R2: exito. Reemplaza el mismo libro con la edicion nueva, con el tema y titulo que ya tenia, y la pasta de la edicion', async () => {
+await ok('R2: exito. Reemplaza el mismo libro con la edicion nueva, con el tema, el titulo y el tipo que ya tenia', async () => {
   const m = beDeMemoria();
   const x = await libroEnRecursos(m);
   const viejo = m.libros.filas.get('jesusrazon').pdf.es;
@@ -2885,7 +2885,7 @@ await ok('R2: exito. Reemplaza el mismo libro con la edicion nueva, con el tema 
   const fila = m.libros.filas.get('jesusrazon');
   assert.equal(fila.titulo.es, 'Jesús es la Razón', 'el titulo de Recursos no cambia con el del PDF');
   assert.equal(fila.seccion, 'teologia');
-  assert.equal(fila.tipo, 'tapa-dura', 'la pasta sale de la edicion nueva');
+  assert.equal(fila.tipo, 'revista', 'E3: la casilla no cambia el tipo (el de Recursos manda, aunque la edicion nueva sea de tapa dura)');
   assert.equal(fila.publicado, true);
   assert.notEqual(fila.pdf.es, viejo);
   assert.equal(m.archivos.get(fila.pdf.es), `PDF-${e2}`, 'copio el PDF de la edicion nueva');
@@ -3001,6 +3001,164 @@ await ok('Recursos: la ventana trae todos sus textos y no nombra palabras prohib
   assert.ok(!/localStorage|sessionStorage|innerHTML|insertAdjacentHTML|eval\(|document\.write/.test(fuente));
   assert.match(tx.borrarRecursos, /NO lo quita de Recursos/);
 });
+/* E3 · «¿Cómo es tu libro?»: revista o tapa dura, facil de elegir y de cambiar sin subir el PDF otra vez */
+const TL = await import('../src/scripts/contenido/taller/TipoLibro.js');
+const tipoEnRecursos = (m, id) => m.libros.filas.get(id).tipo;
+await ok('E3 · primera publicacion: sin tipo, sale de la edicion; con tipo, manda el tipo', async () => {
+  const a = beDeMemoria(), xa = await conEdicion(a, { blando: false });
+  assert.ok((await R.publicarLibro({ be: a.be, obraId: xa.o, edicionId: xa.e, libroId: 'unlibro', lang: 'es', tema: 'teologia', titulo: 'Uno', blando: false })).ok);
+  assert.equal(tipoEnRecursos(a, 'unlibro'), 'tapa-dura');
+  const b = beDeMemoria(), xb = await conEdicion(b, { blando: true });
+  assert.ok((await R.publicarLibro({ be: b.be, obraId: xb.o, edicionId: xb.e, libroId: 'unlibro', lang: 'es', tema: 'teologia', titulo: 'Uno', blando: true })).ok);
+  assert.equal(tipoEnRecursos(b, 'unlibro'), 'revista');
+  const c = beDeMemoria(), xc = await conEdicion(c, { blando: true });
+  assert.ok((await R.publicarLibro({ be: c.be, obraId: xc.o, edicionId: xc.e, libroId: 'unlibro', lang: 'es', tema: 'teologia', titulo: 'Uno', blando: true, tipo: 'tapa-dura' })).ok);
+  assert.equal(tipoEnRecursos(c, 'unlibro'), 'tapa-dura', 'si se pide otro tipo, se usa ese aunque la edicion sea blanda');
+});
+await ok('E3 · republicar sin tipo conserva el de Recursos; con otro tipo lo cambia; despues se vuelve a conservar', async () => {
+  const m = beDeMemoria(), x = await conEdicion(m, { blando: true });
+  const pub = (e, extra) => R.publicarLibro({ be: m.be, obraId: x.o, edicionId: e, libroId: 'unlibro', lang: 'es', tema: 'teologia', titulo: 'Uno', ...extra });
+  assert.ok((await pub(x.e, { blando: true })).ok);
+  assert.equal(tipoEnRecursos(m, 'unlibro'), 'revista');
+  const e2 = await edicionNueva(m, x.o, { blando: false });
+  assert.ok((await pub(e2, { blando: false })).ok);
+  assert.equal(tipoEnRecursos(m, 'unlibro'), 'revista', 'una edicion de tapa dura no cambia lo que ya tiene Recursos');
+  const e3 = await edicionNueva(m, x.o, { blando: false });
+  const r = await pub(e3, { blando: false, tipo: 'tapa-dura' });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(tipoEnRecursos(m, 'unlibro'), 'tapa-dura', 'pedido a proposito: cambia');
+  const e4 = await edicionNueva(m, x.o, { blando: true });
+  assert.ok((await pub(e4, { blando: true })).ok);
+  assert.equal(tipoEnRecursos(m, 'unlibro'), 'tapa-dura', 'y vuelve a conservarse');
+  assert.equal(m.libros.filas.size, 1);
+});
+await ok('E3 · solo se acepta un tipo de las tarjetas (o el que el libro ya tiene): lo demas se ignora y rige la regla de siempre', async () => {
+  for (const tipo of ['zzz', 'Revista', '<b>', 7, false, 'comic', {}]) {
+    const m = beDeMemoria(), x = await conEdicion(m, { blando: false });
+    const r = await R.publicarLibro({ be: m.be, obraId: x.o, edicionId: x.e, libroId: 'unlibro', lang: 'es', tema: 'teologia', titulo: 'Uno', blando: false, tipo });
+    assert.ok(r.ok, `${String(tipo)} ${JSON.stringify(r)}`);
+    assert.equal(tipoEnRecursos(m, 'unlibro'), 'tapa-dura', `pedir ${JSON.stringify(tipo)} en un libro nuevo no lo guarda: sale el de la edicion`);
+  }
+  /* pedir «comic» en un libro nuevo blando tampoco da comic */
+  const n = beDeMemoria(), xn = await conEdicion(n, { blando: true });
+  assert.ok((await R.publicarLibro({ be: n.be, obraId: xn.o, edicionId: xn.e, libroId: 'unlibro', lang: 'es', tema: 'teologia', titulo: 'Uno', blando: true, tipo: 'comic' })).ok);
+  assert.equal(tipoEnRecursos(n, 'unlibro'), 'revista');
+  /* un libro que YA es comic puede volver a pedir comic (es lo que manda el selector sin tocar); pero no se le pone a uno que es revista */
+  const c = beDeMemoria(), xc = await libroEnRecursos(c);
+  assert.equal(tipoEnRecursos(c, 'jesusrazon'), 'revista');
+  const e2 = await edicionNueva(c, xc.o, { blando: true });
+  assert.ok((await R.publicarLibro({ be: c.be, obraId: xc.o, edicionId: e2, libroId: 'jesusrazon', lang: 'es', tema: 'teologia', titulo: 'J', blando: true, tipo: 'comic' })).ok);
+  assert.equal(tipoEnRecursos(c, 'jesusrazon'), 'revista', 'un revista no se vuelve comic por pedirlo');
+  assert.equal(R.tipoParaLibro({ tipo: 'comic', previo: { tipo: 'comic' }, blando: false }), 'comic');
+  assert.equal(R.tipoParaLibro({ tipo: 'tapa-dura', previo: { tipo: 'comic' }, blando: true }), 'tapa-dura');
+  assert.equal(R.tipoParaLibro({ tipo: 'zzz', previo: null, blando: true }), 'revista');
+});
+await ok('E3 · la casilla «Actualizar tambien Recursos» (R2) no cambia el tipo, sea revista o tapa dura', async () => {
+  for (const [antes, blandoNuevo] of [['revista', false], ['tapa-dura', true]]) {
+    const m = beDeMemoria();
+    const x = await libroEnRecursos(m, { tipo: antes });
+    assert.equal(tipoEnRecursos(m, 'jesusrazon'), antes);
+    const e2 = await edicionNueva(m, x.o, { blando: blandoNuevo });
+    const r = await AR.actualizarRecursos(pedir(m, x.o, e2, { blando: blandoNuevo }));
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.equal(tipoEnRecursos(m, 'jesusrazon'), antes, `R2 conserva ${antes}`);
+  }
+});
+await ok('E3 · un libro con «comic» no se rompe: se conserva al republicar y al actualizar, y se puede cambiar a proposito', async () => {
+  const m = beDeMemoria();
+  const x = await libroEnRecursos(m);
+  m.libros.filas.set('jesusrazon', { ...m.libros.filas.get('jesusrazon'), tipo: 'comic' });
+  const d = await AR.datosDeRecursos({ be: m.be, obraId: x.o, lang: 'es', tituloEdicion: 'x' });
+  assert.equal(d.casilla, true, 'el libro con comic se lee bien');
+  const e2 = await edicionNueva(m, x.o, { blando: false });
+  assert.ok((await AR.actualizarRecursos(pedir(m, x.o, e2, { blando: false }))).ok);
+  assert.equal(tipoEnRecursos(m, 'jesusrazon'), 'comic', 'R2 no lo toca');
+  const e3 = await edicionNueva(m, x.o, { blando: false });
+  assert.ok((await R.publicarLibro({ be: m.be, obraId: x.o, edicionId: e3, libroId: 'jesusrazon', lang: 'es', tema: 'teologia', titulo: 'J', blando: false })).ok);
+  assert.equal(tipoEnRecursos(m, 'jesusrazon'), 'comic', 'republicar sin tipo tampoco');
+  const e4 = await edicionNueva(m, x.o, { blando: true });
+  assert.ok((await R.publicarLibro({ be: m.be, obraId: x.o, edicionId: e4, libroId: 'jesusrazon', lang: 'es', tema: 'teologia', titulo: 'J', blando: true, tipo: 'tapa-dura' })).ok);
+  assert.equal(tipoEnRecursos(m, 'jesusrazon'), 'tapa-dura');
+});
+await ok('E3 · TipoLibro: solo dos tarjetas, «comic» se ve como revista (es de pasta blanda) pero se conserva si nadie lo toca', () => {
+  assert.deepEqual(TL.TIPOS_ELEGIBLES, ['revista', 'tapa-dura']);
+  assert.equal(TL.tipoVisible('revista'), 'revista');
+  assert.equal(TL.tipoVisible('tapa-dura'), 'tapa-dura');
+  assert.equal(TL.tipoVisible('comic'), 'revista', 'el comic es de pasta blanda: se muestra como revista');
+  for (const raro of ['', null, undefined, 'zzz', 3, {}]) assert.equal(TL.tipoVisible(raro), '', `no se inventa un tipo: ${String(raro)}`);
+  assert.equal(TL.tipoReal('revista', 'comic'), 'comic', 'sin tocar nada, el comic sigue siendo comic');
+  assert.equal(TL.tipoReal('tapa-dura', 'comic'), 'tapa-dura', 'si eligio tapa dura, manda lo que eligio');
+  assert.equal(TL.tipoReal('revista', ''), 'revista');
+  assert.equal(TL.tipoReal('revista', 'zzz'), 'revista', 'lo conservado solo vale si es un tipo del codigo');
+  assert.equal(TL.tipoReal('', 'comic'), '');
+  assert.equal(TL.conservable('comic'), 'comic');
+  assert.equal(TL.conservable('revista'), '', 'solo se conserva lo que las tarjetas no pueden decir');
+  assert.equal(TL.conservable('zzz'), '');
+  /* la vista previa: la revista es mas baja y mas fina, con grapas, y va al final; la de tapa dura, de pie, primero */
+  const r = TL.VISTA.revista, d = TL.VISTA['tapa-dura'];
+  assert.ok(r.alto < d.alto && r.ancho < d.ancho);
+  assert.equal(r.alto, 88);
+  assert.equal(r.grapas, true);
+  assert.equal(d.grapas, false);
+  assert.deepEqual([r.lugar, d.lugar], ['final', 'primero']);
+});
+await ok('E3 · ElegirTipo.astro: un solo componente, accesible (fieldset, legend, radios de verdad), sin Comic y con los textos de la casa', async () => {
+  const fs = await import('node:fs');
+  const lee = (r) => fs.readFileSync(new URL(r, import.meta.url), 'utf8');
+  const comp = lee('../src/components/portal/dev/ElegirTipo.astro');
+  assert.match(comp, /<fieldset/); assert.match(comp, /<legend/);
+  assert.match(comp, /type="radio"/);
+  assert.ok(!/comic|c[oó]mic/i.test(comp), 'sin la opcion Comic');
+  assert.match(comp, /class="et__bloqueo"[^>]*role="status"/, 'el bloqueo se explica con palabras');
+  assert.match(comp, /et__letrero/); assert.match(comp, /tx\.letrero/, 'el letrero sale de los textos');
+  assert.ok(comp.indexOf('et__medida') > comp.indexOf('class="et__vista"'), 'la medida va una sola vez, bajo el estante, y no en cada tarjeta');
+  assert.equal((comp.match(/class="et__medida"/g) || []).length, 1);
+  assert.ok(!/<img\b|https?:\/\/|url\(/i.test(comp), 'sin imagenes ni direcciones externas: solo dibujo SVG propio');
+  assert.match(comp, /<svg/);
+  const css = lee('../src/styles/elegir-tipo.css');
+  assert.match(css, /:focus-visible/, 'el foco se ve');
+  assert.match(css, /prefers-reduced-motion/);
+  const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+  const t = PORTAL_TEXTOS.es.panel.elegirTipo;
+  assert.equal(t.pregunta, '¿Cómo es tu libro?');
+  assert.equal(t.revista.nombre, 'Revista');
+  assert.equal(t.revista.ayuda, 'Fina y blanda, unida con grapas.');
+  assert.equal(t.tapaDura.nombre, 'Libro de tapa dura');
+  assert.equal(t.tapaDura.ayuda, 'Gruesa, con tapas duras.');
+  assert.equal(t.letrero, 'Revistas');
+  assert.equal(t.medida, 'Si haces tú las páginas: {w} × {h} píxeles cada una.');
+  assert.equal(Object.values(t).flatMap((v) => (typeof v === 'string' ? [v] : Object.values(v))).filter((s) => s.includes('?')).length, 1, 'una sola pregunta');
+  for (const v of [t.revista.ayuda, t.tapaDura.ayuda]) assert.ok(!/JSON|backend|API|bucket|SQL|CEO|blando|ratio|PDF/i.test(v), 'sin jerga');
+});
+await ok('E3 · los tres sitios usan el mismo selector; la casilla «Con tapa dura» ya no existe; los avisos dicen la hora de AJUSTES', async () => {
+  const fs = await import('node:fs');
+  const lee = (r) => fs.readFileSync(new URL(r, import.meta.url), 'utf8');
+  const taller = lee('../src/components/portal/dev/Taller.astro'), libro = lee('../src/components/portal/dev/EditorLibro.astro');
+  assert.equal((taller.match(/<ElegirTipo\b/g) || []).length, 2, 'Compartir y Publicar en Recursos');
+  assert.match(libro, /<ElegirTipo\b/);
+  assert.ok(!/data-cp-duro/.test(taller + lee('../src/scripts/portal/panel/dev/taller/Publicar.js')), 'sin la casilla vieja');
+  assert.ok(!/name="tipo"/.test(libro), 'el editor ya no dibuja sus tres radios');
+  const pub = lee('../src/scripts/portal/panel/dev/taller/Publicar.js'), rec = lee('../src/scripts/portal/panel/dev/taller/PublicarRecursos.js');
+  assert.ok(!/blando:\s*!duro/.test(pub) || /tipoElegido|\.tipo\b/.test(pub));
+  assert.match(rec, /tipo:/, 'Publicar en Recursos manda el tipo elegido');
+  assert.ok(!/nota=/.test(libro), 'el editor ya no pasa la nota');
+  assert.match(pub, /tipo\.bloquear\(si, [^)]*tx\.cpTipoEspera/, 'Compartir dice por que esta bloqueado');
+  assert.match(rec, /tipo\.bloquear\(true, this\.tx\.rcTipoEspera\)/, 'Publicar en Recursos tambien al publicar');
+  assert.match(rec, /rcTipoSinPdf/);
+  const ctrl = lee('../src/scripts/portal/panel/dev/ElegirTipo.js');
+  assert.match(ctrl, /bloquear\(si, motivo\)/);
+  const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+  const { AJUSTES } = await import('../src/data/ajustes.js');
+  const tt = PORTAL_TEXTOS.es.panel.taller, dd = PORTAL_TEXTOS.es.panel.dev.libros;
+  assert.equal(tt.cpTipoAviso, 'El enlace privado usa esto desde tu próxima subida.');
+  assert.equal(tt.cpTipoEspera, 'Espera, se está subiendo.'); assert.equal(tt.rcTipoEspera, 'Espera, se está publicando.'); assert.equal(tt.rcTipoSinPdf, 'Primero sube el PDF.');
+  assert.ok(!('tipoAyuda' in dd), 'la nota de las medidas ya no esta en el editor');
+  const listo = `Listo. El estante cambiará esta madrugada (${AJUSTES.hora}). No hace falta subir el PDF otra vez.`;
+  assert.equal(tt.rcTipoListo, listo); assert.equal(dd.tipoListo, listo);
+  assert.equal(listo, 'Listo. El estante cambiará esta madrugada (hacia las 5:00). No hace falta subir el PDF otra vez.');
+  for (const m of (pub + rec + taller + libro).matchAll(/\btx\.(cpTipo[A-Za-z0-9]*|rcTipo[A-Za-z0-9]*)\b/g)) assert.ok(typeof tt[m[1]] === 'string' && tt[m[1]], m[1]);
+  assert.ok(!('cpTapaDura' in tt) && !('rcPasta' in tt), 'los textos de la casilla vieja ya no estan');
+});
 await ok('/vista/ pregunta a la funcion: 404 = «ya no abre»; sin red, tiempo agotado, 5xx, 429 o una respuesta rota = «no se pudo abrir ahora»', async () => {
   const { preguntar, TOPE_RESPUESTA } = await import('../src/scripts/lector/preguntar.js');
   const cfg = { url: 'https://x.supabase.co', clave: 'sb_publishable_x' };
@@ -3033,6 +3191,621 @@ await ok('las ayudas para recorrer el libro del lector publico (tools/test-lecto
   const r = spawnSync(process.execPath, [(await import('node:url')).fileURLToPath(new URL('./test-lector.mjs', import.meta.url))], { encoding: 'utf8' });
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`.split('\n').filter((l) => /FALLA|Error|mal|\s{9}/.test(l)).slice(0, 8).join('\n'));
   assert.match(r.stdout, /\d+ bien, 0 mal/);
+});
+
+/* E4a · un solo lugar para «cómo se ve en Recursos»: el Taller solo cambia el PDF; el lomo con imagen pasa a Recursos */
+const RUTA_LOMO = (o, n = 'abc123def456') => `taller/${o}/img/lomo-${n}.png`;
+async function conLomo(m, { titulo = 'Mi libro', blando = true, nombre } = {}) {
+  const x = await conEdicion(m, { titulo, blando });
+  const ruta = RUTA_LOMO(x.o, nombre);
+  m.taller.obrasM.get(x.o).pagina = { lomo: { imagen: { ruta } } };
+  m.archivos.set(ruta, 'PNG');
+  return { ...x, ruta };
+}
+const pubE4 = (m, x, extra = {}) => R.publicarLibro({ be: m.be, obraId: x.o, edicionId: x.e, libroId: 'milibro', lang: 'es', tema: 'teologia', titulo: 'Del Taller', blando: true, ...extra });
+const edicionConFicha = async (m, o, ficha, { idioma = 'es', titulo = 'Del Taller' } = {}) => {
+  const e = await m.taller.crearEdicion({ obraId: o, titulo, idioma, paginas: 1, ratio: 0.7, blando: true, hojas: [{ text: '' }], ficha });
+  m.archivos.set(`taller/${o}/ediciones/${e.id}/original.pdf`, `PDF-${e.id}`);
+  return e.id;
+};
+await ok('E4a · la primera vez, el titulo y la ficha salen del Taller', async () => {
+  const m = beDeMemoria(), x = await conEdicion(m);
+  const e = await edicionConFicha(m, x.o, { resumen: 'Resumen del Taller', claves: ['Uno', 'Dos'], para_quien: 'Para todos' });
+  const r = await pubE4(m, { o: x.o, e }, { titulo: 'Titulo del Taller', tema: 'musica' });
+  assert.ok(r.ok, JSON.stringify(r));
+  const f = m.libros.filas.get('milibro');
+  assert.equal(f.titulo.es, 'Titulo del Taller');
+  assert.equal(f.seccion, 'musica');
+  assert.deepEqual(f.ficha.es, { resumen: 'Resumen del Taller', claves: ['Uno', 'Dos'], para_quien: 'Para todos' });
+});
+await ok('E4a · republicar conserva titulo, subtitulo, tema y ficha de Recursos: la edicion nueva solo cambia el PDF', async () => {
+  const m = beDeMemoria(), x = await conEdicion(m);
+  const e1 = await edicionConFicha(m, x.o, { resumen: 'Del Taller' });
+  assert.ok((await pubE4(m, { o: x.o, e: e1 }, { titulo: 'Primero', tema: 'teologia' })).ok);
+  /* el fundador lo deja como quiere en Developer-Mode */
+  const primera = m.libros.filas.get('milibro');
+  m.libros.filas.set('milibro', { ...primera, titulo: { es: 'Titulo del panel' }, subtitulo: { es: 'Subtitulo del panel' }, seccion: 'musica', ficha: { es: { resumen: 'Resumen del panel', tema: 'Tema del panel', claves: ['A'], para_quien: 'Quien quiera' } } });
+  const e2 = await edicionConFicha(m, x.o, { resumen: 'Otro resumen del Taller', claves: ['Z'] }, { titulo: 'Segundo titulo' });
+  const b = await pubE4(m, { o: x.o, e: e2 }, { titulo: 'Segundo titulo', tema: 'diseno' });
+  assert.ok(b.ok, JSON.stringify(b));
+  assert.equal(b.reemplaza, true);
+  const f = m.libros.filas.get('milibro');
+  assert.equal(f.titulo.es, 'Titulo del panel');
+  assert.deepEqual(f.subtitulo, { es: 'Subtitulo del panel' });
+  assert.equal(f.seccion, 'musica', 'el tema tambien es de Developer-Mode');
+  assert.deepEqual(f.ficha.es, { resumen: 'Resumen del panel', tema: 'Tema del panel', claves: ['A'], para_quien: 'Quien quiera' });
+  assert.notEqual(f.pdf.es, primera.pdf.es, 'lo unico que cambia es el PDF');
+  assert.equal(m.archivos.get(f.pdf.es), `PDF-${e2}`);
+  assert.equal(m.libros.filas.size, 1);
+});
+await ok('E4a · un idioma que Recursos aun no tiene si toma titulo y ficha del Taller, sin tocar los demas', async () => {
+  const m = beDeMemoria(), x = await conEdicion(m);
+  assert.ok((await pubE4(m, x, { titulo: 'En español', tema: 'teologia' })).ok);
+  const antes = m.libros.filas.get('milibro');
+  m.libros.filas.set('milibro', { ...antes, titulo: { es: 'Titulo del panel' }, ficha: { es: { resumen: 'Resumen en español' } } });
+  const eEn = await edicionConFicha(m, x.o, { resumen: 'Summary from the Workshop' }, { idioma: 'en', titulo: 'In English' });
+  const r = await R.publicarLibro({ be: m.be, obraId: x.o, edicionId: eEn, libroId: 'milibro', lang: 'en', tema: 'teologia', titulo: 'In English', blando: true });
+  assert.ok(r.ok, JSON.stringify(r));
+  const f = m.libros.filas.get('milibro');
+  assert.equal(f.titulo.es, 'Titulo del panel');
+  assert.equal(f.titulo.en, 'In English');
+  assert.equal(f.ficha.es.resumen, 'Resumen en español');
+  assert.equal(f.ficha.en.resumen, 'Summary from the Workshop');
+});
+await ok('E4a · con el libro ya publicado en ese idioma, la ficha es de Developer-Mode: la del Taller no entra; una ficha vacia del Taller no borra nada', async () => {
+  const m = beDeMemoria(), x = await conEdicion(m);
+  assert.ok((await pubE4(m, x)).ok);
+  assert.deepEqual(m.libros.filas.get('milibro').ficha, {}, 'sin ficha en el Taller, sin ficha en Recursos');
+  const e2 = await edicionConFicha(m, x.o, { resumen: 'Ahora si hay' });
+  assert.ok((await pubE4(m, { o: x.o, e: e2 })).ok);
+  const f2 = (m.libros.filas.get('milibro').ficha || {}).es || {};
+  assert.ok(!f2.resumen, 'el libro ya tiene titulo en es: su ficha (aunque este vacia) es de Developer-Mode');
+  /* lo que el fundador escribe alla, una ficha vacia del Taller no lo borra */
+  m.libros.filas.set('milibro', { ...m.libros.filas.get('milibro'), ficha: { es: { resumen: 'Del panel' } } });
+  const e3 = await edicionConFicha(m, x.o, {});
+  assert.ok((await pubE4(m, { o: x.o, e: e3 })).ok);
+  assert.equal(m.libros.filas.get('milibro').ficha.es.resumen, 'Del panel');
+});
+await ok('E4a · «Actualizar tambien Recursos» (R2) tampoco pisa titulo ni ficha del panel', async () => {
+  const m = beDeMemoria();
+  const x = await libroEnRecursos(m);
+  m.libros.filas.set('jesusrazon', { ...m.libros.filas.get('jesusrazon'), titulo: { es: 'Jesus es la Razon (panel)' }, ficha: { es: { resumen: 'Del panel' } }, seccion: 'contrabando' });
+  const e2 = await edicionNueva(m, x.o);
+  const r = await AR.actualizarRecursos(pedir(m, x.o, e2));
+  assert.ok(r.ok, JSON.stringify(r));
+  const f = m.libros.filas.get('jesusrazon');
+  assert.equal(f.titulo.es, 'Jesus es la Razon (panel)');
+  assert.equal(f.seccion, 'contrabando');
+  assert.equal(f.ficha.es.resumen, 'Del panel');
+});
+
+/* ---- E4a · parte B: el lomo con imagen llega a Recursos ---- */
+await ok('E4a · el lomo: se copia a «portadas» con un nombre que sale de su contenido y su ruta se guarda en biblioteca.lomo', async () => {
+  const m = beDeMemoria(), x = await conLomo(m);
+  const r = await pubE4(m, x);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.lomo, 'copiado');
+  const f = m.libros.filas.get('milibro');
+  assert.match(f.lomo.todos, /^lomos\/milibro-t[0-9a-f]{14}\.png$/);
+  assert.deepEqual(Object.keys(f.lomo), ['todos']);
+  assert.ok(Libro.esLomoDe(f.lomo.todos, 'milibro', 'todos'), 'pasa la regla de rutas del modelo');
+  assert.ok(Libro.esLomoDelTaller(f.lomo.todos, 'milibro'));
+  assert.equal(m.archivos.get(f.lomo.todos), 'PNG', 'el archivo se copio');
+  assert.ok(m.archivos.has(x.ruta), 'el original del Taller se queda');
+  assert.ok(Libro.deFila(f).validar().ok, 'la fila entera pasa las reglas');
+  assert.equal(R.nombreLomoDeRecursos('milibro', f.lomo.todos), f.lomo.todos);
+});
+await ok('E4a · republicar con la MISMA imagen no la copia otra vez; con otra, la cambia y quita la vieja', async () => {
+  const m = beDeMemoria(), x = await conLomo(m);
+  let copias = 0;
+  const copiar = m.taller.copiarArchivo;
+  m.taller.copiarArchivo = async (o, d) => { if (d.startsWith('lomos/')) copias++; return copiar(o, d); };
+  assert.ok((await pubE4(m, x)).ok);
+  const primera = m.libros.filas.get('milibro').lomo.todos;
+  const e2 = await edicionNueva(m, x.o);
+  const r2 = await pubE4(m, { o: x.o, e: e2 });
+  assert.ok(r2.ok, JSON.stringify(r2));
+  assert.equal(r2.lomo, 'igual');
+  assert.equal(copias, 1, 'misma imagen, una sola copia');
+  assert.equal(m.libros.filas.get('milibro').lomo.todos, primera);
+  /* el autor cambia la imagen en el Taller */
+  const nueva = RUTA_LOMO(x.o, 'zzz999yyy888');
+  m.taller.obrasM.get(x.o).pagina = { lomo: { imagen: { ruta: nueva } } };
+  m.archivos.set(nueva, 'PNG2');
+  const e3 = await edicionNueva(m, x.o);
+  const r3 = await pubE4(m, { o: x.o, e: e3 });
+  assert.equal(r3.lomo, 'copiado');
+  const f = m.libros.filas.get('milibro');
+  assert.notEqual(f.lomo.todos, primera);
+  assert.equal(m.archivos.get(f.lomo.todos), 'PNG2');
+  assert.ok(!m.archivos.has(primera), 'la copia vieja se quito del cajon');
+  assert.equal([...m.archivos.keys()].filter((k) => k.startsWith('lomos/')).length, 1);
+});
+await ok('E4a · sin imagen de lomo no se rompe nada: se publica y el lomo queda como estaba', async () => {
+  for (const pagina of [{}, { lomo: {} }, { lomo: { imagen: null } }, { lomo: { imagen: {} } }, { lomo: { imagen: { ruta: '' } } }, null]) {
+    const m = beDeMemoria(), x = await conEdicion(m);
+    m.taller.obrasM.get(x.o).pagina = pagina;
+    const r = await pubE4(m, x);
+    assert.ok(r.ok, JSON.stringify(pagina) + JSON.stringify(r));
+    assert.equal(r.lomo, 'sin');
+    assert.deepEqual(m.libros.filas.get('milibro').lomo, {});
+    assert.deepEqual([...m.archivos.keys()].filter((k) => k.startsWith('lomos/')), []);
+  }
+  /* un libro que ya tenia lomo y el Taller ya no trae imagen: no se le quita nada en silencio */
+  const m = beDeMemoria(), x = await conLomo(m);
+  assert.ok((await pubE4(m, x)).ok);
+  const lomo = m.libros.filas.get('milibro').lomo;
+  m.taller.obrasM.get(x.o).pagina = {};
+  const e2 = await edicionNueva(m, x.o);
+  const r = await pubE4(m, { o: x.o, e: e2 });
+  assert.ok(r.ok);
+  assert.deepEqual(m.libros.filas.get('milibro').lomo, lomo);
+  assert.ok(m.archivos.has(lomo.todos));
+});
+await ok('E4a · una ruta de lomo maliciosa se rechaza: el libro se publica sin ella y nada se copia', async () => {
+  const m0 = beDeMemoria(), x0 = await conEdicion(m0);
+  const otra = '0a1b2c3d-1111-2222-3333-444455556667';
+  const malas = [
+    `taller/${otra}/img/lomo-abc123.png`,                       // la carpeta de OTRO libro
+    `taller/${x0.o}/img/../lomo.png`, `taller/${x0.o}/img/%2e%2e/x.png`, `taller/${x0.o}/img/a/b.png`,
+    `taller/${x0.o}/ediciones/${x0.e}/original.pdf`,             // el PDF
+    `taller/${x0.o}/img/lomo-abc.webp`, `taller/${x0.o}/img/lomo-abc.jpg`,   // la estanteria solo mide PNG
+    `taller/${x0.o}/img/lomo abc.png`, `taller/${x0.o}/img/LOMO.png`,
+    'lomos/otro-aaaaaa.png', 'libros/milibro/es.pdf', '../taller/x.png', `/taller/${x0.o}/img/x.png`, `taller/${x0.o}/img/`,
+    'x'.repeat(5000), 5, {}, ['a'], true
+  ];
+  for (const ruta of malas) {
+    const m = beDeMemoria(), x = await conEdicion(m);
+    m.taller.obrasM.get(x.o).pagina = { lomo: { imagen: { ruta: typeof ruta === 'string' ? ruta.split(x0.o).join(x.o) : ruta } } };
+    const r = await pubE4(m, x);
+    assert.ok(r.ok, `${String(ruta).slice(0, 60)} ${JSON.stringify(r)}`);
+    assert.ok(['sin', 'rechazado'].includes(r.lomo), `${String(ruta).slice(0, 60)}: ${r.lomo}`);
+    assert.deepEqual(m.libros.filas.get('milibro').lomo, {}, String(ruta).slice(0, 60));
+    assert.deepEqual([...m.archivos.keys()].filter((k) => k.startsWith('lomos/')), [], 'nada se copio');
+  }
+  /* y el plan puro tampoco la acepta */
+  assert.deepEqual(R.planDeCopiaLomo({ obraId: x0.o, ruta: `taller/${otra}/img/lomo-abc123.png`, libroId: 'milibro' }), { error: 'archivoRuta' });
+  assert.deepEqual(R.planDeCopiaLomo({ obraId: 'no-es-uuid', ruta: RUTA_LOMO('no-es-uuid'), libroId: 'milibro' }), { error: 'archivoRuta' });
+  assert.deepEqual(R.planDeCopiaLomo({ obraId: x0.o, ruta: RUTA_LOMO(x0.o), libroId: 'ahava' }), { error: 'idNoValido' });
+  const bueno = R.planDeCopiaLomo({ obraId: x0.o, ruta: RUTA_LOMO(x0.o), libroId: 'milibro' });
+  assert.equal(bueno.origen, RUTA_LOMO(x0.o));
+  assert.match(bueno.destino, /^lomos\/milibro-t[0-9a-f]{14}\.png$/);
+  assert.equal(bueno.nombreOrigen, `${x0.o}/img/lomo-abc123def456.png`, 'sin «taller/» delante: es el nombre dentro de su cajon');
+  assert.equal(bueno.nombreDestino, bueno.destino, 'en «portadas» la ruta es el nombre');
+  assert.deepEqual(R.planDeCopiaLomo({ obraId: x0.o, ruta: RUTA_LOMO(x0.o), libroId: 'milibro' }), bueno, 'mismo contenido, mismo nombre');
+  assert.notEqual(R.planDeCopiaLomo({ obraId: x0.o, ruta: RUTA_LOMO(x0.o, 'otro111222'), libroId: 'milibro' }).destino, bueno.destino);
+  /* el repositorio tampoco copia una ruta ajena aunque se la pidan directamente */
+  const m = beDeMemoria(), x = await conLomo(m);
+  assert.ok((await pubE4(m, x)).ok);
+  m.taller.obrasM.get(x.o).pagina = { lomo: { imagen: { ruta: `taller/${otra}/img/lomo-abc123.png` } } };
+  assert.equal((await m.taller.copiarLomoARecursos(x.o, 'milibro')).error, 'archivoRuta');
+  assert.equal((await m.taller.copiarLomoARecursos(x.o, 'otroid')).error, 'idNoVinculado');
+});
+await ok('E4a · lo que se puede quitar de «portadas» es solo la copia del Taller de ESTE libro', async () => {
+  const f = (id, s) => `lomos/${id}-${s}.png`;
+  assert.equal(R.nombreLomoDeRecursos('milibro', f('milibro', 'tabcdef01234567')), f('milibro', 'tabcdef01234567'));
+  for (const ruta of [
+    f('milibro', 'a1b2c3d4e5f60718'),            // un lomo que subio Developer-Mode: no se toca
+    f('otro', 'tabcdef01234567'), 'lomos/milibro.es-tabcdef01234567.png', 'lomos/../milibro-tabcdef01234567.png',
+    'libros/milibro/es.pdf', 'casas/milibro/logo.png', 'lomos/milibro-tabcdef01234567.svg', '', null, undefined, 4
+  ]) assert.equal(R.nombreLomoDeRecursos('milibro', ruta), null, String(ruta));
+  assert.equal(R.nombreLomoDeRecursos('ahava', f('ahava', 'tabcdef01234567')), null);
+  const m = beDeMemoria(), x = await conLomo(m);
+  assert.ok((await pubE4(m, x)).ok);
+  const mio = m.libros.filas.get('milibro').lomo.todos;
+  m.archivos.set(f('milibro', 'a1b2c3d4e5f60718'), 'MANUAL');
+  assert.equal((await m.taller.quitarLomoDeRecursos(x.o, 'milibro', f('milibro', 'a1b2c3d4e5f60718'))).error, 'archivoRuta');
+  assert.ok(m.archivos.has(f('milibro', 'a1b2c3d4e5f60718')), 'el lomo manual sigue ahi');
+  assert.ok((await m.taller.quitarLomoDeRecursos(x.o, 'milibro', mio)).ok);
+  assert.ok(!m.archivos.has(mio));
+  assert.equal((await m.taller.quitarLomoDeRecursos(x.o, 'otroid', mio)).error, 'idNoVinculado');
+});
+await ok('E4a · el lomo que puso Developer-Mode manda: el del Taller no lo pisa (decision 6)', async () => {
+  const m = beDeMemoria(), x = await conLomo(m);
+  assert.ok((await pubE4(m, x)).ok);
+  const manual = 'lomos/milibro-a1b2c3d4e5f60718.png';
+  m.archivos.delete(m.libros.filas.get('milibro').lomo.todos);       // (Developer-Mode lo reemplazo)
+  m.archivos.set(manual, 'MANUAL');
+  m.libros.filas.set('milibro', { ...m.libros.filas.get('milibro'), lomo: { todos: manual } });
+  const e2 = await edicionNueva(m, x.o);
+  const r = await pubE4(m, { o: x.o, e: e2 });
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.lomo, 'propio');
+  assert.deepEqual(m.libros.filas.get('milibro').lomo, { todos: manual });
+  assert.equal(m.archivos.get(manual), 'MANUAL');
+  assert.equal([...m.archivos.keys()].filter((k) => k.startsWith('lomos/')).length, 1, 'ni se copio ni se quito nada');
+  /* y un lomo por idioma tambien es de Developer-Mode */
+  m.libros.filas.set('milibro', { ...m.libros.filas.get('milibro'), lomo: { es: 'lomos/milibro.es-a1b2c3d4e5f60718.png' } });
+  const e3 = await edicionNueva(m, x.o);
+  assert.equal((await pubE4(m, { o: x.o, e: e3 })).lomo, 'propio');
+  assert.deepEqual(m.libros.filas.get('milibro').lomo, { es: 'lomos/milibro.es-a1b2c3d4e5f60718.png' });
+});
+await ok('E4a · si el lomo no se puede copiar, el libro se publica igual y se dice (la politica de «portadas» puede faltar)', async () => {
+  const m = beDeMemoria(), x = await conLomo(m);
+  const copiar = m.taller.copiarArchivo;
+  m.taller.copiarArchivo = async (o, d) => (d.startsWith('lomos/') ? { error: 'subida' } : copiar(o, d));
+  const r = await pubE4(m, x);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.lomo, 'fallo');
+  const f = m.libros.filas.get('milibro');
+  assert.deepEqual(f.lomo, {});
+  assert.match(f.pdf.es, /^libros\/milibro\/es-/);
+  assert.ok(m.archivos.has(f.pdf.es), 'el PDF si llego');
+  /* cuando la politica exista, la proxima publicacion lo copia */
+  m.taller.copiarArchivo = copiar;
+  const e2 = await edicionNueva(m, x.o);
+  const r2 = await pubE4(m, { o: x.o, e: e2 });
+  assert.equal(r2.lomo, 'copiado');
+  assert.match(m.libros.filas.get('milibro').lomo.todos, /^lomos\/milibro-t/);
+});
+await ok('E4a · si publicar la fila falla, no queda ni el PDF ni el lomo copiados', async () => {
+  const m = beDeMemoria(), x = await conLomo(m);
+  m.libros.publicar = async () => ({ error: 'permiso' });
+  const r = await pubE4(m, x);
+  assert.equal(r.error, 'permiso');
+  assert.deepEqual([...m.archivos.keys()].filter((k) => k.startsWith('lomos/') || k.startsWith('libros/')), []);
+  assert.deepEqual(await m.taller.libroDe(x.o), { ok: true, libroId: '' }, 'el vinculo nuevo se solto');
+});
+await ok('E4a · «Actualizar tambien Recursos» (R2) tambien lleva el lomo', async () => {
+  const m = beDeMemoria();
+  const x = await libroEnRecursos(m);
+  assert.deepEqual(m.libros.filas.get('jesusrazon').lomo, {}, 'hoy sale el lomo automatico: biblioteca.lomo es {}');
+  const ruta = RUTA_LOMO(x.o, 'a1b2c3d4e5f6');
+  m.taller.obrasM.get(x.o).pagina = { lomo: { imagen: { ruta } } };
+  m.archivos.set(ruta, 'PNG');
+  const e2 = await edicionNueva(m, x.o);
+  const r = await AR.actualizarRecursos(pedir(m, x.o, e2));
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.match(m.libros.filas.get('jesusrazon').lomo.todos, /^lomos\/jesusrazon-t[0-9a-f]{14}\.png$/);
+  assert.equal(r.lomo, 'copiado');
+});
+await ok('E4a · un backend sin las funciones del lomo (o que falla) no tumba la publicacion', async () => {
+  const m = beDeMemoria(), x = await conLomo(m);
+  m.taller.lomoDeObra = undefined;
+  const r = await pubE4(m, x);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.equal(r.lomo, 'sin');
+  const n = beDeMemoria(), y = await conLomo(n);
+  n.taller.lomoDeObra = async () => { throw new Error('boom'); };
+  const r2 = await pubE4(n, y);
+  assert.ok(r2.ok, JSON.stringify(r2));
+  assert.equal(r2.lomo, 'fallo');
+});
+await ok('E4a · republicar respeta una ficha que Developer-Mode dejo vacia a proposito (la del Taller no vuelve)', async () => {
+  const m = beDeMemoria(), x = await conEdicion(m);
+  const e1 = await edicionConFicha(m, x.o, { resumen: 'Del Taller' });
+  assert.ok((await pubE4(m, { o: x.o, e: e1 }, { titulo: 'Primero' })).ok);
+  assert.equal(m.libros.filas.get('milibro').ficha.es.resumen, 'Del Taller');
+  /* el fundador la deja vacia en Developer-Mode */
+  const f1 = m.libros.filas.get('milibro');
+  m.libros.filas.set('milibro', { ...f1, ficha: { es: {} } });
+  const e2 = await edicionConFicha(m, x.o, { resumen: 'Otro del Taller', claves: ['Z'] }, { titulo: 'Segundo' });
+  assert.ok((await pubE4(m, { o: x.o, e: e2 }, { titulo: 'Segundo' })).ok);
+  const f = m.libros.filas.get('milibro');
+  const ficha = (f.ficha && f.ficha.es) || {};
+  assert.ok(!ficha.resumen && !(ficha.claves || []).length, 'sigue vacia: ' + JSON.stringify(f.ficha));
+});
+await ok('E4a · cuando Developer-Mode pone su propio lomo, la copia vieja del Taller se quita de «portadas» (y nada mas)', async () => {
+  const m = beDeMemoria(), x = await conLomo(m);
+  assert.ok((await pubE4(m, x)).ok);
+  const copia = m.libros.filas.get('milibro').lomo.todos;
+  const antes = Libro.deFila(m.libros.filas.get('milibro'));
+  const manual = 'lomos/milibro-a1b2c3d4e5f60718.png';
+  m.archivos.set(manual, 'MANUAL');
+  const nuevo = new Libro({ ...antes.datos(), lomo: { todos: manual } });
+  assert.equal(R.lomoViejoDelTaller(antes, nuevo), copia);
+  assert.equal(R.lomoViejoDelTaller(antes, antes), '', 'el mismo lomo: nada que quitar');
+  assert.equal(R.lomoViejoDelTaller(nuevo, antes), '', 'uno de Developer-Mode nunca se quita por aqui');
+  assert.equal(R.lomoViejoDelTaller(null, nuevo), '');
+  assert.equal(R.lomoViejoDelTaller(antes, null), '');
+  const r = await R.quitarLomoViejoDelTaller({ be: m.be, publicadoAntes: antes, nuevo });
+  assert.equal(r.quitado, true);
+  assert.ok(!m.archivos.has(copia), 'la copia vieja se fue');
+  assert.equal(m.archivos.get(manual), 'MANUAL', 'el nuevo se queda');
+  assert.ok(m.archivos.has(x.ruta), 'el original del Taller se queda');
+  /* sin obra enlazada, o con un backend que falla: no pasa nada y se dice */
+  const sin = await R.quitarLomoViejoDelTaller({ be: { taller: { obras: async () => ({ ok: true, filas: [] }) } }, publicadoAntes: antes, nuevo });
+  assert.equal(sin.quitado, false);
+  const roto = await R.quitarLomoViejoDelTaller({ be: { taller: { obras: async () => { throw new Error('x'); } } }, publicadoAntes: antes, nuevo });
+  assert.equal(roto.quitado, false);
+  assert.equal((await R.quitarLomoViejoDelTaller({ be: {}, publicadoAntes: antes, nuevo })).quitado, false);
+});
+await ok('E4a · si «portadas» dice que la copia YA esta (409), es la misma imagen: vale; otro error, no', async () => {
+  const { yaExiste } = await import('../src/scripts/contenido/taller/Repositorio.js');
+  assert.equal(yaExiste({ statusCode: '409', error: 'Duplicate', message: 'The resource already exists' }), true);
+  assert.equal(yaExiste({ message: 'The resource already exists' }), true);
+  assert.equal(yaExiste({ status: 409 }), true);
+  assert.equal(yaExiste({ statusCode: '500', message: 'boom' }), false);
+  assert.equal(yaExiste(null), false);
+  assert.equal(yaExiste('x'), false);
+  const obra = '0a1b2c3d-1111-2222-3333-444455556666';
+  const fila = { id: 'o', libro_id: 'milibro', pagina: { lomo: { imagen: { ruta: `taller/${obra}/img/lomo-abc123def456.png` } } } };
+  const hacer = (respuesta) => new RepositorioTallerSupabase({
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: fila, error: null }) }) }) }),
+    storage: { from: () => ({ copy: respuesta }) }
+  });
+  const igual = await hacer(async () => ({ error: { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' } })).copiarLomoARecursos(obra, 'milibro');
+  assert.ok(igual.ok && /^lomos\/milibro-t[0-9a-f]{14}\.png$/.test(igual.ruta), JSON.stringify(igual));
+  const lanza = await hacer(async () => { throw Object.assign(new Error('Duplicate'), { statusCode: '409' }); }).copiarLomoARecursos(obra, 'milibro');
+  assert.ok(lanza.ok);
+  assert.equal((await hacer(async () => ({ error: { statusCode: '500', message: 'boom' } })).copiarLomoARecursos(obra, 'milibro')).error, 'subida');
+  assert.equal((await hacer(async () => { throw new Error('red'); }).copiarLomoARecursos(obra, 'milibro')).error, 'red');
+});
+await ok('E4a · el almacen de verdad copia de «taller» a «portadas» (y solo borra la copia del Taller)', async () => {
+  const llamadas = [];
+  const fila = { id: 'o', libro_id: 'milibro', pagina: null };
+  const obra = '0a1b2c3d-1111-2222-3333-444455556666';
+  fila.pagina = { lomo: { imagen: { ruta: `taller/${obra}/img/lomo-abc123def456.png` } } };
+  const sb = {
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: fila, error: null }) }) }) }),
+    storage: { from: (c) => ({
+      copy: async (a, b, o) => { llamadas.push(['copy', c, a, b, o]); return { error: null }; },
+      remove: async (xs) => { llamadas.push(['remove', c, xs]); return { error: null }; }
+    }) }
+  };
+  const repo = new RepositorioTallerSupabase(sb);
+  const l = await repo.lomoDeObra(obra);
+  assert.deepEqual(l, { ok: true, ruta: `taller/${obra}/img/lomo-abc123def456.png` });
+  const c = await repo.copiarLomoARecursos(obra, 'milibro');
+  assert.ok(c.ok, JSON.stringify(c));
+  assert.deepEqual(llamadas[0].slice(0, 4), ['copy', 'taller', `${obra}/img/lomo-abc123def456.png`, c.ruta]);
+  assert.deepEqual(llamadas[0][4], { destinationBucket: 'portadas' });
+  const q = await repo.quitarLomoDeRecursos(obra, 'milibro', c.ruta);
+  assert.ok(q.ok);
+  assert.deepEqual(llamadas[1], ['remove', 'portadas', [c.ruta]]);
+  assert.equal((await repo.quitarLomoDeRecursos(obra, 'milibro', 'lomos/milibro-a1b2c3d4e5f60718.png')).error, 'archivoRuta');
+  assert.equal(llamadas.length, 2, 'el lomo manual no se toco');
+  /* una ruta ajena en la obra: ni se pide copiar */
+  fila.pagina = { lomo: { imagen: { ruta: 'taller/0a1b2c3d-1111-2222-3333-444455556667/img/x.png' } } };
+  assert.deepEqual(await repo.lomoDeObra(obra), { ok: true, ruta: '', rechazada: true });
+  assert.equal((await repo.copiarLomoARecursos(obra, 'milibro')).error, 'archivoRuta');
+  assert.equal(llamadas.length, 2);
+});
+await ok('E4a · el modelo del lomo del Taller: nombre por contenido, jamas confundible con uno de Developer-Mode', () => {
+  const o = '0a1b2c3d-1111-2222-3333-444455556666';
+  const a = Libro.rutaLomoDelTaller('milibro', `taller/${o}/img/lomo-aaa.png`);
+  assert.match(a, /^lomos\/milibro-t[0-9a-f]{14}\.png$/);
+  assert.equal(Libro.rutaLomoDelTaller('milibro', `taller/${o}/img/lomo-aaa.png`), a);
+  assert.notEqual(Libro.rutaLomoDelTaller('milibro', `taller/${o}/img/lomo-aab.png`), a);
+  assert.equal(Libro.rutaLomoDelTaller('Mal', 'x'), null);
+  assert.equal(Libro.rutaLomoDelTaller('milibro', ''), null);
+  assert.equal(Libro.esLomoDelTaller(a, 'milibro'), true);
+  assert.equal(Libro.esLomoDelTaller(a, 'otro'), false);
+  /* el trozo al azar de Developer-Mode son 16 cifras hexadecimales: nunca empieza por «t» */
+  for (let i = 0; i < 200; i++) {
+    const hex = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    assert.equal(Libro.esLomoDelTaller(`lomos/milibro-${hex}.png`, 'milibro'), false, hex);
+  }
+  assert.equal(Libro.esLomoDelTaller('lomos/milibro.es-tabcdef01234567.png', 'milibro'), false);
+  assert.equal(Libro.esLomoDelTaller(null, 'milibro'), false);
+});
+
+/* ---- E4a · el editor por pasos, «Dónde se ve:», el enlace del Taller y los textos ---- */
+await ok('E4a · el editor de Recursos tiene cinco pasos, en este orden y con estos nombres', async () => {
+  const { ETAPAS } = await import('../src/data/portal/etapas.js');
+  const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+  assert.deepEqual(ETAPAS.libros, ['basico', 'aspecto', 'ficha', 'pdf', 'revisar']);
+  const n = PORTAL_TEXTOS.es.panel.dev.etapas;
+  assert.deepEqual(ETAPAS.libros.map((e) => n[e]), ['Lo básico', 'Cómo se ve', 'Sobre este libro', 'El PDF', 'Revisar']);
+  const fs = await import('node:fs');
+  const astro = fs.readFileSync(new URL('../src/components/portal/dev/EditorLibro.astro', import.meta.url), 'utf8');
+  const pasos = [...astro.matchAll(/<Paso pre="lb" id="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(pasos, ['basico', 'aspecto', 'ficha', 'pdf'], 'y «Revisar» va aparte, al final');
+  assert.ok(astro.indexOf('<Revisar') > astro.indexOf('id="pdf"'));
+  /* cada campo en su paso */
+  const trozo = (id) => { const i = astro.indexOf(`<Paso pre="lb" id="${id}"`); return astro.slice(i, astro.indexOf('</Paso>', i)); };
+  for (const [paso, campos] of Object.entries({
+    basico: ['name="idiomaOriginal"', 'name="titulo"', 'name="subtitulo"', 'name="id"', 'name="seccion"'],
+    aspecto: ['<ElegirTipo', 'name="grosor"', 'name="lomo"', 'name="tono"'],
+    ficha: ['name="ficha-resumen"', 'name="ficha-tema"', 'name="ficha-clave"', 'name="ficha-para"', 'name="etiquetas"'],
+    pdf: ['name="pdf"', 'data-versiones']
+  })) for (const c of campos) assert.ok(trozo(paso).includes(c), `${c} en «${paso}»`);
+});
+await ok('E4a · debajo de cada campo, una linea «Dónde se ve:»; nada de jerga; una sola pregunta en todo el editor', async () => {
+  const fs = await import('node:fs');
+  const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+  const l = PORTAL_TEXTOS.es.panel.dev.libros;
+  assert.equal(l.dondeRotulo, 'Dónde se ve:');
+  const astro = fs.readFileSync(new URL('../src/components/portal/dev/EditorLibro.astro', import.meta.url), 'utf8');
+  const usados = [...astro.matchAll(/<Donde tx=\{tx\} k="([A-Za-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...usados].sort(), Object.keys(l.donde).sort(), 'cada frase se usa una vez, y no sobra ninguna');
+  assert.equal(new Set(usados).size, usados.length);
+  for (const k of ['titulo', 'tipo', 'lomo', 'tono', 'grosor', 'seccion', 'resumen', 'fichaTema', 'claves', 'paraQuien', 'etiquetas', 'pdf', 'subtitulo']) assert.ok(typeof l.donde[k] === 'string' && l.donde[k].length > 10, k);
+  assert.match(l.donde.titulo, /lomo del estante/);
+  assert.match(l.donde.titulo, /libro abierto/);
+  assert.match(l.donde.etiquetas, /buscador/);
+  assert.match(l.donde.resumen, /Sobre este libro/);
+  for (const [k, v] of Object.entries(l.donde)) {
+    assert.ok(v.endsWith('.'), k);
+    assert.ok(!/JSON|backend|API|bucket|SQL|CEO|blando|ratio|jsonb|id\b|slug|metadato|string/i.test(v), `${k}: sin jerga`);
+    assert.ok(!v.includes('?'), `${k}: una frase, no una pregunta`);
+  }
+  /* cada «Dónde se ve» cuelga de su campo: el lector de pantalla lo dice (aria-describedby) */
+  const donde = fs.readFileSync(new URL('../src/components/portal/dev/Donde.astro', import.meta.url), 'utf8');
+  assert.match(donde, /class="portal__ayuda dev__donde" id=\{id\}/);
+  for (const m of astro.matchAll(/<Donde tx=\{tx\} k="[A-Za-z]+" id="([a-z-]+)"/g)) assert.ok(astro.includes(`${m[1]}"`) && (astro.match(new RegExp(m[1], 'g')) || []).length >= 2, `${m[1]} lo nombra un campo`);
+});
+await ok('E4a · los textos del editor y de las etapas hablan llano: sin jerga y con pocas preguntas', async () => {
+  const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+  const l = PORTAL_TEXTOS.es.panel.dev.libros;
+  for (const k of ['fichaLinea', 'fichaResumen', 'fichaResumenAyuda', 'fichaTema', 'fichaClaves', 'fichaPara', 'fichaOtrosIdiomas', 'vistaTitulo', 'vistaAuto', 'vistaImagen', 'vistaElegida', 'vistaDelTaller', 'vistaNoCargo', 'vistaAlt', 'abrirOcupado', 'lomoDelTaller']) {
+    assert.ok(typeof l[k] === 'string' && l[k], k);
+    assert.ok(!/JSON|backend|API|bucket|SQL|CEO|jsonb|canvas|storage/i.test(l[k]), `${k}: sin jerga`);
+    assert.ok(!l[k].includes('?'), k);
+  }
+  assert.equal(l.tema, 'En qué estante va');
+  assert.equal(l.fichaClave.replace('{n}', '2'), 'Línea 2');
+});
+await ok('E4a · la ficha y las etiquetas: los topes del formulario son los del modelo', async () => {
+  const fs = await import('node:fs');
+  const { TOPES } = await import('../src/scripts/lector/ficha.js');
+  const astro = fs.readFileSync(new URL('../src/components/portal/dev/EditorLibro.astro', import.meta.url), 'utf8');
+  assert.match(astro, /maxlength=\{TOPES\.resumen\}/); assert.match(astro, /maxlength=\{TOPES\.tema\}/);
+  assert.match(astro, /maxlength=\{TOPES\.clave\}/); assert.match(astro, /maxlength=\{TOPES\.para_quien\}/);
+  assert.match(astro, /Array\.from\(\{ length: TOPES\.claves \}/);
+  assert.equal(TOPES.claves, 5);
+  const js = fs.readFileSync(new URL('../src/scripts/portal/panel/dev/EditorLibro.js', import.meta.url), 'utf8');
+  assert.match(js, /fichaConIdioma\(a && a\.ficha \? a\.ficha : \{\}, orig, this\.camposDeFicha\(\)\)/, 'guardar escribe la ficha del idioma original y deja las demas');
+  assert.match(js, /ponerFicha\(camposDeFicha\(l\.ficha, l\.idiomaOriginal\)\)/);
+  assert.ok(!/innerHTML|insertAdjacentHTML|eval\(|document\.write|localStorage|sessionStorage/.test(js), 'todo con textContent / value');
+  assert.match(js, /closest\('\[data-recursos\]'\)/, 'el enlace del Taller muestra el editor, no las tarjetas de «¿Qué vas a subir?»');
+  assert.match(js, /alEntrar\(\) \{\s*super\.alEntrar\(\);\s*const id = tomarPedido\(\);/);
+});
+await ok('E4a · «Revisar» ensena el lomo: el hueco es el del estante y la imagen lo cubre', async () => {
+  const fs = await import('node:fs');
+  const js = fs.readFileSync(new URL('../src/scripts/portal/panel/dev/EditorLibro.js', import.meta.url), 'utf8');
+  assert.match(js, /pintarRevisar\(\) \{\s*super\.pintarRevisar\(\);\s*this\.pintarVista\(\);/);
+  assert.match(js, /formaDelLomo\(tipo, grosor\)/);
+  assert.match(js, /encajeCubrir\(/);
+  assert.match(js, /contenido\.descargar/, 'la imagen ya subida se baja de «portadas» y se pinta en un canvas');
+  const astro = fs.readFileSync(new URL('../src/components/portal/dev/EditorLibro.astro', import.meta.url), 'utf8');
+  assert.match(astro, /<Revisar pre="lb" tx=\{tx\}>[\s\S]*data-vista-lomo[\s\S]*<\/Revisar>/);
+  assert.match(astro, /<canvas class="dev__vista-lomo"[^>]*role="img" aria-label=/);
+  assert.match(fs.readFileSync(new URL('../src/components/portal/dev/Revisar.astro', import.meta.url), 'utf8'), /<slot \/>/);
+});
+await ok('E4a · la vista del libro es SU libro (no tres de ejemplo), se repinta al cambiar y el lomo del Taller se ve entero', async () => {
+  const fs = await import('node:fs');
+  const leer = (r) => fs.readFileSync(new URL(`../${r}`, import.meta.url), 'utf8');
+  const astro = leer('src/components/portal/dev/EditorLibro.astro');
+  /* «Cómo se ve» ya no trae el estante de ejemplo: trae el canvas del libro */
+  assert.match(astro, /clase="et--caja" describedby="lb-tipo-donde" sinVista/);
+  const aspecto = astro.slice(astro.indexOf('id="aspecto"'), astro.indexOf('id="ficha"'));
+  assert.match(aspecto, /<canvas class="dev__vista-lomo" data-vista-lomo/);
+  assert.match(aspecto, /\{tipo\.vista\}/, 'el titulo es «Así se verá en el estante»');
+  const et = leer('src/components/portal/dev/ElegirTipo.astro');
+  assert.match(et, /\{!sinVista && <div class="et__vista"/);
+  /* las otras dos copias del selector (Compartir y Publicar) siguen con su vista de ejemplo */
+  assert.ok(!/sinVista/.test(leer('src/components/portal/dev/Taller.astro')));
+  const js = leer('src/scripts/portal/panel/dev/EditorLibro.js');
+  for (const cambio of ['this.tipo.alCambiar(repintar)', "r.addEventListener('change', repintar)", "f.elements.tono.addEventListener('change', repintar)", "f.elements.lomo.addEventListener('change', repintar)"]) assert.ok(js.includes(cambio), cambio);
+  assert.match(js, /alEntrarPaso\(id\) \{ if \(id === 'aspecto'\) this\.pintarVista\(\); \}/);
+  /* el lomo que vino del Taller: ancho por proporcion y entero, como en la estanteria */
+  assert.match(js, /Libro\.esLomoDelTaller\(ruta, this\.actual\.id\)/);
+  assert.match(js, /formaDelTaller\(imagen\.width \/ imagen\.height, tipo\)/);
+  assert.match(js, /encajeContener\(/);
+  assert.match(js, /querySelectorAll\('\[data-vista-lomo\]'\)/, 'pinta todos los lienzos');
+  assert.ok(leer('src/scripts/portal/panel/dev/EditorContenido.js').includes('this.alEntrarPaso(id)'));
+});
+await ok('E4a · «Revisar» dice lo que se puso en cada paso, y Publicar queda apagado y dice que falta', async () => {
+  const fs = await import('node:fs');
+  const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+  const l = PORTAL_TEXTOS.es.panel.dev.libros;
+  const js = fs.readFileSync(new URL('../src/scripts/portal/panel/dev/EditorLibro.js', import.meta.url), 'utf8');
+  assert.match(js, /resumenDePaso\(id\)/);
+  assert.match(js, /alPintarRevisar\(porPaso\)/);
+  assert.match(js, /pub\.disabled = dice\.length > 0;/);
+  const base = fs.readFileSync(new URL('../src/scripts/portal/panel/dev/EditorContenido.js', import.meta.url), 'utf8');
+  assert.match(base, /this\.resumenDePaso\(id\)\) \|\| rx\.listo/, '«Listo.» solo si el editor no sabe decir mas');
+  assert.match(base, /this\.alPintarRevisar\(porPaso, igual\)/);
+  assert.equal(l.resumenBasico, '{titulo} · estante {tema} · {ruta}');
+  assert.equal(l.faltaParaPublicar.replace('{campos}', 'el PDF'), 'Falta el PDF para publicar.');
+  assert.match(l.revisaParaPublicar, /\{campos\}/);
+  const revisar = fs.readFileSync(new URL('../src/components/portal/dev/Revisar.astro', import.meta.url), 'utf8');
+  assert.match(revisar, /data-dev-publicar aria-describedby=\{`\$\{pre\}-revisar-estado`\}/, 'quien no ve el boton oye por que esta apagado');
+  const css = fs.readFileSync(new URL('../src/styles/dev.css', import.meta.url), 'utf8');
+  assert.match(css, /\[data-dev-publicar\]:disabled \{[^}]*cursor: not-allowed/);
+  for (const k of ['resumenBasico', 'resumenAspecto', 'resumenPdfPuesto', 'resumenSinFicha', 'faltaParaPublicar', 'revisaParaPublicar']) assert.ok(!/JSON|backend|API|bucket|SQL|CEO|canvas|storage/i.test(l[k]), k);
+  /* las cuentas del resumen, sin pantalla: reproducen el montaje con un formulario de mentira */
+  const { EditorLibro } = await import('../src/scripts/portal/panel/dev/EditorLibro.js').catch(() => ({}));
+  if (EditorLibro) {
+    const e = Object.create(EditorLibro.prototype);
+    const campo = (value) => ({ value, files: [] });
+    const f = {
+      elements: { titulo: campo(' Jesús es la Razón '), id: campo('jesuseslarazon2026'), seccion: { selectedOptions: [{ textContent: ' Teología ' }] }, lomo: campo(''), pdf: campo(''), 'ficha-resumen': campo('\n  Primera línea del resumen.\nSegunda.') },
+      querySelector: (s) => (s.includes('grosor') ? { value: 'medio' } : null),
+      querySelectorAll: () => []
+    };
+    Object.defineProperty(e, 'form', { value: f });
+    Object.defineProperty(e, 'tx', { value: PORTAL_TEXTOS.es.panel.dev });
+    e.tipo = { visible: 'tapa-dura' }; e.actual = null; e.ctx = { p: PORTAL_TEXTOS.es.panel };
+    assert.equal(e.resumenDePaso('basico'), 'Jesús es la Razón · estante Teología · /es/recursos/#jesuseslarazon2026');
+    assert.equal(e.resumenDePaso('aspecto'), 'Libro de tapa dura · grosor medio · lomo dibujado solo');
+    assert.equal(e.resumenDePaso('ficha'), 'Primera línea del resumen.');
+    assert.equal(e.resumenDePaso('pdf'), 'Tiene su PDF');
+    f.elements['ficha-resumen'] = campo('');
+    assert.equal(e.resumenDePaso('ficha'), 'Sin ficha por ahora.');
+  }
+});
+await ok('E4a · textos de la revision: nombre en el enlace, sin «px» en los grosores, imagen del lomo, palabras para encontrarlo, PDF en otro idioma', async () => {
+  const fs = await import('node:fs');
+  const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+  const p = PORTAL_TEXTOS.es.panel.dev, l = p.libros;
+  assert.equal(p.nombreCorto, 'Nombre en el enlace');
+  assert.equal(p.nombreCortoAyuda, 'Solo minúsculas, sin espacios. Después no se puede cambiar.');
+  assert.ok(!('id' in l.donde), 'ya no repite el nombre del enlace');
+  assert.equal(l.elegirLomo, 'Elegir la imagen del lomo');
+  assert.match(l.donde.fichaTema, /en la etiquetita bajo el título/);
+  assert.ok(!/pastilla/.test(l.donde.fichaTema));
+  assert.equal(l.etiquetas, 'Palabras para encontrarlo');
+  assert.equal(l.otraVersion, 'Añadir el PDF en otro idioma');
+  assert.match(PORTAL_TEXTOS.es.panel.taller.fichaAyuda, /Después de publicar en Recursos, lo que se ve en Recursos se cambia en Developer-Mode → Recursos\./);
+  assert.match(l.lomoDelTaller, /Si la quitas en el Taller, en Recursos sigue/);
+  assert.match(l.lomoDelTaller, /para quitarla de Recursos, cámbiala aquí/);
+  const astro = fs.readFileSync(new URL('../src/components/portal/dev/EditorLibro.astro', import.meta.url), 'utf8');
+  assert.ok(!/dev__opcion-medida">\{medida\(/.test(astro) && !/ px`/.test(astro), 'la medida de pixeles solo va junto al boton de la imagen');
+  assert.match(astro, /\{l\.etiquetas\}/);
+  assert.match(astro, /\{l\.otraVersion\}<\/button>/);
+  /* el editor de Casas y Etapas no se toca: su boton sigue diciendo «Otra versión» */
+  assert.equal(p.otraVersion, 'Otra versión');
+  assert.equal(p.etiquetas, 'Etiquetas');
+  const pr = fs.readFileSync(new URL('../src/scripts/portal/panel/dev/taller/PublicarRecursos.js', import.meta.url), 'utf8');
+  assert.equal((pr.match(/^import .*contenido\/taller\/Recursos\.js/gm) || []).length, 1, 'un solo import de Recursos.js');
+  const css = fs.readFileSync(new URL('../src/styles/dev.css', import.meta.url), 'utf8');
+  assert.match(css, /\.dev__donde-rotulo \{ font-weight: 400; color: var\(--tiza-2\); \}/);
+  assert.match(css, /\.dev__ruta-lista \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/);
+});
+await ok('E4a · AbrirLibro: un pedido vale una vez y solo si es el nombre corto de un libro', async () => {
+  const A = await import('../src/scripts/portal/panel/dev/AbrirLibro.js');
+  assert.equal(A.tomarPedido(), '');
+  assert.equal(A.pedirLibro('jesuseslarazon2026'), true);
+  assert.equal(A.tomarPedido(), 'jesuseslarazon2026');
+  assert.equal(A.tomarPedido(), '', 'se gasta al leerlo');
+  for (const raro of ['', null, undefined, 5, {}, 'Mal', 'con-guion', 'ahava', 'emet', '../x', '<b>', 'a b', 'x'.repeat(41)]) {
+    A.pedirLibro('libro1');
+    assert.equal(A.pedirLibro(raro), false, String(raro));
+    assert.equal(A.tomarPedido(), '', 'un pedido malo borra el anterior: no se abre otro libro');
+  }
+  const ir = { location: { hash: '' } };
+  A.irAlEditor(ir);
+  assert.equal(ir.location.hash, '#libros');
+  assert.doesNotThrow(() => A.irAlEditor(null));
+});
+await ok('E4a · en el Taller: «Editar cómo se ve en Recursos →», solo-PDF y el aviso del borrador, todo con textos llanos', async () => {
+  const fs = await import('node:fs');
+  const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+  const tx = PORTAL_TEXTOS.es.panel.taller;
+  assert.equal(tx.rcEditar, 'Editar cómo se ve en Recursos →');
+  assert.match(tx.rcSoloPdf, /solo cambia el PDF/);
+  const taller = fs.readFileSync(new URL('../src/components/portal/dev/Taller.astro', import.meta.url), 'utf8');
+  for (const a of ['data-rc-editar', 'data-rc-solo-pdf', 'data-rc-borrador']) assert.ok(taller.includes(a), a);
+  const js = fs.readFileSync(new URL('../src/scripts/portal/panel/dev/taller/PublicarRecursos.js', import.meta.url), 'utf8');
+  assert.match(js, /pedirLibro\(this\.libroId\)/);
+  assert.match(js, /irAlEditor\(window\)/);
+  /* el borrador: se dice que hacer, con los nombres de los botones de alla, y por que se pide */
+  assert.match(tx.rcHayBorrador, /Developer-Mode → Recursos/);
+  assert.match(tx.rcHayBorrador, /«Publicar los cambios»/);
+  assert.match(tx.rcHayBorrador, /«Descartar los cambios»/);
+  assert.match(tx.rcHayBorrador, /Después vuelve aquí/);
+  assert.ok(!/Developer-Mode → Libros/.test(tx.rcHayBorrador + tx.rcHayBorradorAntes), 'la seccion se llama Recursos');
+  assert.match(tx.rcHayBorradorAntes, /no se puede cambiar el PDF/);
+  const { PORTAL_TEXTOS: P2 } = await import('../src/data/portal/textos.js');
+  const dev = P2.es.panel.dev;
+  assert.equal(dev.publicarCambios, 'Publicar los cambios');
+  assert.equal(dev.descartar, 'Descartar los cambios');
+  for (const k of ['rcHayBorrador', 'rcHayBorradorAntes', 'rcSoloPdf', 'rcLomoFallo', 'cpLomoFallo']) assert.ok(!/JSON|backend|API|bucket|SQL|storage/i.test(tx[k]), k);
+  /* el aviso de antes de pulsar y el de despues dicen lo mismo de fondo; ambos usan la misma regla que publicarLibro */
+  assert.match(js, /entrada && entrada\.borrador/);
+  assert.match(js, /if \(hayBorrador\) this\.publicar\.disabled = true/);
+  assert.match(js, /rc-editar|data-rc-editar/);
+});
+await ok('E4a · «Actualizar tambien Recursos»: un lomo que no se pudo copiar se dice, y un exito normal no dice nada de mas', async () => {
+  const { PORTAL_TEXTOS } = await import('../src/data/portal/textos.js');
+  const tx = PORTAL_TEXTOS.es.panel.taller;
+  const ok1 = AR.textoDeActualizar({ ok: true, clave: 'cpRecursosListo' }, { ok: true, lomo: 'copiado' }, tx, () => '');
+  assert.equal(ok1, tx.cpRecursosListo);
+  const ok2 = AR.textoDeActualizar({ ok: true, clave: 'cpRecursosListo' }, { ok: true, lomo: 'fallo' }, tx, () => '');
+  assert.ok(ok2.endsWith(tx.cpLomoFallo));
+  assert.equal(AR.textoDeActualizar({ ok: true, clave: 'cpRecursosListo' }, { ok: true, lomo: 'sin' }, tx, () => ''), tx.cpRecursosListo);
 });
 
 console.log('las figuras (D1)');

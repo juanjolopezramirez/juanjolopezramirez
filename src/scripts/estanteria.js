@@ -68,9 +68,11 @@ export function initEstanteria() {
   const textoDe = caja.getAttribute('data-etiqueta') || '{i} / {n}: {tema}';
   const textoMas = caja.getAttribute('data-etiqueta-mas') || '';
 
-  /* Cada tema con todo lo suyo (cabecera, lomos, revistero o letrero), para volver a repartir */
+  /* Cada tema con todo lo suyo (cabecera, lomos, separador de revistas o letrero), para volver a repartir */
   const temas = [...carril.children].map((b) => ({ bahia: b, items: [...b.querySelector('.bahia__fila').children] }));
   if (!temas.length) return;
+  /* El separador de las revistas va siempre pegado a la primera revista: nunca queda solo al final de una tabla */
+  const pegados = temas.map(({ items }) => items.flatMap((it, i) => (it.classList.contains('bahia__separador') ? [i] : [])));
   const placas = temas.map((t) => t.bahia.querySelector('.placa')).filter(Boolean);
   let bahias = temas.map((t) => t.bahia);
   let posiciones = [], centro = 0, paso = 1;
@@ -104,11 +106,21 @@ export function initEstanteria() {
     const clave = getComputedStyle(caja).getPropertyValue('--fila').trim() + '|' + sigueW;
     let anchos = anchosGuardados.get(clave);
     if (!anchos) {
-      /* El revistero y el letrero llevan margen automatico (se van al fondo de la tabla): su margen no cuenta */
-      anchos = temas.map(({ items }) => items.map((it) => (it.classList.contains('revistero') || it.classList.contains('bahia__pronto') ? parseFloat(getComputedStyle(it).width) + 10 : ancho(it))));
+      /* El letrero «Pronto» lleva margen automatico (se va al medio de la tabla): su margen no cuenta */
+      anchos = temas.map(({ items }) => items.map((it) => (it.classList.contains('bahia__pronto') ? parseFloat(getComputedStyle(it).width) + 10 : ancho(it))));
+      /* El letrero «Revistas» corre bajo las revistas. Si hay pocas (o es una sola) puede ser mas
+         largo que el separador y su primera revista juntos: ese sobrante se le suma al separador,
+         para que al repartir nunca se salga de la tabla ni pise el marco del mueble. */
+      temas.forEach(({ items }, k) => pegados[k].forEach((i) => {
+        const rotulo = items[i].querySelector('.bahia__separador-rotulo');
+        if (!rotulo) return;
+        const necesita = rotulo.offsetLeft + rotulo.offsetWidth;
+        const cabe = anchos[k][i] + (anchos[k][i + 1] || 0);
+        if (necesita > cabe) anchos[k][i] += Math.ceil(necesita - cabe);
+      }));
       anchosGuardados.set(clave, anchos);
     }
-    const planes = temas.map((_, k) => repartirBahias(anchos[k], util, sigueW));
+    const planes = temas.map((_, k) => repartirBahias(anchos[k], util, sigueW, pegados[k]));
     const nuevas = [];
     temas.forEach(({ bahia, items }, k) => {
       planes[k].forEach((p, j) => {

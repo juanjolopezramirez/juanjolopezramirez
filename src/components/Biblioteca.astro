@@ -6,8 +6,8 @@ import { TERMS } from '../i18n/terms.js';
 import { GLOSS, CARDS } from '../i18n/term-cards.js';
 import { DEEP } from '../i18n/term-book.js';
 import { BOOKS } from '../data/books.js';
-import { fichaLibro, comprobar, indexar, temasDeLaEstanteria } from '../scripts/biblioteca.js';
-import { lomoDe } from '../data/lomos.js';
+import { fichaLibro, comprobar, indiceDeLibro, temasDeLaEstanteria } from '../scripts/biblioteca.js';
+import { lomoDe, lomoTaller } from '../data/lomos.js';
 import '../styles/nogal.css';
 import '../styles/biblioteca.css';
 
@@ -19,7 +19,7 @@ import '../styles/biblioteca.css';
    bahia, colgada en la pared, su placa de laton (el nombre del tema y su linea,
    `lema`); dentro, de pie en la tabla, el adorno del tema (data/adornos.js), y
    sigue con los lomos en una o dos tablas. Las revistas (pasta blanda) van al final, de
-   pie en su revistero. Si un tema no cabe en dos tablas, sigue en la bahia de al
+   pie en la misma fila, tras un sujetalibros de laton con su letrero «Revistas» (sin caja). Si un tema no cabe en dos tablas, sigue en la bahia de al
    lado («Más libros de este tema.»): eso lo reparte el script, que es quien sabe
    cuanto mide la pantalla.
 
@@ -67,7 +67,13 @@ if (globalThis.__bibliotecaFirma !== firma) {
 const datos = { BOOKS, TIPOS, TERMS, GLOSS };
 const libros = LIBROS.map((b) => {
   const f = fichaLibro(b, lang, datos, base);
-  return f && { ...f, lomo: lomoDe(f.id, f.idioma, f.grosor, base) };
+  if (!f) return f;
+  const propio = lomoDe(f.id, f.idioma, f.grosor, base);
+  /* El lomo que viene del Taller (E4a) es mas fino que los del estante: el libro toma el ANCHO de su proporcion (entre .10 y .30 del alto
+     del lomo; la revista, al 88 %) y la imagen se ve ENTERA (contain), sin recortar. Uno de Developer-Mode manda sobre el. */
+  const taller = propio ? null : lomoTaller(f.id, base);
+  const proporcion = taller ? Math.round(Math.min(0.3, Math.max(0.1, taller.ratio)) * (f.blando ? 0.88 : 1) * 10000) / 10000 : null;
+  return { ...f, lomo: propio || (taller && taller.src) || null, delTaller: !!taller, anchoTaller: proporcion };
 }).filter(Boolean);
 
 /* Las bahias: TODOS los temas de SECCIONES, en su orden (decidido el 2026-11-30). El
@@ -76,8 +82,10 @@ const libros = LIBROS.map((b) => {
    titulo, la linea, la palabra en su alfabeto, su id y el nombre de su tema, ya
    sin acentos ni mayusculas. */
 const muebles = temasDeLaEstanteria(SECCIONES, libros).map((s) => {
-  const suyos = s.libros.map((l) => ({ ...l, indice: indexar([l.titulo, l.glosa, l.guion, l.id, say(s.nombre), s.nombre.es]) }));
-  return { ...s, adorno: adornoDe(s.id), duros: suyos.filter((l) => !l.blando), blandos: suyos.filter((l) => l.blando) };
+  const suyos = s.libros.map((l) => ({ ...l, indice: indiceDeLibro(l, [say(s.nombre), s.nombre.es]) }));
+  const duros = suyos.filter((l) => !l.blando), blandos = suyos.filter((l) => l.blando);
+  /* La fila de la bahia: los de tapa dura, el separador de las revistas (solo si las hay) y las revistas */
+  return { ...s, adorno: adornoDe(s.id), fila: [...duros, ...(blandos.length ? [{ separador: true }] : []), ...blandos] };
 });
 /* Con un solo tema no hay a donde saltar: sin fichas. */
 const conTemas = muebles.length >= 2;
@@ -162,51 +170,31 @@ const etiqueta = (i, m) => t('lib.shelf.of').replace('{i}', String(i + 1)).repla
                 {m.vacio && (
                   <li class="bahia__pronto"><span class="letrero"><span class="letrero__carta">{t('soon.badge')}</span></span></li>
                 )}
-                {[...m.duros, ...(m.blandos.length ? [null] : [])].map((b, i) => b ? (
-                  <li class="libro-item" id={b.id} data-grosor={b.grosor} data-tipo="duro" data-buscar={b.indice}>
+                {/* Los libros de pie en UNA fila: primero los de tapa dura; luego, si hay revistas, el sujetalibros
+                    de laton con su letrero «Revistas» y, despues, las revistas (mas finas y con su grapa). Sin caja. */}
+                {m.fila.map((b) => b.separador ? (
+                  <li class="bahia__separador" aria-hidden="true"><span class="bahia__separador-rotulo">{t('lib.magazines')}</span></li>
+                ) : (
+                  <li class="libro-item" id={b.id} data-grosor={b.blando ? 'fino' : b.grosor} data-tipo={b.blando ? 'blando' : 'duro'} data-buscar={b.indice} style={b.delTaller ? `--w:calc(var(--lomo-h) * ${b.anchoTaller})` : undefined}>
                     <a class="libro" href={`#${b.id}`} data-libro={b.id} data-portada={b.portada} data-titulo={b.glosa ? `${b.titulo} · ${b.glosa}` : b.titulo} aria-haspopup="dialog">
                       {/* El lomo es lo que se ve; el nombre accesible va aparte (abajo) */}
-                      <span class:list={['libro__lomo', { 'libro__lomo--hecho': b.lomo }]} aria-hidden="true"
-                            style={b.lomo ? undefined : `--fondo:${b.color.fondo};--tinta:${b.color.tinta}`}>
+                      <span class:list={['libro__lomo', { 'libro__lomo--hecho': b.lomo, 'libro__lomo--taller': b.delTaller }]} aria-hidden="true"
+                            style={b.lomo && !b.delTaller ? undefined : `--fondo:${b.color.fondo};--tinta:${b.color.tinta}`}>
                         {b.lomo ? (
                           <img class="libro__foto" src={b.lomo} alt="" decoding="async" loading="lazy" />
                         ) : (
                           <>
                             {b.guion && <span class="lomo__guion" lang={b.lengua}>{b.guion}</span>}
                             <span class="lomo__titulo" lang={b.idioma}>{b.titulo}</span>
+                            {b.blando && <span class="lomo__grapa"></span>}
                           </>
                         )}
                         {b.marca && <span class="lomo__marca">{b.marca}</span>}
                       </span>
-                      {/* El titulo y el subtitulo, en el idioma del libro (si es otro); «(en ingles)», en el de la PAGINA */}
-                      <span class="sr-only"><span lang={b.marca ? b.idioma : undefined}>{b.titulo}.{b.glosa ? ` ${b.glosa}` : ''}</span>{enOtro(b)}</span>
+                      {/* El titulo y el subtitulo, en el idioma del libro (si es otro); «(en ingles)», en el de la PAGINA.
+                          El separador es mudo para el lector de pantalla: cada revista dice que lo es. */}
+                      <span class="sr-only"><span lang={b.marca ? b.idioma : undefined}>{b.titulo}.{b.glosa ? ` ${b.glosa}` : ''}</span>{enOtro(b)}{b.blando ? ` (${t('lib.magazines')})` : ''}</span>
                     </a>
-                  </li>
-                ) : (
-                  /* El revistero: una caja baja de nogal con las revistas de pie, al final de la fila */
-                  <li class="revistero">
-                    <ul class="revistero__libros" role="list" aria-label={t('lib.magazines')}>
-                      {m.blandos.map((b) => (
-                        <li class="libro-item" id={b.id} data-grosor="fino" data-tipo="blando" data-buscar={b.indice}>
-                          <a class="libro" href={`#${b.id}`} data-libro={b.id} data-portada={b.portada} data-titulo={b.glosa ? `${b.titulo} · ${b.glosa}` : b.titulo} aria-haspopup="dialog">
-                            <span class:list={['libro__lomo', { 'libro__lomo--hecho': b.lomo }]} aria-hidden="true"
-                                  style={b.lomo ? undefined : `--fondo:${b.color.fondo};--tinta:${b.color.tinta}`}>
-                              {b.lomo ? (
-                                <img class="libro__foto" src={b.lomo} alt="" decoding="async" loading="lazy" />
-                              ) : (
-                                <>
-                                  {b.guion && <span class="lomo__guion" lang={b.lengua}>{b.guion}</span>}
-                                  <span class="lomo__titulo" lang={b.idioma}>{b.titulo}</span>
-                                  <span class="lomo__grapa"></span>
-                                </>
-                              )}
-                              {b.marca && <span class="lomo__marca">{b.marca}</span>}
-                            </span>
-                            <span class="sr-only"><span lang={b.marca ? b.idioma : undefined}>{b.titulo}.{b.glosa ? ` ${b.glosa}` : ''}</span>{enOtro(b)}</span>
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
                   </li>
                 ))}
               </ul>

@@ -331,14 +331,14 @@ const seccion = (id) => SECCIONES.find((x) => x.id === id);
               </div>
               <div class="panel__recurso" data-recursos-libro hidden>
                 <button class="panel__volver" type="button" data-recursos-volver><Icon id="pliegue" /><span>{p.recursos.volver}</span></button>
-                <EditorLibro tx={p.dev} />
+                <EditorLibro tx={p.dev} tipo={p.elegirTipo} />
               </div>
             </div>
           )}
           {(s.id === 'trabajos' || s.id === 'proyectos') && <EditorCasa tx={p.dev} clase={s.id} />}
           {s.id === 'camino' && <EditorEtapa tx={p.dev} />}
           {s.id === 'marca' && <EditorMarca tx={p.marca} />}
-          {s.id === 'taller' && <Taller tx={p.taller} />}
+          {s.id === 'taller' && <Taller tx={p.taller} tipo={p.elegirTipo} />}
           {s.id === 'tablero' && <Tablero tx={p.tablero} />}
 
           {!hecha(s.id) && (

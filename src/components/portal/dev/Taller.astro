@@ -7,8 +7,9 @@ import { TRAZOS } from '../../../scripts/portal/panel/dev/taller/iconos.js';
 import { IMAGEN_INDICE_ALTOS } from '../../../scripts/contenido/taller/ConfigPagina.js';
 import { AUTOR_MAX, COMBINACIONES, LUGARES_CABEZA, PAGINAS_CABEZA, QUE_CABEZA, TEXTO_PROPIO_MAX } from '../../../scripts/contenido/taller/CabezaLibro.js';
 import { TIPOS_RENGLON } from '../../../scripts/contenido/taller/Renglones.js';
+import ElegirTipo from './ElegirTipo.astro';
 const COMBINACIONES_CABEZA = [...COMBINACIONES, 'personalizado'];
-const { tx } = Astro.props;
+const { tx, tipo } = Astro.props;
 ---
 <div class="taller dev" data-taller>
   <p class="panel__aviso" data-aviso role="status" tabindex="-1" hidden></p>
@@ -88,7 +89,9 @@ const { tx } = Astro.props;
           <h3 class="tal-rotulo" id="tal-comp-ed">{tx.cpEdicionTitulo}</h3>
           <p class="tal-ayuda">{tx.cpEdicionAyuda}</p>
           <p class="tal-comp__actual" data-cp-actual role="status"></p>
-          <label class="tal-marca"><input type="checkbox" data-cp-duro /><span>{tx.cpTapaDura}</span></label>
+          {/* «¿Cómo es tu libro?» (E3): revista o tapa dura. Se marca solo con la última edición; Publicar.js lo lee al subir */}
+          <ElegirTipo id="cp" tx={tipo} valor="revista" />
+          <p class="tal-ayuda">{tx.cpTipoAviso}</p>
           {/* Solo si el libro ya está en Recursos (Publicar.js → leerRecursos): marcada de fábrica. La caja se esconde, no la etiqueta (`.tal-marca` fuerza su display). */}
           <div data-cp-rc-caja hidden>
             <label class="tal-marca"><input type="checkbox" data-cp-rc-casilla checked /><span>{tx.cpRecursosActualizar}</span></label>
@@ -139,6 +142,10 @@ const { tx } = Astro.props;
           <p class="tal-ayuda">{tx.rcAyuda}</p>
           <p class="tal-comp__actual" data-rc-edicion></p>
           <p class="tal-ayuda" data-rc-ya hidden></p>
+          {/* Con el libro ya en Recursos, el Taller solo cambia el PDF: lo demas se cambia en Developer-Mode → Recursos (E4a) */}
+          <p class="tal-ayuda" data-rc-solo-pdf hidden>{tx.rcSoloPdf}</p>
+          <p class="tal-comp__fallas" data-rc-borrador role="status" hidden>{tx.rcHayBorradorAntes}</p>
+          <div class="tal-fila"><button class="tal-btn" type="button" data-rc-editar hidden>{tx.rcEditar}</button></div>
           <div class="tal-fila tal-comp__nuevo-fila">
             <label class="tal-comp__campo"><span>{tx.rcDireccion}</span><input class="portal__entrada" data-rc-id maxlength="40" autocomplete="off" spellcheck="false" /></label>
             <label class="tal-comp__campo"><span>{tx.rcTema}</span><select class="portal__entrada" data-rc-tema></select></label>
@@ -146,7 +153,9 @@ const { tx } = Astro.props;
           <p class="tal-ayuda" data-rc-id-ayuda></p>
           <label class="tal-comp__campo"><span>{tx.rcTituloCampo}</span><input class="portal__entrada" data-rc-titulo maxlength="120" autocomplete="off" /></label>
           <p class="tal-ayuda" data-rc-corte hidden></p>
-          <p class="tal-ayuda" data-rc-pasta></p>
+          {/* El tipo que tendrá en Recursos: el que ya tiene, o el de la edición si es la primera vez (PublicarRecursos.js) */}
+          <ElegirTipo id="rc" tx={tipo} valor="revista" />
+          <p class="tal-ayuda">{tx.rcTipoAyuda}</p>
           <p class="tal-comp__fallas" data-rc-aviso role="alert" hidden></p>
           <div class="tal-fila">
             <button class="tal-btn tal-btn--fuerte" type="button" data-rc-publicar disabled>{tx.rcPublicar}</button>

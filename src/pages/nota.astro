@@ -34,6 +34,23 @@ const FUENTES = 'https://fonts.googleapis.com/css2?family=Young+Serif&family=Bri
       }
       .lector__nota-otra { min-height: 2.75rem; padding: 0 .2rem; border: 0; background: none; color: var(--tinta); font: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: var(--oro); text-underline-offset: 3px; cursor: pointer; }
       .lector__nota-extra .lector__nota-enlace { display: inline-block; margin-top: .5rem; font-size: .9rem; }
+      .lector__nota-resto:empty { display: none; }
+      .lector__nota-atrib { display: block; margin-top: .2rem; }
+      .lector__nota-atrib .lector__nota-enlace { display: inline; margin: 0; padding-block: .35rem; font-size: inherit; font-weight: 600; }
+      .lector__nota-pasaje[aria-busy="true"] { opacity: .45; transition: opacity .2s; }
+      @media (prefers-reduced-motion: reduce) { .lector__nota-pasaje[aria-busy="true"] { transition: none; } }
+      /* Las pastillas para elegir la Biblia: botones de radio de verdad, con la pastilla de boton (como en la hoja del lector) */
+      .lector__nota-version { min-width: 0; margin: 1.1rem 0 0; padding: 0; border: 0; }
+      .lector__nota-version-t { padding: 0; margin: 0 0 .45rem; font-size: .85rem; font-weight: 600; color: var(--tinta); }
+      .lector__nota-pastillas { display: flex; flex-wrap: wrap; gap: .5rem; }
+      .lector__nota-pastilla { position: relative; display: inline-flex; cursor: pointer; }
+      .lector__nota-pastilla input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+      .lector__nota-pastilla-t { display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem; padding: 0 1.2rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--hilo); font-size: .92rem; font-weight: 600; color: var(--tinta); transition: background-color .2s, color .2s; }
+      .lector__nota-pastilla:hover .lector__nota-pastilla-t { background: var(--velo); }
+      .lector__nota-pastilla input:checked + .lector__nota-pastilla-t { background: var(--tinta); color: var(--papel); box-shadow: none; }
+      .lector__nota-pastilla input:focus-visible + .lector__nota-pastilla-t { outline: 2px solid var(--tinta); outline-offset: 3px; }
+      .lector__nota-version-dice { margin: .5rem 0 0; max-width: 52ch; font-size: .85rem; line-height: 1.5; color: var(--tenue); text-wrap: pretty; }
+      @media (prefers-reduced-motion: reduce) { .lector__nota-pastilla-t { transition: none; } }
       * { box-sizing: border-box; }
       body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.5rem 16px; background: var(--fondo); font: 16px/1.5 var(--sans); color: var(--tinta); }
       ::selection { background: rgb(192 138 46 / .32); }
@@ -53,7 +70,7 @@ const FUENTES = 'https://fonts.googleapis.com/css2?family=Young+Serif&family=Bri
       .lector__nota-texto { margin: 0; max-width: 60ch; color: var(--nota-x, inherit); font-size: 1.05rem; line-height: 1.6; white-space: pre-line; text-wrap: pretty; overflow-wrap: break-word; }
       .lector__nota-texto[data-fuente="petemoss"] { font-size: 1.7rem; line-height: 1.25; }
       .lector__nota-pasaje { margin: 0; max-width: 60ch; color: var(--nota-x, inherit); font-family: var(--serif); font-size: 1.15rem; line-height: 1.6; text-wrap: pretty; }
-      .lector__nota-v { margin-right: .05em; font-family: var(--sans); font-size: .62em; font-weight: 700; line-height: 0; color: var(--oro); font-variant-numeric: tabular-nums; vertical-align: .55em; }
+      .lector__nota-v { white-space: nowrap; margin-right: .05em; font-family: var(--sans); font-size: .62em; font-weight: 700; line-height: 0; color: var(--oro); font-variant-numeric: tabular-nums; vertical-align: .55em; }
       .lector__nota-omitido { font-size: .82em; font-style: italic; color: var(--tenue); font-family: var(--sans); }
       .lector__nota-jesus { color: var(--rojo); }
       /* La letra de los versiculos del libro: Estonia y Petemoss con mas cuerpo; el numero no crece con ellas */

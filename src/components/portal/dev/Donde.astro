@@ -1,0 +1,7 @@
+---
+/* «Dónde se ve:» debajo de un campo (E4a): una frase que dice en qué lugar de Recursos aparece lo que se escribe aquí. Los textos salen de
+   textos.js → dev.libros.donde, uno por campo. `id` es el del párrafo, para que el campo lo lea con aria-describedby. */
+const { tx, k, id } = Astro.props;
+const l = tx.libros;
+---
+<p class="portal__ayuda dev__donde" id={id} data-donde={k}><span class="dev__donde-rotulo">{l.dondeRotulo}</span> {l.donde[k]}</p>

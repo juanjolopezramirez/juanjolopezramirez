@@ -4,7 +4,11 @@
      const versos = await cargarPasaje(ref, 'rv1909', { base: import.meta.env.BASE_URL });
        → [{ cap: 3, v: 16, t: 'Porque de tal manera amó Dios al mundo...' }]  o null
 
-   - Solo dos versiones: 'rv1909' (Reina-Valera 1909) y 'web' (World English Bible).
+   - Solo cuatro versiones: 'rv1909' (Reina-Valera 1909), 'web' (World English Bible), 'bes' (La Biblia en Español Sencillo 2026) y
+     'onbv' (Biblica Open Nueva Biblia Viva).
+   - VERSICULOS UNIDOS (la ONBV junta «11-12» en un solo parrafo): el texto va en el primero, el libro los anota en `p` y
+     cargarPasaje devuelve ese versiculo con `hasta` (el ultimo numero): { cap: 1, v: 11, hasta: 12, t }. Pedir el 12 devuelve el mismo
+     versiculo (v: 11); un rango no lo repite. Los demas versiculos no traen `hasta`.
    - Un libro que pese mas de 600 KB, que no tenga la forma esperada o que no sea el pedido se rechaza (null).
    - Guarda en memoria los ultimos 6 libros (los mas usados se quedan).
    - TEXTO PLANO: quien lo muestre usa textContent, nunca innerHTML (y antes, mostrar.js → textoParaLeer).
@@ -16,7 +20,7 @@
 import { libroDe, versosEn } from './libros.js';
 import { esValida } from './referencias.js';
 
-export const VERSIONES = Object.freeze(['rv1909', 'web']);
+export const VERSIONES = Object.freeze(['rv1909', 'web', 'bes', 'onbv']);
 export const MAX_BYTES = 600 * 1024;
 export const MAX_LIBROS = 6;
 export const MAX_VERSOS_MOSTRAR = 40;
@@ -38,12 +42,33 @@ export function rutaLibro(usfm, version, base = '/') {
   return `${baseSegura(base)}biblia/${version}/${String(l.n).padStart(2, '0')}-${l.usfm}.json`;
 }
 
-/* ¿Es un libro bien formado? {c:'USFM', caps:[[texto, ...], ...]} con tantos capitulos como dice libros.js. */
+/* ¿Es un libro bien formado? {c:'USFM', caps:[[texto, ...], ...], p?:[[cap, desde, hasta], ...]} con tantos capitulos como dice
+   libros.js. `p` son los versiculos unidos: dentro del capitulo, desde < hasta, los versiculos que siguen al primero van vacios,
+   y vienen en orden (capitulo y versiculo) sin cruzarse ni repetirse. */
 export function libroValido(datos, usfm) {
   const l = libroDe(usfm);
   if (!l || !datos || typeof datos !== 'object' || Array.isArray(datos)) return false;
   if (datos.c !== usfm || !Array.isArray(datos.caps) || datos.caps.length !== l.caps) return false;
-  return datos.caps.every((c) => Array.isArray(c) && c.length > 0 && c.length <= 200 && c.every((t) => typeof t === 'string' && t.length <= 4000));
+  if (!datos.caps.every((c) => Array.isArray(c) && c.length > 0 && c.length <= 200 && c.every((t) => typeof t === 'string' && t.length <= 4000))) return false;
+  if (datos.p === undefined) return true;
+  if (!Array.isArray(datos.p) || datos.p.length > 2000) return false;
+  let capAntes = 0, finAntes = 0;       // van en orden y sin tocarse: cada uno empieza despues de donde acabo el anterior
+  return datos.p.every((x) => {
+    if (!Array.isArray(x) || x.length !== 3 || !x.every(Number.isInteger)) return false;
+    const [cap, a, b] = x, c = datos.caps[cap - 1];
+    if (!c || a < 1 || b <= a || b > c.length) return false;
+    if (cap < capAntes || (cap === capAntes && a <= finAntes)) return false;
+    for (let k = a + 1; k <= b; k++) if (c[k - 1] !== '') return false;
+    capAntes = cap; finAntes = b;
+    return true;
+  });
+}
+
+/* Los versiculos unidos de un capitulo: Map numero → [primero, ultimo] para cada numero que cubre un puente */
+function puentesDe(datos, cap) {
+  const m = new Map();
+  for (const [c, a, b] of datos.p || []) if (c === cap) for (let k = a; k <= b; k++) m.set(k, [a, b]);
+  return m;
 }
 
 /* ---- la numeracion de cada version, sin bajar nada ---- */
@@ -96,7 +121,7 @@ async function bajarLibro(usfm, version, base, traer, espera = ESPERA_MS) {
     if (typeof texto !== 'string' || texto.length > MAX_BYTES || new TextEncoder().encode(texto).length > MAX_BYTES) return null;
     let datos;
     try { datos = JSON.parse(texto); } catch { return null; }
-    return libroValido(datos, usfm) ? { caps: datos.caps } : null;
+    return libroValido(datos, usfm) ? { caps: datos.caps, p: datos.p || [] } : null;
   };
   try { return await Promise.race([bajar(), tarde]); } finally { clearTimeout(reloj); }
 }
@@ -132,7 +157,13 @@ export async function cargarPasaje(ref, version, opciones = {}) {
     if (!versos) break;
     const desde = cap === ref.cap && ref.v1 != null ? ref.v1 : 1;
     const hasta = cap === ultimo && ref.v2 != null ? ref.v2 : versos.length;
-    for (let v = desde; v <= Math.min(hasta, versos.length); v++) salida.push({ cap, v, t: versos[v - 1] });
+    const unidos = puentesDe(datos, cap);
+    for (let v = desde; v <= Math.min(hasta, versos.length); v++) {
+      const u = unidos.get(v);
+      if (!u) { salida.push({ cap, v, t: versos[v - 1] }); continue; }
+      /* Un versiculo unido va una sola vez: con su primer numero y su ultimo (`hasta`) */
+      if (v === u[0] || v === desde) salida.push({ cap, v: u[0], hasta: u[1], t: versos[u[0] - 1] });
+    }
   }
   return salida.length ? salida : null;
 }

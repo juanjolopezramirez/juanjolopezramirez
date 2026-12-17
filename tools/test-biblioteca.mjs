@@ -427,6 +427,74 @@ ok('nada se pierde ni se repite, con anchos raros', () => {
   assert.deepEqual(repartirEnTablas([10, 10], 0), [[0, 1]]);
 });
 
+/* E1 (2026-12-14): sin revistero. Las revistas van de pie en la misma fila, tras un separador de laton
+   («Revistas»). La fila es: cabecera, [duros…], separador, [revistas…]. El separador va PEGADO a la primera
+   revista (el indice del separador se pasa en `pegados`): nunca queda solo al final de una tabla. */
+console.log('estanteria: el separador de las revistas');
+ok('mixto: el separador baja con su primera revista y nunca queda solo al final de una tabla', () => {
+  // cabecera 100, duros 60 60, separador 40, revistas 30 30 30 (util 280: sin pegar, separador cabria al final de la 1a tabla)
+  const anchos = [100, 60, 60, 40, 30, 30, 30];
+  const sin = repartirEnTablas(anchos, 280);
+  assert.deepEqual(sin, [[0, 1, 2, 3, 4, 5, 6]], 'caben todas en 2 tablas');
+  const util = 262;
+  const lista = repartirEnTablas(anchos, util, 0, 2, [3]);
+  for (const bahia of lista) assert.notEqual(bahia[bahia.length - 1], 3, 'el separador no es lo ultimo de una bahia');
+  // tablas: [100 60 60 = 220] + sep(40)+rev(30)=70 -> 290 > 262: las dos piezas pegadas pasan juntas a la tabla de abajo
+  const tabla2 = repartirBahias(anchos, util, 0, [3]);
+  assert.deepEqual(tabla2.flatMap((b) => b.indices), anchos.map((_, i) => i), 'nada se pierde ni se repite');
+  assert.deepEqual(tabla2, [{ indices: [0, 1, 2, 3, 4, 5, 6], tablas: 2 }]);
+});
+ok('pegado: el separador pasa a la tabla de abajo CON su primera revista, no se queda arriba solo', () => {
+  // util 200: duros 90 90 = 180; separador 15 cabria en la tabla (195), la revista (30) no: sin pegar, el separador quedaria solo al final
+  const anchos = [90, 90, 15, 30, 30];
+  const sin = repartirBahias(anchos, 200, 0);
+  assert.equal(sin[0].indices.length, 5);
+  const pegado = repartirEnTablas(anchos, 200, 0, 1, [2]);    // UNA tabla por bahia: se ve donde corta
+  assert.deepEqual(pegado, [[0, 1], [2, 3, 4]], 'el separador se va con la revista');
+  const sinPegar = repartirEnTablas(anchos, 200, 0, 1);
+  assert.deepEqual(sinPegar, [[0, 1, 2], [3, 4]], 'sin pegar, el separador quedaba solo al final (el fallo que se evita)');
+});
+ok('solo revistas: el separador va al principio, tras la cabecera, y la bahia no pierde nada', () => {
+  const anchos = [100, 40, 30, 30, 30, 30];                    // cabecera, separador, 4 revistas
+  const p = repartirBahias(anchos, 200, 0, [1]);
+  assert.deepEqual(p.flatMap((b) => b.indices), [0, 1, 2, 3, 4, 5]);
+  for (const b of p) { const i = b.indices.indexOf(1); if (i >= 0) assert.ok(b.indices[i + 1] === 2, 'el separador va seguido de la primera revista'); }
+  assert.deepEqual(repartirEnTablas(anchos, 200, 0, 2, [1]), [[0, 1, 2, 3, 4, 5]]);
+});
+ok('sin revistas: no hay separador (sin pegados) y el reparto es el de siempre', () => {
+  const anchos = [100, 100, 100, 100, 100, 100];
+  assert.deepEqual(repartirEnTablas(anchos, 200, 120, 2, []), repartirEnTablas(anchos, 200, 120));
+  assert.deepEqual(repartirEnTablas(anchos, 200, 120, 2, undefined), [[0, 1, 2, 3], [4, 5]]);
+  assert.deepEqual(repartirBahias(anchos, 200, 120, []), repartirBahias(anchos, 200, 120));
+});
+ok('pegados raros: fuera de rango, repetidos, el ultimo, no numericos o en cadena; nada se pierde ni se repite', () => {
+  const anchos = [60, 60, 60, 60, 60];
+  assert.deepEqual(repartirEnTablas(anchos, 200, 0, 2, [4, 99, -1, 1.5, 'x', null]).flat(), [0, 1, 2, 3, 4], 'el ultimo y los invalidos no pegan con nada');
+  assert.deepEqual(repartirEnTablas(anchos, 200, 0, 2, [1, 1, 1]).flat(), [0, 1, 2, 3, 4]);
+  // una cadena de pegados (0→1→2) se queda junta aunque no quepa
+  const cadena = repartirEnTablas([50, 50, 50, 50], 120, 0, 1, [0, 1]);
+  assert.deepEqual(cadena, [[0, 1, 2], [3]], 'el trio pegado va junto (aunque pase del ancho, solo en su tabla)');
+  assert.deepEqual(repartirEnTablas(anchos, 200, 0, 2, 'no').flat(), [0, 1, 2, 3, 4]);
+});
+ok('con muchas piezas (10 000) y pegados, el reparto es completo y el separador nunca es el ultimo de su bahia', () => {
+  const n = 10000;
+  const anchos = Array.from({ length: n }, (_, i) => 20 + (i % 7) * 9);
+  const pegados = Array.from({ length: n / 50 }, (_, k) => k * 50 + 17);
+  const p = repartirBahias(anchos, 300, 40, pegados);
+  assert.deepEqual(p.flatMap((b) => b.indices), anchos.map((_, i) => i));
+  for (const b of p) for (const s of pegados) { const i = b.indices.indexOf(s); if (i >= 0) assert.ok(i < b.indices.length - 1, 'separador ' + s + ' pegado a su revista'); }
+});
+ok('el HTML del separador: aria-hidden, sin caja, las revistas marcadas y nombradas', () => {
+  const astro = fs.readFileSync(path.join(raiz, 'src/components/Biblioteca.astro'), 'utf8');
+  assert.ok(!/revistero/i.test(astro), 'ya no hay revistero en la pagina');
+  assert.match(astro, /<li class="bahia__separador" aria-hidden="true">/);
+  assert.match(astro, /data-tipo=\{b\.blando \? 'blando' : 'duro'\}/);
+  assert.match(astro, /t\('lib\.magazines'\)/);
+  assert.ok(!/revistero/i.test(fs.readFileSync(path.join(raiz, 'src/styles/biblioteca.css'), 'utf8')), 'ni en el CSS');
+  assert.ok(!/revistero/i.test(fs.readFileSync(path.join(raiz, 'src/scripts/estanteria.js'), 'utf8')), 'ni en el script del carrusel');
+  assert.match(fs.readFileSync(path.join(raiz, 'src/scripts/estanteria.js'), 'utf8'), /bahia__separador/, 'el carrusel conoce el separador para pegarlo');
+});
+
 console.log('estanteria: la cuenta del carrusel (pura)');
 ok('una bahia que cabe en una tabla es de UNA tabla; si no, de dos; la continuacion, igual', () => {
   assert.deepEqual(repartirBahias([100, 50, 40], 200), [{ indices: [0, 1, 2], tablas: 1 }]);
@@ -1064,6 +1132,95 @@ await oka('el guion en linea de dist/ahava/index.html (con un navigator simulado
   assert.equal(destino({ languages: ['it'], language: 'it' }), '/es/recursos/#ahava');
   assert.equal(destino({ languages: ['zh-CN', 'en-GB'], language: 'zh-CN' }), '/en/resources/#ahava');
   assert.equal(destino({ languages: ['en-US', 'pt'], language: 'en-US' }), '/en/resources/#ahava');
+});
+
+console.log('E4a · las etiquetas en el buscador y el lomo con imagen en el estante');
+const { indiceDeLibro } = await cargar('src/scripts/biblioteca.js');
+ok('las etiquetas de un libro del panel entran en el buscador de Recursos (data-buscar)', () => {
+  const l = delPanel({ etiquetas: ['Fe', 'Libertad interior'], titulo: { pt: 'Liberdade' } });
+  const f = fichaLibro(l, 'pt', { ...datos, BOOKS: { ...BOOKS, ...hechos('liberdade', ['pt']) } }, '/');
+  assert.deepEqual(f.etiquetas, ['Fe', 'Libertad interior']);
+  const indice = indiceDeLibro(f, ['Teología']);
+  assert.ok(coincide('libertad interior', indice));
+  assert.ok(coincide('FE', indice), 'sin acentos ni mayusculas');
+  assert.ok(coincide('liberdade teologia', indice), 'sigue buscando por titulo y tema');
+  assert.ok(!coincide('musica', indice));
+  /* un libro sin etiquetas, o del codigo, busca como siempre */
+  const a = FICHA_ES(LIBROS.find((x) => x.id === 'ahava'));
+  assert.equal(a.etiquetas, undefined, 'los libros del codigo no traen etiquetas');
+  assert.equal(indiceDeLibro(a, [a.seccion]), indexar([a.titulo, a.glosa, a.guion, a.id, a.seccion]));
+  for (const raro of [null, undefined, 5, 'x', {}]) assert.doesNotThrow(() => indiceDeLibro({ id: 'x', titulo: 'T', etiquetas: raro }, []));
+});
+ok('Biblioteca.astro arma data-buscar con indiceDeLibro, y el lomo se pinta cubriendo el hueco', () => {
+  const astro = fs.readFileSync(path.join(raiz, 'src/components/Biblioteca.astro'), 'utf8');
+  assert.match(astro, /indiceDeLibro\(/);
+  assert.match(astro, /lomoDe\(f\.id, f\.idioma, f\.grosor, base/);
+  assert.match(astro, /<img class="libro__foto" src=\{b\.lomo\}/);
+  const css = fs.readFileSync(path.join(raiz, 'src/styles/biblioteca.css'), 'utf8');
+  assert.match(css, /\.libro__foto \{[^}]*object-fit: cover/);
+  assert.ok(!/\.libro__foto \{[^}]*object-fit: fill/.test(css), 'ya no se estira');
+  /* los numeros de VistaLomo son los de la hoja de estilo */
+  assert.match(css, /--w-fino: calc\(var\(--lomo-h\) \* \.2\)/);
+  assert.match(css, /--w-medio: calc\(var\(--lomo-h\) \* \.245\)/);
+  assert.match(css, /--w-grueso: calc\(var\(--lomo-h\) \* \.3\)/);
+  assert.match(css, /--w-revista: calc\(var\(--lomo-h\) \* \.17\)/);
+  assert.match(css, /data-tipo="blando"\] \.libro \{ height: calc\(var\(--lomo-h\) \* var\(--k, 1\) \* \.88\)/);
+});
+await oka('lomoTaller: da {src, ratio} sin recortar; rechaza lo que no es de pie, lo enorme y lo que no es un PNG de verdad; lomoDe ya no lo mira', async () => {
+  const { lomoDe, lomoTaller } = await cargar('src/data/lomos.js');
+  const os = await import('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lomos-e4a-'));
+  const avisos = [];
+  const aviso = console.warn; console.warn = (...a) => avisos.push(a.join(' '));
+  try {
+    const png = (w, h, { trozo = 'IHDR', largo = 13 } = {}) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b); b.writeUInt32BE(largo, 8); b.write(trozo, 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
+    const poner = (nombre, w, h, o) => fs.writeFileSync(path.join(dir, nombre), png(w, h, o));
+    const buscar = (id, g = 'medio', l = 'es') => lomoDe(id, l, g, '/', { dir });
+    const taller = (id) => lomoTaller(id, '/', { dir });
+    assert.equal(buscar('sinlomo'), null, 'sin archivo, el lomo se dibuja solo');
+    assert.equal(taller('sinlomo'), null);
+    /* el del Taller: 154 x 2400 es mucho mas fino que un lomo medio y vale; trae su proporcion para darle ancho */
+    poner('jesus.taller.png', 154, 2400);
+    const j = taller('jesus');
+    assert.match(j.src, /^\/assets\/lomos\/jesus\.taller\.png\?v=[0-9a-f]{8}$/);
+    assert.ok(Math.abs(j.ratio - 154 / 2400) < 1e-9, 'ratio = ancho / alto');
+    assert.equal(lomoTaller('jesus', '/base/', { dir }).src.slice(0, 7), '/base/a', 'respeta la base');
+    assert.equal(buscar('jesus'), null, 'lomoDe ya no mira el del Taller: cada uno por su camino');
+    /* acostada, cuadrada o a medias de pie (mas del doble de ancho que de alto) no es un lomo */
+    poner('plano.taller.png', 2400, 154); assert.equal(taller('plano'), null);
+    poner('cuadro.taller.png', 800, 800); assert.equal(taller('cuadro'), null);
+    poner('justo.taller.png', 500, 1000); assert.equal(taller('justo').ratio, 0.5, 'justo la mitad vale');
+    /* tope de tamano (item 8): mas de 4000 de alto, o mas de 8 millones de pixeles */
+    poner('alto.taller.png', 100, 4001); assert.equal(taller('alto'), null, 'mas de 4000 de alto');
+    poner('limite.taller.png', 100, 4000); assert.ok(taller('limite'), '4000 de alto vale');
+    poner('ancho.taller.png', 2100, 4000); assert.equal(taller('ancho'), null, 'mas de 8 millones de pixeles');
+    /* el primer trozo tiene que ser IHDR y medir 13 */
+    poner('chunk.taller.png', 154, 2400, { trozo: 'tEXt' }); assert.equal(taller('chunk'), null, 'primer trozo no es IHDR');
+    poner('largo.taller.png', 154, 2400, { largo: 14 }); assert.equal(taller('largo'), null, 'IHDR de otro largo');
+    fs.writeFileSync(path.join(dir, 'roto.taller.png'), Buffer.from('<html>no soy un png</html>'));
+    assert.equal(taller('roto'), null);
+    assert.ok(avisos.some((a) => /alto\.taller\.png/.test(a) && /grande/.test(a)), 'avisa por que no lo usa');
+    /* uno de Developer-Mode con otra forma, como siempre, no se usa; con la buena, si */
+    poner('mal.png', 154, 2400); assert.equal(buscar('mal'), null);
+    poner('bien.png', 300, 1200); assert.match(buscar('bien'), /bien\.png/);
+    /* un nombre raro no sale del directorio */
+    for (const id of ['../x', 'a/b', 'A', '', 'x.y']) { assert.equal(buscar(id), null, id); assert.equal(taller(id), null, id); }
+  } finally { console.warn = aviso; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+ok('Biblioteca.astro: el lomo del Taller toma su ANCHO por proporcion y se ve entero (contain)', () => {
+  const astro = fs.readFileSync(path.join(raiz, 'src/components/Biblioteca.astro'), 'utf8');
+  assert.match(astro, /lomoTaller\(f\.id, base\)/);
+  assert.match(astro, /Math\.min\(0\.3, Math\.max\(0\.1, taller\.ratio\)\)/, 'entre .10 y .30');
+  assert.match(astro, /\(f\.blando \? 0\.88 : 1\)/, 'la revista, al 88 %');
+  assert.match(astro, /style=\{b\.delTaller \? `--w:calc\(var\(--lomo-h\) \* \$\{b\.anchoTaller\}\)` : undefined\}/, 'el --w va en linea, en el li');
+  assert.match(astro, /'libro__lomo--taller': b\.delTaller/);
+  assert.match(astro, /--fondo:\$\{b\.color\.fondo\};--tinta:\$\{b\.color\.tinta\}/);
+  const css = fs.readFileSync(path.join(raiz, 'src/styles/biblioteca.css'), 'utf8');
+  assert.match(css, /\.libro__lomo--taller \.libro__foto \{ object-fit: contain; \}/);
+  assert.match(css, /\.libro__lomo--taller \{[^}]*background-color: var\(--fondo/);
+  /* la cuenta, a mano: 154 x 2400 -> .0642 -> sube a .10; revista -> .088; 300 x 1200 (no es de pie, doble) -> .25 */
+  const R = (r, blando) => Math.round(Math.min(0.3, Math.max(0.1, r)) * (blando ? 0.88 : 1) * 10000) / 10000;
+  assert.equal(R(154 / 2400, false), 0.1); assert.equal(R(154 / 2400, true), 0.088); assert.equal(R(0.5, false), 0.3);
 });
 
 console.log(`\n${n} bien${mal ? `, ${mal} MAL` : ''}`);

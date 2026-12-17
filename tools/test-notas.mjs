@@ -181,6 +181,49 @@ export async function probarNotas(ok) {
     assert.equal(jer.nombre, 'World English Bible');
     assert.deepEqual(jer.versos.map((v) => v.v), [4, 5]);
   });
+  await ok('el texto de una cita en la Biblia que se elige: Sencillo, Viva o 1909; los versiculos unidos («11-12») y el credito de la Viva', async () => {
+    assert.deepEqual([...X.VERSIONES_DE.es], ['bes', 'onbv', 'rv1909']);
+    assert.equal(X.NOMBRE_VERSION.bes, 'La Biblia en Español Sencillo 2026');
+    assert.equal(X.NOMBRE_VERSION.onbv, 'Biblica® Open Nueva Biblia Viva™');
+    const pide = (r, version, idioma = 'es') => pasajeDeNota({ k: 'c', r }, idioma, { base: '/', fetch: fetchLocal, version });
+    const bes = await pide('JHN.3.16', 'bes');
+    assert.deepEqual([bes.estado, bes.version, bes.nombre, bes.atribucion], ['ok', 'bes', 'La Biblia en Español Sencillo 2026', null]);
+    assert.ok(bes.versos[0].t.startsWith('Porque de tal manera amó Dios'));
+    assert.deepEqual(bes.versos[0].jesus, [{ t: bes.versos[0].t, rojo: true }], 'Juan 3:16 entero en rojo');
+    const viva = await pide('JHN.3.16', 'onbv');
+    assert.equal(viva.nombre, 'Biblica® Open Nueva Biblia Viva™');
+    assert.equal(viva.atribucion.derechos, '© 2006, 2008 Biblica, Inc.');
+    assert.deepEqual(viva.atribucion.enlaces.map((e) => e.href || e.ruta), ['https://creativecommons.org/licenses/by-sa/4.0', 'https://www.biblica.com', 'https://open.bible', 'biblia/onbv/LICENCIA.txt']);
+    const u = await pide('GEN.1.10-13', 'onbv');
+    assert.deepEqual(u.versos.map((v) => [v.v, v.hasta]), [[10, undefined], [11, 12], [13, undefined]]);
+    assert.ok(u.versos[1].t.startsWith('Así que dijo'));
+    assert.equal(u.versos.filter((v) => v.t === u.versos[1].t).length, 1);
+    const medio = await pide('GEN.1.12', 'onbv');
+    assert.deepEqual(medio.versos.map((v) => [v.v, v.hasta]), [[11, 12]], 'pedir el 12 trae el 11-12');
+    /* el rojo con un unido: Mateo 26:20-21 (el 21 es de Jesus) */
+    const mt = await pide('MAT.26.20-21', 'onbv');
+    assert.equal(mt.versos.length, 1);
+    assert.equal(mt.versos[0].hasta, 21);
+    assert.ok(mt.versos[0].jesus && mt.versos[0].jesus.some((x) => x.rojo));
+    /* un versiculo que esa Biblia no tiene: 3 Juan 1:15 solo esta en la Viva */
+    assert.equal((await pide('3JN.1.15', 'bes')).estado, 'numeracion');
+    assert.equal((await pide('3JN.1.15', 'rv1909')).estado, 'numeracion');
+    assert.equal((await pide('3JN.1.15', 'onbv')).estado, 'ok');
+    /* sin version: la de siempre (el Taller) */
+    assert.equal((await pide('JHN.3.16', undefined)).version, 'rv1909');
+  });
+  await ok('las notas: en la hoja y en /nota/ las pastillas y el credito salen de la misma pieza (llenarCita), y el indice sigue a la Biblia elegida', () => {
+    const hoja = leer('src/scripts/lector/hojaNota.js');
+    assert.match(hoja, /export function selectorDeVersion\(/);
+    assert.match(hoja, /export function lineaAtribucion\(/);
+    assert.match(hoja, /guardarVersion\(lang, id\)/);
+    assert.match(leer('src/scripts/nota.js'), /llenarCita\(/);
+    const indice = leer('src/scripts/lector/indiceLector.js');
+    assert.match(indice, /versionGuardada\(opciones\.idioma\)/);
+    for (const k of ['versionLeyenda', 'version.bes', 'version.onbv', 'version.rv1909', 'versionDe.bes', 'versionDe.onbv', 'versionDe.rv1909', 'numeracionOtra']) {
+      for (const l of ['es', 'en']) assert.ok(UI[l]['lector.' + k], l + ' lector.' + k);
+    }
+  });
   await ok('un versiculo que la version deja fuera dice eso; un pasaje largo se corta; sin red, error', async () => {
     const lc = await pasajeDeNota({ k: 'c', r: 'LUK.17.35-37' }, 'en', { base: '/', fetch: fetchLocal });
     assert.equal(lc.estado, 'ok');

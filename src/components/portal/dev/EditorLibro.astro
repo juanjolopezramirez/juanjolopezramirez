@@ -1,5 +1,13 @@
 ---
-/* Developer-Mode → Libros: la lista de los libros del panel y su editor (panel/dev/EditorLibro.js).
+/* Developer-Mode → Recursos: la lista de los libros del panel y su editor (panel/dev/EditorLibro.js).
+
+   ES EL UNICO LUGAR PARA «COMO SE VE EN RECURSOS» (E4a): cinco pasos, y debajo de cada campo una linea «Dónde se ve:».
+     1 Lo básico        idioma, título, subtítulo, nombre corto, estante
+     2 Cómo se ve       tipo (revista o tapa dura), grosor, lomo con imagen, color
+     3 Sobre este libro la ficha que abre la ⓘ (resumen, tema, «Lo que encontrarás», «Para quién») y las etiquetas
+     4 El PDF           el PDF y sus versiones en otros idiomas
+     5 Revisar          el lomo como se verá en el estante, y cómo está cada paso
+   El Taller solo cambia el PDF: despues de la primera publicacion ya no pisa nada de esto (contenido/taller/Recursos.js).
 
    El editor recuerda las medidas en el sitio donde se necesitan: el tamaño de pagina al
    lado de cada tipo de libro, el del lomo al lado de cada grosor, y al elegir el PNG del
@@ -13,15 +21,17 @@ import Ruta from './Ruta.astro';
 import Paso from './Paso.astro';
 import Revisar from './Revisar.astro';
 import Pie from './Pie.astro';
+import Donde from './Donde.astro';
 import { ETAPAS } from '../../../data/portal/etapas.js';
 import { IDIOMAS } from '../../../scripts/contenido/comun.js';
-import { LOMOS, PORTADAS, GROSORES } from '../../../scripts/contenido/medidas.js';
-import { SECCIONES, TIPOS } from '../../../data/biblioteca.js';
+import { PORTADAS, GROSORES } from '../../../scripts/contenido/medidas.js';
+import { SECCIONES } from '../../../data/biblioteca.js';
+import ElegirTipo from './ElegirTipo.astro';
 import { TONOS } from '../../../scripts/biblioteca.js';
+import { TOPES } from '../../../scripts/lector/ficha.js';
 
-const { tx } = Astro.props;
+const { tx, tipo } = Astro.props;
 const l = tx.libros;
-const medida = (m) => `${m.ejemplo.w} × ${m.ejemplo.h} px`;
 ---
 <div class="dev" data-dev="libros">
   <p class="panel__aviso" data-aviso role="status" tabindex="-1" hidden></p>
@@ -40,21 +50,25 @@ const medida = (m) => `${m.ejemplo.w} × ${m.ejemplo.h} px`;
         data-nuevo={l.tituloNuevo} data-editar={l.tituloEditar}>{l.tituloNuevo}</h3>
     <Ruta pre="lb" etapas={ETAPAS.libros} tx={tx} />
 
+    {/* 1 · Lo básico: lo que lo identifica */}
     <Paso pre="lb" id="basico" tx={tx}>
     <div class="dev__campo" data-campo="idiomaOriginal">
       <label class="portal__etiqueta" for="lb-idioma">{tx.idioma}</label>
-      <select class="portal__entrada dev__select" id="lb-idioma" name="idiomaOriginal">
+      <select class="portal__entrada dev__select" id="lb-idioma" name="idiomaOriginal" aria-describedby="lb-idioma-donde">
         {IDIOMAS.map((i) => <option value={i.id}>{i.nombre}</option>)}
       </select>
+      <Donde tx={tx} k="idiomaOriginal" id="lb-idioma-donde" />
     </div>
 
     <div class="dev__campo" data-campo="titulo">
       <label class="portal__etiqueta" for="lb-titulo">{l.titulo}</label>
-      <input class="portal__entrada" id="lb-titulo" name="titulo" maxlength="120" autocomplete="off" />
+      <input class="portal__entrada" id="lb-titulo" name="titulo" maxlength="120" autocomplete="off" aria-describedby="lb-titulo-donde" />
+      <Donde tx={tx} k="titulo" id="lb-titulo-donde" />
     </div>
     <div class="dev__campo" data-campo="subtitulo">
       <label class="portal__etiqueta" for="lb-subtitulo">{l.subtitulo}</label>
-      <input class="portal__entrada" id="lb-subtitulo" name="subtitulo" maxlength="160" autocomplete="off" />
+      <input class="portal__entrada" id="lb-subtitulo" name="subtitulo" maxlength="160" autocomplete="off" aria-describedby="lb-subtitulo-donde" />
+      <Donde tx={tx} k="subtitulo" id="lb-subtitulo-donde" />
     </div>
     <div class="dev__campo" data-campo="id">
       <label class="portal__etiqueta" for="lb-id">{tx.nombreCorto}</label>
@@ -65,42 +79,23 @@ const medida = (m) => `${m.ejemplo.w} × ${m.ejemplo.h} px`;
 
     <div class="dev__campo" data-campo="seccion">
       <label class="portal__etiqueta" for="lb-seccion">{l.tema}</label>
-      <select class="portal__entrada dev__select" id="lb-seccion" name="seccion">
+      <select class="portal__entrada dev__select" id="lb-seccion" name="seccion" aria-describedby="lb-seccion-donde">
         {SECCIONES.map((s) => <option value={s.id}>{s.nombre.es}</option>)}
       </select>
-    </div>
-
-    <fieldset class="dev__grupo" data-campo="tipo">
-      <legend class="portal__etiqueta">{l.tipo}</legend>
-      <p class="portal__ayuda dev__ayuda-arriba">{l.tipoAyuda}</p>
-      <div class="dev__opciones">
-        {Object.keys(TIPOS).map((t, i) => (
-          <label class="dev__opcion">
-            <input type="radio" name="tipo" value={t} checked={i === 0} />
-            <span class="dev__opcion-nombre">{l.tipos[t]}</span>
-            <span class="dev__opcion-medida">{medida(PORTADAS[t])}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-
-    <div class="dev__campo" data-campo="etiquetas">
-      <label class="portal__etiqueta" for="lb-etiquetas">{tx.etiquetas}</label>
-      <input class="portal__entrada" id="lb-etiquetas" name="etiquetas" maxlength="400" autocomplete="off" aria-describedby="lb-etiquetas-ayuda" />
-      <p class="portal__ayuda" id="lb-etiquetas-ayuda">{tx.etiquetasAyuda}</p>
+      <Donde tx={tx} k="seccion" id="lb-seccion-donde" />
     </div>
     </Paso>
 
-    <Paso pre="lb" id="pdf" tx={tx}>
-    <div class="dev__campo" data-campo="pdf">
-      <label class="portal__etiqueta" for="lb-pdf">{l.pdf}</label>
-      <span class="dev__elegir"><input class="dev__archivo" id="lb-pdf" name="pdf" type="file" accept="application/pdf,.pdf" aria-describedby="lb-pdf-ayuda lb-pdf-nombre" /><span class="dev__elegir-boton" aria-hidden="true">{l.elegirPdf}</span><span class="dev__elegir-nombre" id="lb-pdf-nombre" data-nombre-archivo>{tx.ningunArchivo}</span></span>
-      <p class="portal__ayuda" id="lb-pdf-ayuda">{l.pdfAyuda} <span data-pdf-ya hidden>{l.pdfYa}</span></p>
+    {/* 2 · Cómo se ve: la forma, el lomo y el color en el estante */}
+    <Paso pre="lb" id="aspecto" tx={tx}>
+    {/* «¿Cómo es tu libro?» (E3): el mismo selector del Taller. Un libro con otro tipo de los de antes se ve como revista y no se toca si nadie lo cambia. */}
+    <div class="dev__campo dev__campo--tipo">
+      <ElegirTipo id="lb" tx={tipo} valor="tapa-dura" campo="tipo" clase="et--caja" describedby="lb-tipo-donde" sinVista
+                  medidas={{ revista: PORTADAS.revista.ejemplo, 'tapa-dura': PORTADAS['tapa-dura'].ejemplo }} />
+      <Donde tx={tx} k="tipo" id="lb-tipo-donde" />
     </div>
-    </Paso>
 
-    <Paso pre="lb" id="lomo" tx={tx}>
-    <fieldset class="dev__grupo" data-campo="grosor">
+    <fieldset class="dev__grupo" data-campo="grosor" aria-describedby="lb-grosor-donde">
       <legend class="portal__etiqueta">{l.grosor}</legend>
       <div class="dev__opciones">
         <label class="dev__opcion">
@@ -112,16 +107,18 @@ const medida = (m) => `${m.ejemplo.w} × ${m.ejemplo.h} px`;
           <label class="dev__opcion">
             <input type="radio" name="grosor" value={g} />
             <span class="dev__opcion-nombre">{l.grosores[g]}</span>
-            <span class="dev__opcion-medida">{medida(LOMOS[g])}</span>
           </label>
         ))}
       </div>
+      <Donde tx={tx} k="grosor" id="lb-grosor-donde" />
     </fieldset>
 
     <div class="dev__campo" data-campo="lomo">
       <label class="portal__etiqueta" for="lb-lomo">{l.lomo}</label>
-      <span class="dev__elegir"><input class="dev__archivo" id="lb-lomo" name="lomo" type="file" accept="image/png,.png" aria-describedby="lb-lomo-ayuda lb-lomo-nombre lb-lomo-medida" /><span class="dev__elegir-boton" aria-hidden="true">{l.elegirLomo}</span><span class="dev__elegir-nombre" id="lb-lomo-nombre" data-nombre-archivo>{tx.ningunArchivo}</span></span>
+      <span class="dev__elegir"><input class="dev__archivo" id="lb-lomo" name="lomo" type="file" accept="image/png,.png" aria-describedby="lb-lomo-ayuda lb-lomo-nombre lb-lomo-medida lb-lomo-donde" /><span class="dev__elegir-boton" aria-hidden="true">{l.elegirLomo}</span><span class="dev__elegir-nombre" id="lb-lomo-nombre" data-nombre-archivo>{tx.ningunArchivo}</span></span>
       <p class="portal__ayuda" id="lb-lomo-ayuda">{l.lomoAyuda} <span data-lomo-ya hidden>{l.lomoYa}</span></p>
+      <p class="portal__ayuda">{l.lomoDelTaller}</p>
+      <Donde tx={tx} k="lomo" id="lb-lomo-donde" />
       {/* La medida ideal segun el grosor elegido (EditorLibro.js la cambia al elegir otro) */}
       <p class="dev__medida dev__medida--ideal" data-lomo-ideal>{l.lomoIdealAuto}</p>
       {/* El estante pequeño: el lomo elegido, de pie, a su proporcion (lo pinta EditorLibro.js en un canvas) */}
@@ -133,30 +130,96 @@ const medida = (m) => `${m.ejemplo.w} × ${m.ejemplo.h} px`;
       <button class="portal__boton portal__boton--suave dev__recortar" type="button" data-lomo-recortar hidden>{l.lomoRecortar}</button>
     </div>
 
+    {/* Su libro, no tres de ejemplo: el lomo, el grosor y el color de ahora (EditorLibro.js lo vuelve a pintar al cambiar cualquiera) */}
+    <section class="dev__vista" data-vista aria-labelledby="lb-vista-aspecto">
+      <h5 class="portal__etiqueta" id="lb-vista-aspecto">{tipo.vista}</h5>
+      <div class="dev__vista-caja">
+        <canvas class="dev__vista-lomo" data-vista-lomo width="160" height="220" role="img" aria-label={l.vistaAlt}></canvas>
+        <p class="portal__ayuda dev__vista-nota" data-vista-nota role="status"></p>
+      </div>
+    </section>
+
     <div class="dev__campo" data-campo="tono">
       <label class="portal__etiqueta" for="lb-tono">{l.tono}</label>
-      <select class="portal__entrada dev__select" id="lb-tono" name="tono">
+      <select class="portal__entrada dev__select" id="lb-tono" name="tono" aria-describedby="lb-tono-donde">
         <option value="">{l.tonoAuto}</option>
         {Object.keys(TONOS).map((t) => <option value={t}>{l.tonos[t]}</option>)}
       </select>
+      <Donde tx={tx} k="tono" id="lb-tono-donde" />
     </div>
     </Paso>
 
-    <Paso pre="lb" id="idiomas" tx={tx}>
+    {/* 3 · Sobre este libro: la ficha que se abre con la ⓘ, y las etiquetas del buscador */}
+    <Paso pre="lb" id="ficha" tx={tx}>
+    <p class="portal__ayuda dev__ayuda-arriba">{l.fichaLinea}</p>
+    <div class="dev__campo" data-campo="ficha.resumen">
+      <label class="portal__etiqueta" for="lb-ficha-resumen">{l.fichaResumen}</label>
+      <textarea class="portal__entrada dev__area" id="lb-ficha-resumen" name="ficha-resumen" rows="5" maxlength={TOPES.resumen} spellcheck="true" aria-describedby="lb-ficha-resumen-ayuda lb-ficha-resumen-donde"></textarea>
+      <p class="portal__ayuda" id="lb-ficha-resumen-ayuda">{l.fichaResumenAyuda}</p>
+      <Donde tx={tx} k="resumen" id="lb-ficha-resumen-donde" />
+    </div>
+    <div class="dev__campo" data-campo="ficha.tema">
+      <label class="portal__etiqueta" for="lb-ficha-tema">{l.fichaTema}</label>
+      <input class="portal__entrada" id="lb-ficha-tema" name="ficha-tema" maxlength={TOPES.tema} autocomplete="off" placeholder={l.fichaTemaEj} aria-describedby="lb-ficha-tema-donde" />
+      <Donde tx={tx} k="fichaTema" id="lb-ficha-tema-donde" />
+    </div>
+    <fieldset class="dev__grupo" data-campo="ficha.claves" aria-describedby="lb-ficha-claves-ayuda lb-ficha-claves-donde">
+      <legend class="portal__etiqueta">{l.fichaClaves}</legend>
+      <ol class="dev__lineas" role="list">
+        {Array.from({ length: TOPES.claves }, (_, i) => (
+          <li><input class="portal__entrada" name="ficha-clave" maxlength={TOPES.clave} autocomplete="off" aria-label={l.fichaClave.replace('{n}', String(i + 1))} /></li>
+        ))}
+      </ol>
+      <p class="portal__ayuda" id="lb-ficha-claves-ayuda">{l.fichaClavesAyuda}</p>
+      <Donde tx={tx} k="claves" id="lb-ficha-claves-donde" />
+    </fieldset>
+    <div class="dev__campo" data-campo="ficha.para_quien">
+      <label class="portal__etiqueta" for="lb-ficha-para">{l.fichaPara}</label>
+      <input class="portal__entrada" id="lb-ficha-para" name="ficha-para" maxlength={TOPES.para_quien} autocomplete="off" placeholder={l.fichaParaEj} aria-describedby="lb-ficha-para-donde" />
+      <Donde tx={tx} k="paraQuien" id="lb-ficha-para-donde" />
+    </div>
+    <div class="dev__campo" data-campo="etiquetas">
+      <label class="portal__etiqueta" for="lb-etiquetas">{l.etiquetas}</label>
+      <input class="portal__entrada" id="lb-etiquetas" name="etiquetas" maxlength="400" autocomplete="off" aria-describedby="lb-etiquetas-ayuda lb-etiquetas-donde" />
+      <p class="portal__ayuda" id="lb-etiquetas-ayuda">{tx.etiquetasAyuda}</p>
+      <Donde tx={tx} k="etiquetas" id="lb-etiquetas-donde" />
+    </div>
+    <p class="portal__ayuda">{l.fichaOtrosIdiomas}</p>
+    </Paso>
+
+    {/* 4 · El PDF: el libro mismo, y su versión en otros idiomas */}
+    <Paso pre="lb" id="pdf" tx={tx}>
+    <div class="dev__campo" data-campo="pdf">
+      <label class="portal__etiqueta" for="lb-pdf">{l.pdf}</label>
+      <span class="dev__elegir"><input class="dev__archivo" id="lb-pdf" name="pdf" type="file" accept="application/pdf,.pdf" aria-describedby="lb-pdf-ayuda lb-pdf-nombre lb-pdf-donde" /><span class="dev__elegir-boton" aria-hidden="true">{l.elegirPdf}</span><span class="dev__elegir-nombre" id="lb-pdf-nombre" data-nombre-archivo>{tx.ningunArchivo}</span></span>
+      <p class="portal__ayuda" id="lb-pdf-ayuda">{l.pdfAyuda} <span data-pdf-ya hidden>{l.pdfYa}</span></p>
+      <Donde tx={tx} k="pdf" id="lb-pdf-donde" />
+    </div>
+
     <div class="dev__versiones" data-versiones></div>
-    <button class="portal__boton portal__boton--suave dev__mas" type="button" data-dev-version>{tx.otraVersion}</button>
+    <button class="portal__boton portal__boton--suave dev__mas" type="button" data-dev-version aria-describedby="lb-versiones-donde">{l.otraVersion}</button>
+    <Donde tx={tx} k="versiones" id="lb-versiones-donde" />
 
     <UsoIA prefijo="lb" tx={tx.ia} />
     </Paso>
 
-    <Revisar pre="lb" tx={tx} />
+    {/* 5 · Revisar: el lomo como se verá en el estante, y el resumen de cada paso */}
+    <Revisar pre="lb" tx={tx}>
+      <section class="dev__vista" data-vista aria-labelledby="lb-vista-titulo">
+        <h5 class="portal__etiqueta" id="lb-vista-titulo">{l.vistaTitulo}</h5>
+        <div class="dev__vista-caja">
+          <canvas class="dev__vista-lomo" data-vista-lomo width="160" height="220" role="img" aria-label={l.vistaAlt}></canvas>
+          <p class="portal__ayuda dev__vista-nota" data-vista-nota role="status"></p>
+        </div>
+      </section>
+    </Revisar>
     <Pie tx={tx} />
   </form>
 
   {/* Otra version del libro, en otro idioma (EditorLibro.js la copia y le da ids propios) */}
   <template data-plantilla="version-libro">
     <fieldset class="dev__grupo dev__version" data-version>
-      <legend class="portal__etiqueta">{tx.otraVersion}</legend>
+      <legend class="portal__etiqueta">{l.otraVersionTitulo}</legend>
       <div class="dev__campo">
         <label class="portal__etiqueta" data-para="v-idioma">{tx.versionIdioma}</label>
         <select class="portal__entrada dev__select" name="v-idioma" data-id="v-idioma">

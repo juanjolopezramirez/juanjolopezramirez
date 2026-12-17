@@ -141,7 +141,15 @@ async function conArchivos(lista, deQue, nombre) {
   for (const obj of lista) {
     const escritos = [];
     try {
-      for (const a of deQue(obj)) await bajar(a, escritos);
+      for (const a of deQue(obj)) {
+        try { await bajar(a, escritos); }
+        catch (e) {
+          /* Un archivo `opcional` (la imagen de lomo que llego del Taller) no tira el libro: sale con su lomo dibujado solo. Si fue la red, la huella queda incompleta y se reintenta. */
+          if (!a.opcional) throw e;
+          if (e && e.dePaso) fallosDePaso += 1;
+          console.warn(`  ?  ${nombre} «${obj.id}»: se sigue sin ${a.destino}: ${e.message}`);
+        }
+      }
       salen.push(obj);
     } catch (e) {
       for (const f of escritos) { try { fs.unlinkSync(f); } catch (x) { /* ya no esta */ } }

@@ -15,15 +15,20 @@
    Publicar no lo llevan */
 .dev .portal__boton:not([type="submit"])::after { content: none; }
 
-/* «Actualizar la web»: una franja tranquila, no un aviso */
+/* «Actualizar la web»: una franja tranquila, no un aviso. Una linea, «¿ya esta?», el boton y los cinco pasos */
 .dev__actualizar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem;
+  display: grid; justify-items: start; gap: .7rem;
   padding: .9rem 1rem;
   border: 1px solid var(--raya); border-radius: 14px;
   background: rgb(var(--luz) / .025);
 }
-.dev__actualizar-linea { flex: 1 1 18rem; margin: 0; font-size: .84rem; line-height: 1.5; color: var(--tiza-2); }
+.dev__actualizar-linea, .dev__actualizar-estado, .dev__actualizar-titulo { margin: 0; font-size: .84rem; line-height: 1.5; color: var(--tiza-2); }
+.dev__actualizar-estado { color: var(--tiza); font-weight: 600; }
+.dev__actualizar-estado[data-estado="cargando"], .dev__actualizar-estado[data-estado="nose"] { color: var(--tiza-2); font-weight: 400; }
 .dev__actualizar-boton { flex: none; min-height: 44px; text-decoration: none; }
+.dev__actualizar-titulo { font-weight: 600; color: var(--tiza); }
+.dev__actualizar-lista { margin: .3rem 0 0; padding-inline-start: 1.5rem; display: grid; gap: .35rem; font-size: .84rem; line-height: 1.5; color: var(--tiza-2); }
+.dev__actualizar-lista li::marker { color: var(--prompt); font-weight: 700; }
 
 .dev__barra { display: flex; flex-wrap: wrap; gap: .6rem; }
 .dev__barra[hidden] { display: none; }
@@ -40,15 +45,16 @@
 
 /* ---- Los pasos: la ruta arriba (1 Lo básico · 2 El PDF …), un paso cada vez ---- */
 .dev__ruta-lista {
-  display: flex; flex-wrap: wrap; gap: .35rem;
-  margin: 0; padding: 0; list-style: none;
+  display: flex; flex-wrap: nowrap; gap: .35rem; overflow-x: auto;
+  margin: 0; padding: 0 0 .15rem; list-style: none;
 }
+.dev__ruta-lista > li { flex: none; }
 .dev__ruta-boton {
   display: inline-flex; align-items: center; gap: .5rem;
   min-height: 40px; padding: 0 .8rem 0 .4rem;
   border: 1px solid var(--raya); border-radius: 999px;
   background: none; color: var(--tiza-2);
-  font: inherit; font-size: .84rem; cursor: pointer;
+  font: inherit; font-size: .84rem; cursor: pointer; white-space: nowrap;
   transition: background-color .2s var(--ease), border-color .2s var(--ease), color .2s var(--ease);
 }
 .dev__ruta-boton:hover { background: rgb(var(--luz) / .05); color: var(--tiza); }
@@ -125,6 +131,19 @@
 .dev__grupo > legend { padding: 0 .35rem; }
 .dev__ayuda-arriba { margin-top: -.25rem; }
 
+/* «Dónde se ve:» bajo cada campo (E4a): una frase, con el rotulo un poco mas claro */
+.dev__donde { line-height: 1.45; }
+.dev__donde-rotulo { font-weight: 400; color: var(--tiza-2); }
+/* «Sobre este libro»: el resumen y las cinco lineas de «Lo que encontrarás» */
+.dev__area { min-height: 7rem; resize: vertical; font: inherit; line-height: 1.5; }
+.dev__lineas { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
+/* «Revisar»: el lomo como se vera en el estante, de pie sobre su tabla */
+.dev__vista { display: grid; gap: .6rem; padding: .9rem 1rem; border: 1px solid var(--raya); border-radius: 14px; background: rgb(var(--luz) / .025); }
+.dev__vista > .portal__etiqueta { margin: 0; }
+.dev__vista-caja { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem 1.2rem; }
+.dev__vista-lomo { display: block; width: 160px; height: auto; max-width: 100%; border-radius: 8px; background: linear-gradient(to top, rgb(var(--luz) / .05), transparent 70%); }
+.dev__vista-nota { flex: 1 1 12rem; min-width: 0; margin: 0; line-height: 1.5; }
+
 /* Las opciones de una sola respuesta: nombre a la izquierda, medida a la derecha */
 .dev__opciones { display: grid; gap: .4rem; }
 .dev__opcion {
@@ -194,6 +213,8 @@
 
 .dev__acciones { display: flex; flex-wrap: wrap; gap: .6rem; padding-top: .3rem; }
 .dev__acciones [hidden] { display: none; }
+/* Publicar, mientras algo falta: apagado de verdad (la linea de arriba dice que falta) */
+.dev__acciones [data-dev-publicar]:disabled { background: rgb(var(--luz) / .06); color: var(--tiza-2); border-color: var(--raya); opacity: 1; cursor: not-allowed; box-shadow: none; }
 
 /* ---- Trabajos y Proyectos ---- */
 .dev__form--ancho { max-width: 46rem; }

@@ -7,7 +7,7 @@
 
    Las paginas van desde 0 (la primera imagen del libro). Las notas se leen con notaDeEnlace: una falsa no cuenta. */
 import { notaDeEnlace } from './notaEnPdf.js';
-import { versionDeIdioma } from './notaTexto.js';
+import { versionGuardada } from './versionGuardada.js';
 export { tituloDeNota } from './notaEnPdf.js';
 import { deCanonica } from '../biblia/referencias.js';
 import { libroDe } from '../biblia/libros.js';
@@ -67,7 +67,8 @@ export function citasDe(hojas, opciones = {}) {
       return 0;
     })
     /* `numera`: con los numeros de que Biblia se busca quien habla, la misma que muestra su texto (la 1909 cuenta distinto unos capitulos) */
-    .map(([, v]) => (opciones.idioma ? Object.assign(v, { numera: versionDeIdioma(opciones.idioma) }) : v));
+    /* `numera` se lee cada vez (una funcion): si quien lee cambia de Biblia con el indice ya armado, la cuenta sigue a la que ve */
+    .map(([, v]) => (opciones.idioma ? Object.defineProperty(v, 'numera', { get: () => opciones.version || versionGuardada(opciones.idioma), enumerable: true, configurable: true }) : v));
 }
 
 /* LAS CITAS POR TESTAMENTO Y POR PARTE (biblia/secciones.js). Reciben lo que da citasDe (ya en el orden de la Biblia)

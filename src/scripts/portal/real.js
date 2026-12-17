@@ -13,6 +13,7 @@
 import { crearCliente } from './cliente.js';
 import { CONSENTIMIENTO, ESTADOS, MOTIVO_MAX, NOMBRE_MAX, busquedaCorreo, claveDeError, codigoValido, correoValido, errorDeClave, esEstado, idiomaDe, limpiar, soloNumeros, urlPortal, urlVolverDeGoogle } from './estado.js';
 import { RepositorioSupabase } from '../contenido/Repositorio.js';
+import { TABLAS } from '../contenido/huella.js';
 import { RepositorioTallerSupabase } from '../contenido/taller/Repositorio.js';
 import { revisarArchivo } from './archivos.js';
 import { ubicacion } from '../contenido/Almacen.js';
@@ -456,6 +457,21 @@ export async function abrirReal(cfg, lang) {
        reglas (src/scripts/contenido/). ---- */
     contenido: {
       repositorio: (Tipo) => new RepositorioSupabase(sb, Tipo),
+      /* Solo «id, editado» de lo PUBLICADO en las tres tablas, con el mismo orden y tope que el armado de la madrugada
+         (tools/revisar-cambios.mjs): «¿Ya esta en la web?» (panel/dev/EstadoWeb.js) los compara con la huella de la web.
+         `editado` llega como texto, tal cual lo manda PostgREST (supabase-js no lo convierte a fecha): la huella lo usa asi. */
+      async filasPublicadas() {
+        try {
+          const listas = await Promise.all(TABLAS.map((t) => sb.from(t).select('id,editado').eq('publicado', true).order('orden', { ascending: true }).limit(500)));
+          const filas = {};
+          for (let i = 0; i < TABLAS.length; i++) {
+            const { data, error } = listas[i];
+            if (error || !Array.isArray(data)) return { error: 'red' };
+            filas[TABLAS[i]] = data;
+          }
+          return { ok: true, filas };
+        } catch (e) { return { error: 'red' }; }
+      },
       /* Sube `archivo` a la `ruta` del almacen (Almacen.js dice en que cajon y con que
          nombre). Antes, aqui mismo: que sea del tipo que dice ser (sus primeros bytes), que
          no pase su tope y que la ruta sea una de las conocidas. */

@@ -35,3 +35,16 @@ Lo que se baja con la web y no es nuestro. Las versiones exactas están en `pack
 - Autor: Twitter, Inc. y otros colaboradores. https://github.com/jdecked/twemoji
 - Licencia: https://creativecommons.org/licenses/by/4.0/ — el aviso también se publica en `public/biblia/licencia-paloma.txt`.
 - Cambios: sin la rama de olivo, de un solo color, más pequeña y con las alas separadas para que aletee.
+
+## Las Biblias del lector (`public/biblia/<versión>/`) — datos, no código
+
+Las baja `tools/biblia.mjs` de eBible.org (formato VPL, con huella fija) y se sirven partidas por libro. Cada carpeta lleva su `indice.json` con
+la licencia y, la que lo pide, un `LICENCIA.txt`.
+
+- **Biblica® Open Nueva Biblia Viva™ (ONBV)** — © 2006, 2008 Biblica, Inc. — CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0
+  El aviso exacto de Biblica, el enlace a su obra original (https://www.biblica.com y https://open.bible) y lo que este sitio cambió están en
+  `public/biblia/onbv/LICENCIA.txt`. Tiene que verse junto a cada pasaje que se lea en esta versión, y quien la copie debe repartirla bajo la
+  misma licencia. No se le puede poner ningún candado técnico.
+- **La Biblia en Español Sencillo 2026 (BES)** — dominio público (AudioBiblia.org, vía eBible.org). La edición 2018 era CC BY 4.0: aquí solo la de 2026.
+- **Santa Biblia — Reina-Valera 1909** y **World English Bible** — dominio público. «World English Bible» es marca de eBible.org: el nombre solo
+  vale si el texto no se cambia (aquí no se cambia).

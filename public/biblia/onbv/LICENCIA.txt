@@ -1,0 +1,17 @@
+Biblica® Open Nueva Biblia Viva™ — aviso de licencia (los archivos de esta carpeta son su texto, partido por libro)
+
+Biblica® Open Nueva Biblia Viva™
+Copyright © 2006, 2008 by Biblica, Inc.
+“Biblica” es una marca registrada en la oficina de Patentes y Marcas de los Estados Unidos por Biblica, Inc. Usado con permiso.
+“Biblica” is a trademark registered in the United States Patent and Trademark Office by Biblica, Inc. Used with permission.
+“The original Work by its copyright holders is available for free at www.biblica.com and open.bible.”
+
+Licencia: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+https://creativecommons.org/licenses/by-sa/4.0
+
+La obra original está disponible gratis en https://www.biblica.com y https://open.bible
+
+Cambios hechos por este sitio: ninguno en las palabras. Del formato VPL de eBible.org se tomó solo el texto: se quitaron títulos de sección, notas y saltos de párrafo (eBible.org); los versículos que la edición une («11-12») se muestran juntos; las palabras de Jesús se marcan aparte, sin tocar el texto. Biblica no respalda necesariamente estos cambios.
+
+Quien reparta este texto debe repartirlo bajo la misma licencia (CC BY-SA 4.0), conservar este aviso y decir lo que cambie.
+Origen de estos archivos: https://ebible.org/find/details.php?id=spaonbv (formato VPL de eBible.org).

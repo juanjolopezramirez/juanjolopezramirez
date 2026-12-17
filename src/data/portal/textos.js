@@ -16,6 +16,8 @@
 
    Estos textos viajan al navegador (el guion de la tarjeta los lee de un
    <script type="application/json">) y por eso NUNCA llevan nada secreto. */
+import { AJUSTES } from '../ajustes.js';
+
 export const PORTAL_TEXTOS = {
   es: {
     nombre: 'The Alef Code',
@@ -177,6 +179,16 @@ export const PORTAL_TEXTOS = {
       barra: 'Secciones principales',
       mas: 'Más',
       seccionNoCarga: 'Esta sección cambió. Recarga la página.',
+      /* «¿Cómo es tu libro?» (E3): el selector Revista / Libro de tapa dura (components/portal/dev/ElegirTipo.astro).
+         Una sola pregunta. El «Cómic» no se ofrece; el que ya lo tenga se ve como revista y no se toca si nadie lo cambia. */
+      elegirTipo: {
+        pregunta: '¿Cómo es tu libro?',
+        revista: { nombre: 'Revista', ayuda: 'Fina y blanda, unida con grapas.' },
+        tapaDura: { nombre: 'Libro de tapa dura', ayuda: 'Gruesa, con tapas duras.' },
+        vista: 'Así se verá en el estante',
+        letrero: 'Revistas',
+        medida: 'Si haces tú las páginas: {w} × {h} píxeles cada una.'
+      },
       /* El Taller (panel/dev/Taller.js): escribir un libro como en Word y diseñar paginas como en Canva */
       taller: {
         sinBase: 'El Taller aún no está conectado. Pruébalo en modo demo.',
@@ -253,7 +265,7 @@ export const PORTAL_TEXTOS = {
         /* Compartir con un enlace privado (panel/dev/taller/Publicar.js) */
         compartir: 'Compartir', compartirTitulo: 'Compartir el libro', cpEdicionTitulo: 'El libro que verán',
         cpEdicionAyuda: 'Saca el PDF con «Hacer el PDF», guárdalo y súbelo aquí. Verán justo lo que sacaste. Al imprimir, apaga «Encabezados y pies de página».',
-        cpNinguna: 'Aún no hay un libro subido.', cpActual: 'Subido el {fecha} · {n} páginas', cpTapaDura: 'Con tapa dura', cpSubir: 'Subir el PDF', cpParar: 'Parar',
+        cpNinguna: 'Aún no hay un libro subido.', cpActual: 'Subido el {fecha} · {n} páginas', cpSubir: 'Subir el PDF', cpParar: 'Parar',
         cpMirando: 'Mirando el PDF…', cpMirandoPagina: 'Mirando la página {n} de {total}…', cpPagina: 'Preparando la página {n} de {total}…', cpGuardando: 'Subiendo…',
         cpListo: 'Listo. Ya puedes crear un enlace.', cpNoSube: 'No se subió. Arréglalo y vuelve a subirlo.', cpParando: 'Parando…', cpParado: 'Parado. No quedó nada a medias.',
         cpFalla: 'No se pudo subir. Revisa tu conexión y vuelve a intentar.',
@@ -271,18 +283,28 @@ export const PORTAL_TEXTOS = {
         rcEdicion: 'Se publica la edición del {fecha} · {n} páginas.', rcSinEdicion: 'Primero sube el PDF de una edición.',
         rcDireccion: 'Dirección del libro', rcDireccionAyuda: 'Será /es/recursos/#{id} (y /en/resources/#{id}). Una vez publicado, no cambia.',
         rcTituloCampo: 'Título en Recursos', rcCorte: 'El título era más largo (máximo 120): lo recorté. Puedes cambiarlo.',
-        rcTema: 'Tema', rcElige: 'Elige un tema', rcPasta: 'Pasta {pasta}. Sale de «Con tapa dura» de la edición.', rcPastaBlanda: 'blanda (revista)', rcPastaDura: 'dura',
+        rcTema: 'Tema', rcElige: 'Elige un tema',
+        /* «¿Cómo es tu libro?» (E3): el selector va en Compartir y en Publicar en Recursos; el de Developer-Mode está en dev.libros */
+        cpTipoAviso: 'El enlace privado usa esto desde tu próxima subida.',
+        cpTipoEspera: 'Espera, se está subiendo.', rcTipoEspera: 'Espera, se está publicando.', rcTipoSinPdf: 'Primero sube el PDF.',
+        rcTipoAyuda: 'Si lo cambias aquí, no hace falta subir el PDF otra vez.',
+        rcTipoListo: 'Listo. El estante cambiará esta madrugada (' + AJUSTES.hora + '). No hace falta subir el PDF otra vez.',
         rcPublicar: 'Publicar en Recursos', rcConfirmar: 'Sí, publicar',
         rcPublicoAviso: 'Recursos es público: cualquiera podrá bajar el PDF completo de «{id}». Pulsa otra vez para publicar.',
-        rcPublicando: 'Copiando el PDF…', rcListo: 'Publicado. La web se pone al día sola cada madrugada, hacia las 5:00 (hora de Colombia). Para verla antes, pulsa «Actualizar la web».',
-        rcReemplazado: 'Reemplazado. La web se pone al día sola cada madrugada, hacia las 5:00 (hora de Colombia). Para verla antes, pulsa «Actualizar la web».',
+        rcPublicando: 'Copiando el PDF…', rcListo: 'Publicado. La web se pone al día sola cada madrugada, ' + AJUSTES.madrugada + '. Para verla antes, pulsa «Actualizar la web».',
+        rcReemplazado: 'Reemplazado. La web se pone al día sola cada madrugada, ' + AJUSTES.madrugada + '. Para verla antes, pulsa «Actualizar la web».',
         rcYa: 'Ya está en Recursos como «{id}» ({estado}).', rcEstadoPublicado: 'publicado', rcEstadoFuera: 'quitado',
         rcQuitar: 'Quitar de Recursos', rcQuitarSeguro: 'Otra vez: se corta la descarga del PDF ya',
-        rcQuitado: 'Quitado. La descarga del PDF se cortó ya. El libro sale de la web en la próxima madrugada, hacia las 5:00 (hora de Colombia). Para quitarlo antes, pulsa «Actualizar la web».',
+        rcQuitado: 'Quitado. La descarga del PDF se cortó ya. El libro sale de la web en la próxima madrugada, ' + AJUSTES.madrugada + '. Para quitarlo antes, pulsa «Actualizar la web».',
         rcIdNoValido: 'Esa dirección no sirve: una palabra en minúsculas, sin espacios ni guiones, que empiece por una letra (y que no sea una reservada).',
         rcIdCambia: 'Este libro ya está en Recursos con otra dirección, y no cambia.', rcIdOcupado: 'Esa dirección ya la usa otro libro de Recursos.',
         rcTemaFalta: 'Elige un tema.', rcTituloFalta: 'Escribe el título.', rcFalla: 'No se pudo publicar. Revisa tu conexión y vuelve a intentar.',
-        rcHayBorrador: 'Este libro tiene un borrador pendiente en Developer-Mode → Libros. Publícalo o descártalo allí primero: aquí no se pisa en silencio.',
+        rcHayBorrador: 'Este libro tiene cambios sin publicar en Developer-Mode → Recursos. Ábrelo allí y pulsa «Publicar los cambios» o «Descartar los cambios». Después vuelve aquí y publica el PDF. Se pide así para que el PDF nuevo no se pierda.',
+        rcHayBorradorAntes: 'Este libro tiene cambios sin publicar en Developer-Mode → Recursos. Hasta que los publiques o los descartes allí, aquí no se puede cambiar el PDF.',
+        rcSoloPdf: 'Desde aquí solo cambia el PDF. El título, el subtítulo, el estante y «Sobre este libro» se cambian en Developer-Mode → Recursos.',
+        rcEditar: 'Editar cómo se ve en Recursos →',
+        rcLomoFallo: 'El PDF ya está, pero la imagen del lomo no se pudo copiar. Vuelve a publicar más tarde.',
+        rcLomoCopiado: 'La imagen del lomo también llegó.',
         rcEdicionNueva: 'Hay una edición más nueva que la que ibas a publicar. Mira la lista y vuelve a intentar.',
         rcLibroNoPasa: 'Recursos no acepta este libro. Revisa el título, el tema y la dirección.',
         borrarRecursos: 'Este libro está en Recursos como «{id}». Borrarlo NO lo quita de Recursos: es una copia aparte. Para quitarlo, usa «Quitar de Recursos» en «Compartir» antes de borrar.',
@@ -306,9 +328,10 @@ export const PORTAL_TEXTOS = {
         cpFijoSinEdicion: 'No abre hasta que subas un PDF.', cpEspera: 'Espera un momento…',
         /* «Actualizar también Recursos» (R2, contenido/taller/ActualizarRecursos.js): solo si el libro ya está en Recursos */
         cpRecursosActualizar: 'Actualizar también Recursos (lo ve todo el mundo)', cpRecursosActualizando: 'Poniendo al día Recursos…',
-        cpRecursosListo: 'Listo. El enlace privado ya lo tiene. Recursos se pone al día solo en la madrugada, hacia las 5:00 (hora de Colombia), o ya mismo con «Actualizar la web».',
+        cpRecursosListo: 'Listo. El enlace privado ya lo tiene. Recursos se pone al día solo en la madrugada, ' + AJUSTES.madrugada + ', o ya mismo con «Actualizar la web».',
         cpRecursosFalla: 'El enlace privado ya está al día. Recursos no se pudo actualizar.', cpRecursosReintentar: 'Reintentar',
         cpRecursosNoLeo: 'No pude ver cómo está el libro en Recursos, así que no lo toqué.',
+        cpLomoFallo: 'La imagen del lomo no se pudo copiar a Recursos.',
         cpRecursosQuitado: 'Este libro está quitado de Recursos. Para ponerlo otra vez, usa «Publicar en Recursos».',
         cpQuitarUltimaFijo: 'Otra vez: el enlace mostrará la anterior', cpQuitarUnicaFijo: 'Otra vez: el enlace no abrirá hasta otra subida',
         indiceDespues: 'Poner el contenido después de esta hoja', indiceAlFinal: 'Al final del libro',
@@ -449,7 +472,7 @@ export const PORTAL_TEXTOS = {
         aperturaRotulo: 'Al abrir un enlace a una página', aperturaPregunta: '¿Cuánto se ve la portada?', aperturaDirecto: 'Directo', aperturaSegundos: '{n} s',
         aperturaAyuda: 'Si el enlace dice «abre en la página 5», la portada se ve este tiempo y luego el libro viaja. En «Directo» abre ya en esa página. Se aplica cuando vuelvas a subir el PDF.',
         aperturaAviso: 'Guardado. Vuelve a subir el PDF para que los enlaces lo usen.',
-        fichaRotulo: 'Ficha del libro', fichaAyuda: 'Lo que lee quien abre el libro y toca «Sobre este libro».', fichaEscribir: 'Escribir la ficha', fichaEditar: 'Cambiar la ficha',
+        fichaRotulo: 'Ficha del libro', fichaAyuda: 'Lo que lee quien abre el libro y toca «Sobre este libro». Después de publicar en Recursos, lo que se ve en Recursos se cambia en Developer-Mode → Recursos.', fichaEscribir: 'Escribir la ficha', fichaEditar: 'Cambiar la ficha',
         fichaVacia: 'Aún no tiene ficha.', fichaLlena: 'Ya tiene ficha.', fichaTitulo: 'Ficha del libro', fichaSobre: 'Escríbela en el idioma del libro. Todo es opcional.',
         fichaResumen: 'Resumen', fichaResumenAyuda: 'De qué trata, en pocas líneas.', fichaTema: 'Tema', fichaTemaEj: 'Ej.: Teología', fichaClaves: 'Lo que encontrarás', fichaClavesAyuda: 'Hasta 5 líneas cortas.',
         fichaClave: 'Línea {n}', fichaPara: 'Para quién', fichaParaEj: 'Ej.: Para quien empieza a leer la Biblia', fichaCuenta: '{n} de {max}',
@@ -688,9 +711,25 @@ export const PORTAL_TEXTOS = {
       },
       /* Developer-Mode: los editores de Libros y de Sobre el camino (panel/dev/*.js) */
       dev: {
+        /* «Actualizar la web» (E2): una linea, cinco pasos cortos y un estado. La hora y el enlace salen de data/ajustes.js */
         actualizar: {
           titulo: 'Actualizar la web',
-          linea: 'La web se pone al día sola cada madrugada, hacia las 5:00 (hora de Colombia). Para verlo antes, pulsa el botón: se abre GitHub. Allí pulsa «Run workflow» y en unos minutos está.',
+          linea: 'No hace falta: la web se pone al día sola cada madrugada, ' + AJUSTES.madrugada + '. Esto es solo para verlo ya.',
+          pasosTitulo: 'Para verlo ya',
+          pasos: [
+            'Se abre GitHub (si te lo pide, entra con tu cuenta).',
+            'A la derecha, pulsa el botón gris «Run workflow».',
+            'Deja sin marcar la casilla que aparece.',
+            'Pulsa el botón verde «Run workflow».',
+            'Espera el círculo verde (unos 3 minutos) y recarga la web.'
+          ],
+          /* «¿Ya está en la web?»: lo dice el panel comparando lo publicado con lo que lleva la web */
+          estado: {
+            cargando: 'Mirando si ya está en la web…',
+            ya: 'Todo lo que publicaste ya está en la web.',
+            madrugada: 'Hay cambios que se verán esta madrugada, ' + AJUSTES.hora + '. Si los quieres ya, sigue los pasos.',
+            nose: 'No pude comprobarlo ahora.'
+          },
           boton: 'Actualizar la web'
         },
         /* Lo que dice cada fila de la lista (contenido/Repositorio.js → Entrada.estado) */
@@ -711,8 +750,8 @@ export const PORTAL_TEXTOS = {
         borrarSeguro: 'Pulsa otra vez para borrar',
         guardado: 'Borrador guardado. La web no cambia hasta que lo publiques.',
         guardadoCambios: 'Borrador guardado. La web sigue con lo publicado hasta que vuelvas a publicar.',
-        publicado: 'Publicado. La web se pone al día sola cada madrugada, hacia las 5:00 (hora de Colombia). Para verlo antes, pulsa «Actualizar la web».',
-        despublicado: 'Ya no está publicado. Sale de la web en la próxima madrugada, hacia las 5:00 (hora de Colombia). Para quitarlo antes, pulsa «Actualizar la web».',
+        publicado: 'Publicado. La web se pone al día sola cada madrugada, ' + AJUSTES.madrugada + '. Para verlo antes, pulsa «Actualizar la web».',
+        despublicado: 'Ya no está publicado. Sale de la web en la próxima madrugada, ' + AJUSTES.madrugada + '. Para quitarlo antes, pulsa «Actualizar la web».',
         descartado: 'Cambios descartados. Queda lo publicado.',
         borrado: 'Borrado.',
         /* Los formularios van por pasos (data/portal/etapas.js); el ultimo es «Revisar» */
@@ -720,7 +759,7 @@ export const PORTAL_TEXTOS = {
         pasoDe: 'Paso {n} de {total}: ',
         conError: 'tiene algo que revisar',
         etapas: {
-          basico: 'Lo básico', pdf: 'El PDF', lomo: 'El lomo', idiomas: 'Idiomas', revisar: 'Revisar',
+          basico: 'Lo básico', aspecto: 'Cómo se ve', ficha: 'Sobre este libro', pdf: 'El PDF', lomo: 'El lomo', idiomas: 'Idiomas', revisar: 'Revisar',
           etapa: 'La etapa', imagenes: 'Imágenes', hice: 'Lo que hice', pagina: 'Su página'
         },
         revisar: {
@@ -737,8 +776,8 @@ export const PORTAL_TEXTOS = {
         enOtroIdioma: '{idioma}, bloque {n}: {texto}',
         subiendo: 'Subiendo los archivos…',
         idioma: 'Idioma en que está escrito',
-        nombreCorto: 'Nombre corto',
-        nombreCortoAyuda: 'Va en la dirección. Minúsculas y sin espacios. No cambia después.',
+        nombreCorto: 'Nombre en el enlace',
+        nombreCortoAyuda: 'Solo minúsculas, sin espacios. Después no se puede cambiar.',
         ningunArchivo: 'Ningún archivo elegido',
         etiquetas: 'Etiquetas',
         etiquetasAyuda: 'Las que quieras, separadas por comas.',
@@ -762,13 +801,15 @@ export const PORTAL_TEXTOS = {
           vacio: 'Todavía no hay libros del panel. Los de siempre siguen en la web.',
           titulo: 'Título',
           subtitulo: 'Subtítulo (opcional)',
-          tema: 'Tema',
-          tipo: 'Tipo',
-          tipos: { 'tapa-dura': 'Tapa dura', revista: 'Revista', comic: 'Cómic' },
-          tipoAyuda: 'La portada es la primera página del PDF. Cada página, de este tamaño:',
+          tema: 'En qué estante va',
+          tipoListo: 'Listo. El estante cambiará esta madrugada (' + AJUSTES.hora + '). No hace falta subir el PDF otra vez.',
           pdf: 'El PDF',
           elegirPdf: 'Elegir el PDF',
-          elegirLomo: 'Elegir el PNG',
+          elegirLomo: 'Elegir la imagen del lomo',
+          /* Solo en «Revisar» del editor de Recursos: lo que el libro lleva puesto para el buscador y el aviso de otro idioma */
+          etiquetas: 'Palabras para encontrarlo',
+          otraVersion: 'Añadir el PDF en otro idioma',
+          otraVersionTitulo: 'PDF en otro idioma',
           pdfAyuda: 'Hasta 50 MB.',
           pdfYa: 'Ya tiene PDF. Elige otro solo si quieres cambiarlo.',
           grosor: 'Grosor del lomo',
@@ -776,6 +817,21 @@ export const PORTAL_TEXTOS = {
           grosorAuto: 'Sale de las páginas del PDF.',
           lomo: 'Lomo dibujado (opcional)',
           lomoAyuda: 'PNG, lleno de borde a borde: sin sombra, marco ni transparencia. Si no subes uno, se dibuja solo.',
+          /* «Revisar»: lo que se puso en cada paso, en lugar de «Listo.» */
+          resumenBasico: '{titulo} · estante {tema} · {ruta}',
+          resumenAspecto: '{tipo} · {grosor} · {lomo}',
+          resumenAspectoAuto: 'grosor automático',
+          resumenGrosor: 'grosor {g}',
+          resumenLomoImagen: 'lomo con su imagen',
+          resumenLomoAuto: 'lomo dibujado solo',
+          resumenPdfPuesto: 'Tiene su PDF',
+          resumenPdfElegido: 'PDF: {archivo}',
+          resumenOtrosIdiomas: 'también en {idiomas}',
+          resumenSinFicha: 'Sin ficha por ahora.',
+          resumenSinTitulo: 'Sin título todavía',
+          faltaParaPublicar: 'Falta {campos} para publicar.',
+          revisaParaPublicar: 'Revisa {campos} para publicar.',
+          lomoDelTaller: 'Si en el Taller le pusiste una imagen de lomo, llega sola cuando publicas el PDF. El que subas aquí manda. Si la quitas en el Taller, en Recursos sigue: para quitarla de Recursos, cámbiala aquí.',
           lomoMide: 'Mide {w} × {h} px. Está bien.',
           lomoMal: 'Mide {w} × {h} px. Un lomo {grosor} mide {ew} × {eh} px (o el doble).',
           lomoMalAuto: 'Mide {w} × {h} px. Un lomo mide 240, 300 o 375 × 1200 px (fino, medio o grueso; o el doble).',
@@ -788,6 +844,47 @@ export const PORTAL_TEXTOS = {
           lomoGrande: 'La imagen es demasiado grande (más de 12 000 px de lado). Prueba con una más chica.',
           tono: 'Color del lomo dibujado',
           tonoAuto: 'Automático',
+          /* Debajo de cada campo: dónde lo ve quien visita Recursos (E4a). Una frase, sin jerga. */
+          dondeRotulo: 'Dónde se ve:',
+          donde: {
+            idiomaOriginal: 'en el aviso de idioma de la página del libro.',
+            titulo: 'en el lomo del estante, arriba del libro abierto y en el buscador.',
+            subtitulo: 'junto al título, arriba del libro abierto, y en el buscador.',
+            seccion: 'en el estante donde se pone el libro, y en el buscador.',
+            tipo: 'en el estante: su forma, su tamaño y el sitio donde se pone.',
+            grosor: 'en lo ancho que es el lomo en el estante.',
+            lomo: 'en el lomo del estante. Si no subes uno, se dibuja solo.',
+            tono: 'en el color del lomo dibujado del estante.',
+            resumen: 'en «Sobre este libro», que se abre con la ⓘ junto al título del libro abierto.',
+            fichaTema: 'en «Sobre este libro», en la etiquetita bajo el título. Si lo dejas vacío, sale el estante.',
+            claves: 'en «Sobre este libro», bajo «Lo que encontrarás».',
+            paraQuien: 'en «Sobre este libro», bajo «Para quién».',
+            etiquetas: 'en el buscador de Recursos. No se ven escritas.',
+            pdf: 'en el libro abierto: es lo que se lee y lo que se baja.',
+            versiones: 'en el libro, cuando alguien lo mira en ese idioma.'
+          },
+          /* El paso «Sobre este libro»: la ficha que se abre con la ⓘ (la misma que se escribe en el Taller) */
+          fichaLinea: 'Lo que lee quien abre «Sobre este libro». Todo es opcional. Se escribe en el idioma del libro.',
+          fichaResumen: 'Resumen',
+          fichaResumenAyuda: 'De qué trata, en pocas líneas.',
+          fichaTema: 'Tema, en pocas palabras',
+          fichaTemaEj: 'Ej.: Teología',
+          fichaClaves: 'Lo que encontrarás',
+          fichaClavesAyuda: 'Hasta 5 líneas cortas.',
+          fichaClave: 'Línea {n}',
+          fichaPara: 'Para quién',
+          fichaParaEj: 'Ej.: Para quien empieza a leer la Biblia',
+          fichaOtrosIdiomas: 'Las fichas de los otros idiomas se quedan como están.',
+          /* El paso «Revisar»: el lomo en el estante */
+          vistaTitulo: 'Así se verá el lomo en el estante',
+          vistaAuto: 'Se dibuja solo, con el color y el título.',
+          vistaImagen: 'Con su imagen, de pie y recortada.',
+          vistaElegida: 'Con la imagen que elegiste. Se verá cuando publiques.',
+          vistaDelTaller: 'La imagen del lomo del Taller llega sola cuando publicas el PDF desde el Taller.',
+          vistaDelTallerPuesta: 'Con la imagen que vino del Taller, entera.',
+          vistaNoCargo: 'No pude abrir la imagen del lomo. Se verá en la web igualmente.',
+          vistaAlt: 'El lomo del libro, de pie en un estante.',
+          abrirOcupado: 'Tienes cambios sin guardar en este libro. Guárdalos o ciérralo, y vuelve a pulsar el enlace.',
           tonos: { ocre: 'Ocre', salvia: 'Salvia', pizarra: 'Pizarra', tierra: 'Tierra', niebla: 'Niebla', arena: 'Arena' }
         },
         camino: {

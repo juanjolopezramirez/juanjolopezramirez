@@ -4,8 +4,36 @@ import { deCanonica, rotulo, enlaceGateway } from '../biblia/referencias.js';
 import { tituloDeNota } from './notaEnPdf.js';
 
 export const VERSION_DE = Object.freeze({ es: 'rv1909', en: 'web' });
-export const NOMBRE_VERSION = Object.freeze({ rv1909: 'Reina-Valera 1909', web: 'World English Bible' });
+/* Las Biblias que se pueden leer en cada idioma del libro (lista blanca): la primera es la de por defecto (BES, la Sencillo) */
+export const VERSIONES_DE = Object.freeze({ es: Object.freeze(['bes', 'onbv', 'rv1909']), en: Object.freeze(['web']) });
+export const NOMBRE_VERSION = Object.freeze({
+  rv1909: 'Reina-Valera 1909',
+  web: 'World English Bible',
+  bes: 'La Biblia en Español Sencillo 2026',
+  onbv: 'Biblica® Open Nueva Biblia Viva™'
+});
+/* La Biblia que se lee por defecto en un idioma (BES en español; en ingles solo hay una) */
+export const versionPorDefecto = (idioma) => VERSIONES_DE[idioma === 'en' ? 'en' : 'es'][0];
+/* ¿Es una Biblia de ese idioma? Si no, la de por defecto */
+export const versionValida = (idioma, version) => (VERSIONES_DE[idioma === 'en' ? 'en' : 'es'].includes(version) ? version : versionPorDefecto(idioma));
+/* La del Taller y de lo que aun no elige quien lee: la Reina-Valera 1909 (es) o la WEB (en). La que elige el lector va en versionGuardada.js */
 export const versionDeIdioma = (idioma) => (idioma === 'en' ? 'web' : 'rv1909');
+
+/* La Nueva Biblia Viva es CC BY-SA 4.0 y pide dar el credito de Biblica junto al texto: la linea corta que va bajo cada pasaje en
+   esa version, con sus enlaces. El aviso completo esta en public/biblia/onbv/LICENCIA.txt. */
+export const ATRIBUCION = Object.freeze({
+  onbv: Object.freeze({
+    nombre: 'Biblica® Open Nueva Biblia Viva™',
+    derechos: '© 2006, 2008 Biblica, Inc.',
+    enlaces: Object.freeze([
+      Object.freeze({ t: 'CC BY-SA 4.0', href: 'https://creativecommons.org/licenses/by-sa/4.0' }),
+      Object.freeze({ t: 'biblica.com', href: 'https://www.biblica.com' }),
+      Object.freeze({ t: 'open.bible', href: 'https://open.bible' }),
+      /* El aviso completo (nota de marca y lista de cambios), en el propio sitio: su direccion se arma con la base de la pagina */
+      Object.freeze({ t: 'Aviso', ruta: 'biblia/onbv/LICENCIA.txt' })
+    ])
+  })
+});
 
 /* El final de una parte lleva un punto, salvo que ya cierre con uno (o con ? !) */
 const conPunto = (s) => (/[.?!…]$/.test(s) ? s : s + '.');

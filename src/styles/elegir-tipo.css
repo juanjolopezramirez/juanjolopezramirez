@@ -1,0 +1,116 @@
+/* «¿COMO ES TU LIBRO?» (E3): dos tarjetas grandes y un mini-estante. Lo usan Compartir, Publicar en Recursos y Developer-Mode
+   (components/portal/dev/ElegirTipo.astro). Solo usa los colores del portal: funciona dentro de la ventana del Taller y del editor.
+
+   Cada tarjeta es un radio de verdad: el circulo real esta escondido pero se alcanza con el teclado (flechas, Tab) y el foco se
+   dibuja en la tarjeta. La etiqueta se estira por toda la tarjeta, asi que se puede pulsar en cualquier sitio.
+
+   El mini-estante imita al de Recursos (styles/biblioteca.css): la revista, mas baja (88 %), mas fina y con grapas de metal, va
+   al FINAL de la fila; el libro de tapa dura va de pie, PRIMERO. No depende de ese CSS: las medidas vienen de
+   scripts/contenido/taller/TipoLibro.js → VISTA, puestas por ElegirTipo.astro. */
+
+.et { display: grid; gap: .7rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.et.et--caja { padding: .9rem 1rem 1rem; border: 1px solid var(--raya); border-radius: 14px; }
+.et.et--caja > legend { padding: 0 .35rem; }
+.et > legend.et__pregunta { padding: 0; margin: 0 0 .1rem; font-size: 1rem; font-weight: 600; line-height: 1.3; color: var(--tiza); }
+
+.et__tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: .6rem; }
+
+.et__tarjeta {
+  position: relative; display: grid; grid-template-rows: auto auto 1fr; justify-items: start; gap: .35rem;
+  padding: .8rem .9rem .85rem; min-height: 44px;
+  border: 1px solid var(--raya-fuerte); border-radius: 14px;
+  background: rgb(var(--luz) / .02);
+  transition: background-color .2s var(--ease), border-color .2s var(--ease);
+}
+.et__tarjeta:hover { background: rgb(var(--luz) / .05); }
+
+/* El circulo de verdad: escondido a la vista, vivo para el lector de pantalla y el teclado */
+.et .et__radio[type="radio"] {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1;
+}
+.et__marco { position: absolute; inset: -1px; border-radius: 14px; border: 2px solid transparent; pointer-events: none; transition: border-color .2s var(--ease); }
+.et__radio:checked ~ .et__marco { border-color: var(--prompt); }
+.et__radio:checked ~ .et__etiqueta .et__nombre::after { opacity: 1; transform: rotate(-45deg); }
+.et__radio:focus-visible ~ .et__marco { border-color: var(--prompt); outline: 2px solid var(--prompt); outline-offset: 3px; }
+.et__tarjeta:has(.et__radio:checked) { background: rgb(var(--luz) / .07); }
+
+.et__etiqueta { display: grid; justify-items: start; gap: .35rem; cursor: pointer; }
+.et__dibujo { display: block; width: 3.4rem; height: 3.4rem; color: var(--tiza-2); transition: color .2s var(--ease); }
+.et__dibujo svg { display: block; width: 100%; height: 100%; }
+.et__radio:checked ~ .et__etiqueta .et__dibujo { color: var(--prompt); }
+.et__nombre { display: inline-flex; align-items: center; gap: .4rem; font-size: .98rem; font-weight: 600; color: var(--tiza); }
+/* La marca de «esta es» (una palomita) para que no dependa solo del color */
+.et__nombre::after {
+  content: ""; width: .75rem; height: .4rem; margin-top: -.25rem;
+  border-left: 2.5px solid var(--prompt); border-bottom: 2.5px solid var(--prompt);
+  transform: rotate(-45deg) scale(.6); opacity: 0; transition: opacity .2s var(--ease), transform .2s var(--ease);
+}
+.et__ayuda { margin: 0; font-size: .84rem; line-height: 1.45; color: var(--tiza-2); }
+/* El tamaño de pagina: una sola linea, solo del tipo elegido */
+.et__medida { display: none; margin: 0; font-size: .82rem; line-height: 1.4; color: var(--tiza-2); font-variant-numeric: tabular-nums; }
+.et[data-tipo="revista"] .et__medida[data-para="revista"], .et[data-tipo="tapa-dura"] .et__medida[data-para="tapa-dura"] { display: block; }
+/* Por que no se puede cambiar ahora */
+.et__bloqueo { display: none; margin: 0; font-size: .84rem; line-height: 1.4; color: var(--tiza); font-weight: 600; }
+.et[data-bloqueado] .et__bloqueo:not(:empty) { display: block; }
+
+/* ---- El mini-estante: un lomo entre dos vecinos, a la medida del estante de Recursos ---- */
+.et__vista { display: grid; gap: .3rem; justify-items: start; }
+.et__vista-titulo { margin: 0; font-size: .8rem; color: var(--tiza-2); }
+.et__estante {
+  --et-alto: 6.5rem; --et-ancho: 1.75rem;
+  position: relative; display: flex; align-items: flex-end; gap: 2px;
+  height: var(--et-alto); padding: 0 .6rem; min-width: 7.5rem;
+  border-bottom: 5px solid #6e5a43; border-radius: 0 0 3px 3px;
+}
+.et__lomo { position: relative; display: block; flex: none; border-radius: 2px 2px 0 0; }
+.et__lomo--vecino { width: var(--et-ancho); height: 100%; background: linear-gradient(90deg, #4f5b63, #66737b 55%, #4a555c); }
+.et__lomo--vecino:nth-of-type(2) { height: 100%; background: linear-gradient(90deg, #5d4d63, #766487 55%, #56485b); }
+/* El tuyo: dorado (el color de lo que se elige), con su medida segun el tipo */
+.et__lomo--tuyo {
+  width: var(--et-ancho); height: 100%; order: 0;
+  background: linear-gradient(90deg, #a9822f, #d8b25a 55%, #9c7728);
+  outline: 1px solid rgb(var(--luz) / .35); outline-offset: 1px;
+}
+/* La grapa: dos marcas de metal, verticales, pegadas al canto (solo la revista) */
+.et__grapa { position: absolute; inset: 0; display: none; pointer-events: none; }
+.et__grapa::before, .et__grapa::after {
+  content: ""; position: absolute; left: 50%; width: 2px; height: 13%; margin-left: -1px; border-radius: 1px;
+  background: linear-gradient(90deg, #2c2f33, #8d939a, #2c2f33);
+}
+.et__grapa::before { top: 22%; }
+.et__grapa::after { bottom: 22%; }
+
+/* El sujetalibros de laton de la estanteria real: sostiene las revistas, justo antes de la primera (solo con «Revista») */
+.et__estante::before {
+  content: ""; display: none; order: 8; flex: none; align-self: flex-end; width: 4px; height: 62%; border-radius: 2px 2px 0 0;
+  background: linear-gradient(90deg, #8a6a2c, #e3bd66, #8a6a2c);
+}
+.et[data-tipo="revista"] .et__estante::before { display: block; }
+/* El letrero «Revistas», bajo el estante (solo con «Revista») */
+.et__letrero {
+  display: none; margin-top: .25rem; padding: .05rem .45rem; border-radius: 2px;
+  font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #2a2112;
+  background: linear-gradient(90deg, #a9822f, #e3bd66 50%, #a9822f);
+}
+.et[data-tipo="revista"] .et__letrero { display: inline-block; }
+
+.et[data-tipo="tapa-dura"] .et__lomo--tuyo { order: -1; height: calc(100% * var(--et-alto-tapa)); width: calc(var(--et-ancho) * var(--et-ancho-tapa)); }
+.et[data-tipo="revista"] .et__lomo--tuyo { order: 9; height: calc(100% * var(--et-alto-revista)); width: calc(var(--et-ancho) * var(--et-ancho-revista)); }
+.et[data-tipo="revista"] .et__grapa { display: block; }
+/* Sin ninguna tarjeta marcada: el hueco se dibuja a rayas y no dice nada */
+.et[data-tipo=""] .et__lomo--tuyo { background: none; outline: 1px dashed var(--raya-fuerte); }
+.et .et__lomo--tuyo { transition: height .25s var(--ease), width .25s var(--ease); }
+
+.et[data-bloqueado] .et__tarjeta { opacity: .7; }
+.et[data-bloqueado] .et__radio, .et[data-bloqueado] .et__etiqueta { cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .et__tarjeta, .et__marco, .et__dibujo, .et__nombre::after, .et .et__lomo--tuyo { transition: none; }
+}
+@media (forced-colors: active) {
+  .et__tarjeta { border: 1px solid CanvasText; }
+  .et__radio:checked ~ .et__marco { border-color: Highlight; }
+  .et__radio:focus-visible ~ .et__marco { outline-color: Highlight; }
+  .et__estante { border-bottom-color: CanvasText; }
+  .et__lomo { forced-color-adjust: none; }
+}

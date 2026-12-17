@@ -10,7 +10,8 @@
                                                                 «Publicar en Recursos» al abrirse: la fila de `biblioteca`)
          → { casilla: true, libroId, error: 'noLeo' }           hay libro, pero no se pudo leer su fila
      actualizarRecursos({ be, obraId, edicionId, lang, tituloEdicion, blando })
-         publica ESA edicion con publicarLibro (que exige que sea la ultima: si hay otra mas nueva, `edicionNueva`).
+         publica ESA edicion con publicarLibro (que exige que sea la ultima: si hay otra mas nueva, `edicionNueva`). El TIPO del libro
+         (revista / tapa dura) no cambia: se queda el que ya tiene en Recursos.
          Sin leer bien su fila no publica nada: { error: 'noLeo' | 'quitado' | 'sinLibro' }.
      resumenDeActualizar(r)
          → { ok, clave, detalle?, error?, reintentar }          que texto decir y si «Reintentar» tiene sentido
@@ -53,6 +54,8 @@ export async function actualizarRecursos({ be, obraId, edicionId, lang, tituloEd
   if (!d.libroId) return { error: 'sinLibro' };
   if (d.error) return { error: d.error };
   try {
+    /* Sin `tipo`: la casilla NO cambia el tipo de Recursos (publicarLibro conserva el que ya tiene). Para cambiarlo, el selector de
+       «Publicar en Recursos» o de Developer-Mode → Recursos (E3). */
     return await publicarLibro({ be, obraId, edicionId, libroId: d.libroId, lang, tema: d.tema, titulo: d.titulo, blando });
   } catch (e) {
     return { error: 'generico' };
@@ -77,7 +80,7 @@ export function resumenDeActualizar(r) {
    Un fallo se dice asi: lo que SI quedo hecho (el enlace privado) y despues lo que no, con su motivo si lo hay. */
 export function textoDeActualizar(res, r, tx, textoDe) {
   const poner = (t, n) => String(t || '').split('{n}').join(String(n));
-  if (res.ok) return tx[res.clave] + (r && r.sueltos ? ` ${poner(tx.cpSueltos, r.sueltos)}` : '');
+  if (res.ok) return tx[res.clave] + (r && r.sueltos ? ` ${poner(tx.cpSueltos, r.sueltos)}` : '') + (r && r.lomo === 'fallo' && tx.cpLomoFallo ? ` ${tx.cpLomoFallo}` : '');
   const motivo = res.detalle ? tx[res.detalle] : res.error && res.error !== 'generico' && typeof textoDe === 'function' ? textoDe(res.error) : '';
   return [tx[res.clave], motivo].filter(Boolean).join(' ');
 }

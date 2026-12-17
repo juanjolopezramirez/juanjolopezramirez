@@ -6,7 +6,7 @@
    fondo oscuro, tablas, la luz calida de la lampara, la sombra en la pared—
    sobre la pared dorada, que se pasan de lado como un carrusel. Una bahia por
    tema; cada una empieza por su cabecera (la placa de laton y el adorno del
-   tema) y sigue con los lomos en DOS tablas. Las revistas, en su revistero.
+   tema) y sigue con los lomos en DOS tablas. Las revistas, de pie en la misma fila tras un sujetalibros «Revistas».
 
    TODA LA SECCION CABE EN UNA PANTALLA. El alto de una tabla (--fila) lo pone
    scripts/estanteria.js segun el alto que queda, en pixeles ENTEROS (la tabla se
@@ -673,6 +673,8 @@ html[data-tema="oscuro"] .biblio { --e-hueco: #321e0e; --e-hueco-claro: #482c14;
 }
 .libro-item[data-grosor="fino"]   { --w: var(--w-fino); }
 .libro-item[data-grosor="grueso"] { --w: var(--w-grueso); }
+/* Las revistas: mas finas todavia (despues del grosor, que gana si empatan) */
+.libro-item[data-tipo="blando"] { --w: var(--w-revista); }
 /* NO TODOS LOS LIBROS MIDEN LO MISMO: unos pocos puntos por debajo (hasta un 7%),
    siempre los mismos y siempre apoyados en la tabla. `--k` solo cambia el alto del lomo. */
 .libro-item:nth-child(4n + 2) { --k: .95; }
@@ -734,7 +736,12 @@ html[data-tema="oscuro"] .biblio { --e-hueco: #321e0e; --e-hueco-claro: #482c14;
     linear-gradient(90deg, rgb(0 0 0 / .3), rgb(0 0 0 / .08) 16%, transparent 40%, transparent 72%, rgb(255 255 255 / .2) 94%, rgb(0 0 0 / .16));
 }
 .libro__lomo--hecho::after { opacity: .55; }
-.libro__foto { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill; }
+/* La imagen del lomo CUBRE su hueco, de pie, sin estirarse (E4a): uno dibujado a la medida del estante lo llena entero. */
+.libro__foto { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; object-position: center; }
+/* El lomo del Taller es mas fino que el hueco del estante: el libro ya tomo el ancho de su proporcion (Biblioteca.astro, --w en el <li>), y
+   la imagen se ve ENTERA. Si algo sobra a los lados, lo cubre el color del libro. Sirve igual para revista y tapa dura. */
+.libro__lomo--taller { padding: 0; background-color: var(--fondo, var(--pine)); }
+.libro__lomo--taller .libro__foto { object-fit: contain; }
 /* El lomo que se dibuja solo: la palabra arriba, el titulo girado debajo */
 .lomo__guion {
   flex: none; margin-bottom: 6px;
@@ -753,14 +760,17 @@ html[data-tema="oscuro"] .biblio { --e-hueco: #321e0e; --e-hueco-claro: #482c14;
 /* Si lleva pastilla de idioma, el titulo termina antes de ella y no por debajo */
 .libro__lomo:has(.lomo__marca) { padding-bottom: 27px; }
 /* Pasta blanda: la grapa, dos marcas cortas pegadas al canto de la izquierda */
-.lomo__grapa { position: absolute; inset: 0; pointer-events: none; }
+.lomo__grapa { position: absolute; inset: 0; pointer-events: none; z-index: 1; }   /* por encima del sombreado del lomo */
 .lomo__grapa::before, .lomo__grapa::after {
-  content: ""; position: absolute; left: 4px; width: 6px; height: 2px;
-  border-radius: 1px; background: currentColor; opacity: .55;
+  content: ""; position: absolute; left: 2px; width: 2px; height: 9px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, #77736a, #ece8df, #77736a);   /* una grapa de metal, vertical */
 }
 .lomo__grapa::before { top: 30%; }
 .lomo__grapa::after { bottom: 30%; }
 .libro-item[data-tipo="blando"] .libro__lomo { border-radius: 1px; }
+/* Una revista es mas baja que un libro de tapa dura (sigue cabiendo bajo --holgura: es mas corta, no mas alta) */
+.libro-item[data-tipo="blando"] .libro { height: calc(var(--lomo-h) * var(--k, 1) * .88); }
 /* La marca de idioma: ES / EN, cuando el libro esta en otro idioma que la pagina */
 .lomo__marca {
   position: absolute; left: 50%; bottom: 6px; translate: -50% 0;
@@ -781,40 +791,47 @@ html[data-tema="oscuro"] .biblio { --e-hueco: #321e0e; --e-hueco-claro: #482c14;
   pointer-events: none;
 }
 
-/* ---- El revistero: una caja baja de nogal con las revistas de pie ---- */
-.revistero {
-  position: relative; flex: none;
+/* ---- El separador de las revistas (E1, 2026-12-14): sin caja. Las revistas de pie en la misma fila, tras
+   un sujetalibros de laton que sostiene las revistas (la plancha toca la primera) y lleva su letrero «Revistas»
+   en el canto de la tabla, corriendo bajo ellas. Es de adorno (aria-hidden): cada revista dice que lo es.
+   El script lo pega siempre a la primera revista. El hueco queda solo a su izquierda. ---- */
+.bahia__separador {
+  position: relative; z-index: 1; flex: none;
   box-sizing: border-box;
-  height: var(--fila);
-  margin-inline-start: auto;
-  padding: var(--holgura) 6px calc(var(--pie) - var(--cara) / 2);
+  width: 1.75rem; height: var(--fila);
+  margin: 0; padding: 0;
+  pointer-events: none;
 }
-.revistero__libros {
-  position: relative; z-index: 1;
-  display: flex; align-items: flex-end; gap: 2px;
-  height: 100%; margin: 0; padding: 0; list-style: none;
+.bahia__separador::before {                 /* la plancha de pie del sujetalibros: toca la primera revista */
+  content: ""; position: absolute;
+  right: 1px;
+  bottom: calc(var(--pie) - var(--cara) / 2);
+  width: 9px; height: calc(var(--lomo-h) * .62);
+  border-radius: 1px 1px 0 0;
+  background: linear-gradient(90deg, var(--ring-700), var(--ring) 35%, var(--ring-300));   /* cara plana de una placa de canto, luz desde la derecha (no un cilindro) */
+  box-shadow: -4px 0 6px -3px rgb(0 0 0 / .55), inset 0 1px 0 rgb(255 244 214 / .7);
 }
-.revistero .libro-item { --w: var(--w-revista); --k: .97; width: max(var(--w), 24px); height: 100%; padding: 0; margin: 0; }
-.revistero .libro-item:nth-child(2) { --k: .95; }
-.revistero .libro-item:nth-child(3) { --k: .98; }
-.revistero .libro-item:nth-child(4) { --k: .96; }
-.revistero .libro-item::before { display: none; }
-.revistero::before {                        /* el fondo de la caja */
-  content: ""; position: absolute; z-index: 0; pointer-events: none;
-  left: 3px; right: 3px; bottom: calc(var(--pie) - var(--cara) / 2);
-  height: calc(var(--lomo-h) * .52);
-  background: linear-gradient(90deg, #2a180a, #4a2c14 60%, #5c3a1c);
-  border-radius: 2px 2px 0 0;
+.bahia__separador::after {                  /* su pie, tendido sobre la tabla y metido bajo la revista */
+  content: ""; position: absolute;
+  right: -12px;
+  bottom: calc(var(--pie) - var(--cara) / 2 - 1px);
+  width: 18px; height: 3px;
+  border-radius: 1px;
+  background: linear-gradient(180deg, var(--ring-300), var(--ring-700));
+  box-shadow: -3px 2px 4px -2px rgb(0 0 0 / .55);
 }
-.revistero::after {                         /* el frente, con su filo de laton */
-  content: ""; position: absolute; z-index: 2; pointer-events: none;
-  left: 0; right: 0; bottom: calc(var(--pie) - var(--cara) / 2);
-  height: calc(var(--lomo-h) * .4);
-  background:
-    linear-gradient(180deg, #F4E2B6 0, var(--ring) 1.5px, var(--ring-700) 4px, transparent 4px),
-    linear-gradient(90deg, #4a2c14, var(--s-marco) 35%, var(--s-marco-claro) 82%, #a5703c 94%, var(--s-marco));
-  border-radius: 2px 2px 0 0;
-  box-shadow: -8px 4px 10px -5px rgb(0 0 0 / .6), inset 0 -3px 4px -2px rgb(0 0 0 / .4);
+.bahia__separador-rotulo {                  /* el letrero: una ficha de hueso con filo de laton, como las placas, sobre el canto de la tabla */
+  position: absolute; left: calc(100% - 10px);
+  bottom: 1px;
+  box-sizing: border-box;
+  padding: 0 7px;
+  background-color: #F1EFE9;
+  background-image: var(--grano-claro, var(--grano));
+  background-size: var(--grano-tam) var(--grano-tam);
+  box-shadow: inset 0 0 0 2px var(--ring), inset 0 0 0 3px rgb(90 60 20 / .35);
+  font: 600 .72rem/15px var(--serif); letter-spacing: .01em;
+  color: var(--e-placa-tinta);
+  white-space: nowrap;
 }
 
 /* ---- La ola, sin JavaScript: el libro que se toca sube y los vecinos, menos.
@@ -823,10 +840,15 @@ html[data-tema="oscuro"] .biblio { --e-hueco: #321e0e; --e-hueco-claro: #482c14;
   .biblio:not(.con-ola) .libro-item:hover { --ola: 1; z-index: 3; }
   .biblio:not(.con-ola) .libro-item:hover + .libro-item,
   .biblio:not(.con-ola) .libro-item:has(+ .libro-item:hover) { --ola: .4; }
+  /* la ola cruza el separador de las revistas: el ultimo de tapa dura y la primera revista se contagian */
+  .biblio:not(.con-ola) .libro-item:hover + .bahia__separador + .libro-item,
+  .biblio:not(.con-ola) .libro-item:has(+ .bahia__separador + .libro-item:hover) { --ola: .4; }
 }
 .libro-item:has(:focus-visible) { --ola: 1; z-index: 3; }
 .libro-item:has(:focus-visible) + .libro-item,
 .libro-item:has(+ .libro-item :focus-visible) { --ola: .35; }
+.libro-item:has(:focus-visible) + .bahia__separador + .libro-item,
+.libro-item:has(+ .bahia__separador + .libro-item :focus-visible) { --ola: .35; }
 /* El toque en el telefono: el lomo se asoma un instante */
 .libro-item:active { --ola: .27; }
 .estanteria.is-arrastrando .libro-item { --ola: 0 !important; }
@@ -880,13 +902,17 @@ html[data-tema="oscuro"] .biblio { --e-hueco: #321e0e; --e-hueco-claro: #482c14;
   .libro { rotate: none; }
   /* Sin ola ni giro: solo el que se toca, y poco */
   .libro-item:has(:focus-visible) + .libro-item,
-  .libro-item:has(+ .libro-item :focus-visible) { --ola: 0; }
+  .libro-item:has(+ .libro-item :focus-visible),
+  .libro-item:has(:focus-visible) + .bahia__separador + .libro-item,
+  .libro-item:has(+ .bahia__separador + .libro-item :focus-visible) { --ola: 0; }
   .libro-item:has(:focus-visible) { --ola: .36; }
 }
 @media (prefers-reduced-motion: reduce) and (hover: hover) and (pointer: fine) {
   .libro-item:hover { --ola: .36; }
   .biblio:not(.con-ola) .libro-item:hover + .libro-item,
-  .biblio:not(.con-ola) .libro-item:has(+ .libro-item:hover) { --ola: 0; }
+  .biblio:not(.con-ola) .libro-item:has(+ .libro-item:hover),
+  .biblio:not(.con-ola) .libro-item:hover + .bahia__separador + .libro-item,
+  .biblio:not(.con-ola) .libro-item:has(+ .bahia__separador + .libro-item:hover) { --ola: 0; }
 }
 /* ALTO CONTRASTE (Windows, forced-colors). Los fondos se quitan: cada tabla se dibuja
    como una linea con el color del texto, la luz y el velo no se pintan y cada lomo y
@@ -894,8 +920,9 @@ html[data-tema="oscuro"] .biblio { --e-hueco: #321e0e; --e-hueco-claro: #482c14;
 @media (forced-colors: active) {
   .estanteria__luz, .estanteria__foco, .bahia__fila::after, .bahia__velo { display: none; }
   .bahia__mueble { border-color: CanvasText; border-image: none; background-image: none; }
-  .libro__lomo::after, .placa, .placa__carta, .letrero, .letrero__carta { background-image: none; }
-  .libro__lomo, .placa, .letrero, .temas__boton, .temas__panel, .temas__icono, .seguir { border: 1px solid CanvasText; }
+  .libro__lomo::after, .placa, .placa__carta, .letrero, .letrero__carta, .bahia__separador-rotulo { background-image: none; }
+  .bahia__separador::before, .bahia__separador::after { forced-color-adjust: none; }
+  .libro__lomo, .placa, .letrero, .bahia__separador-rotulo, .temas__boton, .temas__panel, .temas__icono, .seguir { border: 1px solid CanvasText; }
   .rotulo::before, .rotulo::after, .temas__icono { forced-color-adjust: none; }
   /* sin el rectangulo de boton del sistema: el adorno es un objeto, no una tecla */
   .adorno { forced-color-adjust: none; background: transparent; border: 0; }

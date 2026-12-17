@@ -440,7 +440,7 @@ const desdeDisco = () => {
   const traer = async (url, op) => {
     llamadas.push(url);
     llamadas.opciones = op;
-    const m = /\/biblia\/(rv1909|web)\/(\d\d-[0-9A-Z]{3}\.json)$/.exec(url);
+    const m = /\/biblia\/(rv1909|web|bes|onbv)\/(\d\d-[0-9A-Z]{3}\.json)$/.exec(url);
     if (!m) return { ok: false, status: 404, headers: new Map(), text: async () => '' };
     const cuerpo = fs.readFileSync(path.join(dirBiblia, m[1], m[2]), 'utf8');
     return { ok: true, status: 200, headers: new Map([['content-length', String(Buffer.byteLength(cuerpo))]]), text: async () => cuerpo };
@@ -456,7 +456,9 @@ await enOrden('rutaLibro: base con y sin barra, solo versiones permitidas', asyn
   assert.equal(rutaLibro('REV', 'web', '/sitio/'), '/sitio/biblia/web/66-REV.json');
   assert.equal(rutaLibro('JHN', 'kjv', '/'), null);
   assert.equal(rutaLibro('XXX', 'web', '/'), null);
-  assert.deepEqual(VERSIONES, ['rv1909', 'web']);
+  assert.deepEqual(VERSIONES, ['rv1909', 'web', 'bes', 'onbv']);
+  assert.equal(rutaLibro('JHN', 'bes', '/'), '/biblia/bes/43-JHN.json');
+  assert.equal(rutaLibro('JHN', 'onbv', '/x'), '/x/biblia/onbv/43-JHN.json');
 });
 await enOrden('base insegura → «/»; se pide sin seguir redirecciones', async () => {
   for (const b of ['//evil.com/', 'https://evil.com/', '/a/../', '..', '', null, 42, '/a b/', '/a?x=1', '\\\\evil', 'javascript:alert(1)']) {
@@ -596,18 +598,20 @@ const indices = {};
 for (const v of VERSIONES) indices[v] = JSON.parse(fs.readFileSync(path.join(dirBiblia, v, 'indice.json'), 'utf8'));
 const leerLibro = (v, l) => JSON.parse(fs.readFileSync(path.join(dirBiblia, v, `${String(l.n).padStart(2, '0')}-${l.usfm}.json`), 'utf8'));
 const OMITIDOS_WEB = ['LUK.17.36', 'ACT.8.37', 'ACT.15.34', 'ACT.24.7'];
+const OMITIDOS = { rv1909: [], web: OMITIDOS_WEB, bes: ['1SA.13.1'], onbv: [] };      // BES 1 Samuel 13:1 trae «***» (sin traducir): no es texto
+const NOMBRES = { rv1909: 'Santa Biblia — Reina-Valera 1909', web: 'World English Bible', bes: 'La Biblia en Español Sencillo 2026', onbv: 'Biblica® Open Nueva Biblia Viva™' };
 let crudo = 0, comprimido = 0, mayor = { archivo: '', bytes: 0 };
 for (const v of VERSIONES) {
   ok(`${v}: indice con nombre, licencia, fuente de eBible.org y sha256`, () => {
     const i = indices[v];
     assert.match(i.sha256, /^[0-9a-f]{64}$/);
-    assert.match(i.fuente.url, /^https:\/\/ebible\.org\/Scriptures\/(spaRV1909|eng-web)_vpl\.zip$/);
-    assert.match(i.licencia, /Public Domain|Dominio/);
-    assert.equal(i.nombre, v === 'web' ? 'World English Bible' : 'Santa Biblia — Reina-Valera 1909');
+    assert.match(i.fuente.url, /^https:\/\/ebible\.org\/Scriptures\/(spaRV1909|eng-web|spabes|spaonbv)_vpl\.zip$/);
+    assert.match(i.licencia, v === 'onbv' ? /CC BY-SA 4\.0/ : /Public Domain|Dominio/);
+    assert.equal(i.nombre, NOMBRES[v]);
     assert.equal(i.libros.length, 66);
   });
   ok(`${v}: 66 libros en orden, capitulos iguales a libros.js, versiculos dentro de versos.js`, () => {
-    const archivos = fs.readdirSync(path.join(dirBiblia, v)).filter((f) => f !== 'indice.json').sort();
+    const archivos = fs.readdirSync(path.join(dirBiblia, v)).filter((f) => f !== 'indice.json' && f !== 'LICENCIA.txt').sort();
     assert.equal(archivos.length, 66);
     LIBROS.forEach((l, k) => {
       const e = indices[v].libros[k];
@@ -635,17 +639,19 @@ for (const v of VERSIONES) {
         assert.ok(!/[<>\\{}|*~^`]|&[a-z#0-9]+;|\\[a-z]/i.test(t), `${l.usfm} ${i + 1}:${j + 1} trae marcas`);
         assert.equal(t, t.trim(), `${l.usfm} ${i + 1}:${j + 1} con espacios sobrantes`);
       }));
-      d.caps.forEach((c, i) => assert.notEqual(c.at(-1), '', `${l.usfm} ${i + 1} termina vacio`));
+      d.caps.forEach((c, i) => { if (!(d.p || []).some(([pc, , h]) => pc === i + 1 && h === c.length)) assert.notEqual(c.at(-1), '', `${l.usfm} ${i + 1} termina vacio`); });
     }
     assert.ok(Math.abs(total - 31100) <= 150, `${total} versiculos`);
-    assert.deepEqual(vacios, v === 'web' ? OMITIDOS_WEB : []);
-    assert.deepEqual(indices[v].omitidos, vacios);
+    /* Los «»  que solo continuan un puente (ONBV) no son omitidos */
+    const sinPuentes = vacios.filter((x) => { const [u, c, k] = x.split('.'); return !(leerLibro(v, libroDe(u)).p || []).some(([pc, a, b]) => pc === Number(c) && Number(k) > a && Number(k) <= b); });
+    assert.deepEqual(sinPuentes, OMITIDOS[v]);
+    assert.deepEqual(indices[v].omitidos, OMITIDOS[v]);
   });
 }
-ok('versos.js es el mayor de las dos versiones, capitulo a capitulo', () => {
+ok('versos.js es el mayor de las cuatro versiones, capitulo a capitulo', () => {
   for (const l of LIBROS) {
-    const a = indices.rv1909.libros[l.n - 1].caps, b = indices.web.libros[l.n - 1].caps;
-    assert.deepEqual(VERSOS[l.usfm], a.map((x, i) => Math.max(x, b[i])), l.usfm);
+    const todas = VERSIONES.map((v) => indices[v].libros[l.n - 1].caps);
+    assert.deepEqual(VERSOS[l.usfm], todas[0].map((_, i) => Math.max(...todas.map((x) => x[i]))), l.usfm);
   }
 });
 ok('la numeracion propia de la RV1909 se respeta (el gran pez: RV1909 Jonas 2:1 = WEB Jonas 1:17; Malaquias 4)', () => {
@@ -683,6 +689,146 @@ await enOrden('de la cita escrita al texto: «Lee Juan 3:16 hoy»', async () => 
   const [r] = leerReferencias('Lee Juan 3:16 hoy', { auto: true });
   const [v] = await cargarPasaje(r, 'rv1909', { fetch: traer });
   assert.match(v.t, /^Porque de tal manera amó Dios al mundo/);
+});
+
+
+console.log('\nBES, ONBV y los versiculos unidos (puentes)');
+const BES = (cita) => { const r = deCanonica(cita); return leerLibro('bes', libroDe(r.libro)).caps[r.cap - 1][r.v1 - 1]; };
+const ONBV = (cita) => { const r = deCanonica(cita); return leerLibro('onbv', libroDe(r.libro)).caps[r.cap - 1][r.v1 - 1]; };
+ok('las herramientas miran que la carpeta de descargas este FUERA del proyecto ANTES de crear nada (tambien una que aun no existe)', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const nueva = path.join(raiz, 'zz-prueba-descargas-' + process.pid, 'sub');
+  try {
+    for (const t of ['biblia.mjs', 'biblia-jesus.mjs']) {
+      const r = spawnSync(process.execPath, [path.join(raiz, 'tools', t), nueva], { encoding: 'utf8' });
+      assert.notEqual(r.status, 0, t);
+      assert.match(r.stdout + r.stderr, /no puede estar dentro del proyecto/, t);
+      assert.equal(fs.existsSync(path.dirname(nueva)), false, t + ' no crea la carpeta si esta dentro');
+    }
+  } finally { fs.rmSync(path.dirname(nueva), { recursive: true, force: true }); }
+  const j = fs.readFileSync(path.join(raiz, 'tools', 'biblia-jesus.mjs'), 'utf8');
+  assert.ok(j.indexOf("fallar('la carpeta de descargas no puede estar dentro del proyecto')") < j.indexOf('fs.mkdirSync(fuentes'));
+  assert.match(j, /if \(!zip\) console\.log\(`AVISO: la WEB esta congelada/, 'el aviso tambien va en el resumen final');
+});
+ok('licencias en indice.json: BES dominio publico 2026; ONBV CC BY-SA con la atribucion exacta de Biblica y sus cambios', () => {
+  assert.match(indices.bes.licencia, /Public Domain/);
+  assert.match(indices.bes.licencia, /Sencillo 2026/);
+  assert.equal(indices.bes.atribucion, undefined);
+  assert.equal(indices.bes.fuente.revisado, '2026-12-16');
+  assert.equal(indices.rv1909.fuente.revisado, '2026-12-16', 'su zip se vuelve a revisar el mismo dia que los nuevos');
+  assert.match(fs.readFileSync(path.join(raiz, 'tools', 'biblia.mjs'), 'utf8'), /revisado: '2026-12-16',\n    \/\* eBible\.org rehizo este zip/);
+  const o = indices.onbv;
+  assert.ok(o.atribucion.includes('Copyright © 2006, 2008 by Biblica, Inc.'));
+  assert.ok(o.atribucion.includes('“Biblica” es una marca registrada en la oficina de Patentes y Marcas de los Estados Unidos por Biblica, Inc. Usado con permiso.'));
+  assert.ok(o.atribucion.includes('The original Work by its copyright holders is available for free at www.biblica.com and open.bible.'));
+  assert.match(o.licencia, /creativecommons\.org\/licenses\/by-sa\/4\.0/);
+  assert.match(o.cambios, /ninguno en las palabras/);
+  for (const v of ['rv1909', 'web']) assert.equal(indices[v].atribucion, undefined, v);
+});
+ok('ONBV: public/biblia/onbv/LICENCIA.txt trae el aviso literal de Biblica, los enlaces y los cambios; la BES no lleva uno', () => {
+  const t = fs.readFileSync(path.join(dirBiblia, 'onbv', 'LICENCIA.txt'), 'utf8');
+  for (const frase of ['Biblica® Open Nueva Biblia Viva™', 'Copyright © 2006, 2008 by Biblica, Inc.',
+    '“Biblica” es una marca registrada en la oficina de Patentes y Marcas de los Estados Unidos por Biblica, Inc. Usado con permiso.',
+    '“Biblica” is a trademark registered in the United States Patent and Trademark Office by Biblica, Inc. Used with permission.',
+    'The original Work by its copyright holders is available for free at www.biblica.com and open.bible.',
+    'https://creativecommons.org/licenses/by-sa/4.0', 'https://open.bible', 'https://www.biblica.com', indices.onbv.cambios]) assert.ok(t.includes(frase), frase);
+  assert.ok(!fs.existsSync(path.join(dirBiblia, 'bes', 'LICENCIA.txt')));
+  assert.ok(!fs.existsSync(path.join(dirBiblia, 'rv1909', 'LICENCIA.txt')));
+});
+ok('BES: Juan 3:16 y 3:10; 1 Samuel 13:1 («***» sin traducir) queda vacio', () => {
+  assert.equal(BES('JHN.3.16'), 'Porque de tal manera amó Dios al mundo, que dio a su Hijo único, para que todo el que cree en él no se pierda, sino que tenga vida eterna.');
+  assert.equal(BES('JHN.3.10'), 'Jesús le respondió: ¿Tú eres maestro de Israel, y no sabes estas cosas?');
+  assert.equal(BES('1SA.13.1'), '');
+  assert.deepEqual(indices.bes.marcadores, ['1SA.13.1']);
+  assert.equal(indices.bes.puentes, undefined);
+});
+ok('ONBV: Juan 3:16 y 3:10 (rayas ― y comilla » del dialogo tal cual)', () => {
+  assert.equal(ONBV('JHN.3.16'), '»Dios amó tanto al mundo, que dio a su único Hijo, para que todo el que cree en él no se pierda, sino tenga vida eterna.');
+  assert.equal(ONBV('JHN.3.10'), 'Jesús le respondió una vez más: ―Tú eres maestro de Israel, ¿y no sabes estas cosas?');
+});
+ok('ONBV: 1147 puentes; el texto en el primero, los demas "" y anotados en p; los de indice.json suman lo mismo', () => {
+  let total = 0;
+  for (const l of LIBROS) {
+    const d = leerLibro('onbv', l);
+    for (const [c, a, b] of d.p || []) {
+      total++;
+      assert.ok(Number.isInteger(c) && a >= 1 && b > a && b <= d.caps[c - 1].length, `${l.usfm} ${c}:${a}-${b}`);
+      assert.notEqual(d.caps[c - 1][a - 1], '', `${l.usfm} ${c}:${a}`);
+      for (let k = a + 1; k <= b; k++) assert.equal(d.caps[c - 1][k - 1], '', `${l.usfm} ${c}:${k}`);
+    }
+  }
+  assert.equal(total, 1147);
+  assert.equal(indices.onbv.puentes, 1147);
+  for (const v of ['rv1909', 'web', 'bes']) for (const l of LIBROS) assert.equal(leerLibro(v, l).p, undefined, `${v} ${l.usfm}`);
+});
+ok('ONBV: un puente puede acabar el capitulo y esos "" finales se conservan (Genesis 15:19-21)', () => {
+  const g = leerLibro('onbv', libroDe('GEN'));
+  assert.ok(g.p.some(([c, a, b]) => c === 15 && a === 19 && b === 21));
+  assert.equal(g.caps[14].length, 21);
+  assert.equal(g.caps[14][20], '');
+  assert.equal(versosEn('GEN', 15, 'onbv'), 21);
+});
+ok('numeracion: BES y ONBV cuentan como las de hoy salvo Romanos 14 (23) y Romanos 16 (27); 3 Juan trae 15 en la ONBV', () => {
+  assert.equal(versosEn('ROM', 14, 'bes'), 23);
+  assert.equal(versosEn('ROM', 14, 'onbv'), 23);
+  assert.equal(versosEn('ROM', 14, 'web'), 26);
+  assert.equal(versosEn('ROM', 16, 'bes'), 27);
+  assert.equal(versosEn('ROM', 16, 'web'), 24);
+  assert.equal(versosEn('JON', 1, 'bes'), 17);
+  assert.equal(versosEn('JON', 1, 'onbv'), 17);
+  assert.equal(versosEn('JON', 1, 'rv1909'), 16);
+  assert.equal(versosEn('3JN', 1, 'onbv'), 15);
+  assert.equal(versosEn('3JN', 1, 'bes'), 14);
+  assert.equal(versosEn('3JN', 1, 'web'), 14);
+  assert.equal(versosEn('3JN', 1, 'kjv'), 0);
+});
+await enOrden('cargarPasaje en BES y ONBV (Juan 3:16)', async () => {
+  const { traer } = desdeDisco();
+  for (const v of ['bes', 'onbv']) {
+    vaciarMemoria();
+    const [x] = await cargarPasaje(JHN, v, { fetch: traer });
+    assert.deepEqual([x.cap, x.v, x.hasta], [3, 16, undefined], v);
+    assert.equal(x.t, v === 'bes' ? BES('JHN.3.16') : ONBV('JHN.3.16'));
+  }
+  assert.equal(await cargarPasaje(JHN, 'kjv', { fetch: traer }), null);
+});
+await enOrden('versiculos unidos: Genesis 1:11 trae hasta 12; pedir el 12 da el mismo (con v = 11); un rango no repite', async () => {
+  const { traer } = desdeDisco();
+  vaciarMemoria();
+  const g = (c) => cargarPasaje(deCanonica(c), 'onbv', { fetch: traer });
+  const uno = await g('GEN.1.11');
+  assert.equal(uno.length, 1);
+  assert.deepEqual([uno[0].cap, uno[0].v, uno[0].hasta], [1, 11, 12]);
+  assert.equal(uno[0].t, ONBV('GEN.1.11'));
+  const doce = await g('GEN.1.12');
+  assert.deepEqual(doce.map((x) => [x.v, x.hasta]), [[11, 12]]);
+  const rango = await g('GEN.1.10-13');
+  assert.deepEqual(rango.map((x) => [x.v, x.hasta]), [[10, undefined], [11, 12], [13, undefined]]);
+  const medio = await g('GEN.1.12-13');
+  assert.deepEqual(medio.map((x) => [x.v, x.hasta]), [[11, 12], [13, undefined]]);
+  const fin = await g('GEN.15.21');
+  assert.deepEqual(fin.map((x) => [x.cap, x.v, x.hasta]), [[15, 19, 21]]);
+  assert.ok(!(await g('GEN.1.10'))[0].hasta);
+  /* en otra version no hay puentes */
+  vaciarMemoria();
+  const bes = await cargarPasaje(deCanonica('GEN.1.11'), 'bes', { fetch: traer });
+  assert.equal(bes[0].hasta, undefined);
+  assert.equal(bes[0].v, 11);
+});
+await enOrden('libroValido: p opcional, pero bien formado (puentes dentro del capitulo; nada raro)', async () => {
+  const gen = leerLibro('onbv', libroDe('GEN'));
+  assert.equal(libroValido(gen, 'GEN'), true);
+  const con = (p) => ({ ...gen, p });
+  for (const malo of ['x', {}, [[1, 2]], [[1, 5, 4]], [[99, 1, 2]], [[1, 1, 999]], [[1.5, 1, 2]], [['1', 1, 2]], [[1, 0, 2]]]) assert.equal(libroValido(con(malo), 'GEN'), false, JSON.stringify(malo));
+  assert.equal(libroValido(con([]), 'GEN'), true);
+  /* los puentes van en orden (capitulo y luego versiculo) y sin tocarse: desordenados, repetidos o encimados, el libro se rechaza */
+  for (const malo of [[[1, 14, 15], [1, 11, 12]], [[2, 2, 3], [1, 11, 12]], [[1, 11, 12], [1, 11, 12]], [[1, 11, 13], [1, 12, 14]], [[1, 11, 12], [1, 12, 13]]]) assert.equal(libroValido(con(malo), 'GEN'), false, JSON.stringify(malo));
+  assert.equal(libroValido(con([[1, 11, 12], [1, 14, 15], [2, 11, 12]]), 'GEN'), true);
+  assert.equal(libroValido(con([[1, 11, 12], [1, 14, 15], [1, 17, 18]]), 'GEN'), true);
+  /* un puente cuyos versiculos siguientes traen texto es inconsistente */
+  const roto = JSON.parse(JSON.stringify(gen));
+  roto.caps[0][11] = 'texto';
+  assert.equal(libroValido(roto, 'GEN'), false);
 });
 
 console.log('\nel texto para leer (mostrar.js)');
@@ -730,6 +876,17 @@ ok('RV1909 entera: sin corchetes y ningun versiculo empieza en versalitas', () =
     }));
   }
 });
+ok('BES y ONBV intactas: mostrar.js no toca ni un caracter', () => {
+  for (const c of ['JHN.3.16', 'PSA.23.1', 'PSA.119.1', 'MAT.27.37', 'GEN.1.1', 'REV.19.16']) {
+    const r = deCanonica(c);
+    for (const v of ['bes', 'onbv']) {
+      const t = leerLibro(v, libroDe(r.libro)).caps[r.cap - 1][r.v1 - 1];
+      assert.equal(textoParaLeer(t, { version: v, libro: r.libro, cap: r.cap, v: r.v1 }), t, v + ' ' + c);
+    }
+  }
+  assert.equal(textoParaLeer('[x] EN el', { version: 'bes' }), '[x] EN el');
+  assert.equal(textoParaLeer('[x] EN el', { version: 'onbv' }), '[x] EN el');
+});
 ok('WEB intacta; vacio → «»', () => {
   assert.equal(leer('PSA.119.1', 'web'), WEB('PSA.119.1'));
   assert.equal(leer('MAT.27.37', 'web'), WEB('MAT.27.37'));
@@ -742,6 +899,7 @@ ok('WEB intacta; vacio → «»', () => {
 console.log('\nla herramienta (tools/biblia.mjs) y versos.js');
 ok('las huellas de las fuentes estan fijadas y coinciden con los indices', () => {
   const herramienta = fs.readFileSync(path.join(raiz, 'tools', 'biblia.mjs'), 'utf8');
+  assert.equal(VERSIONES.length, 4);
   for (const v of VERSIONES) assert.ok(herramienta.includes(`sha256: '${indices[v].sha256}'`), v);
   assert.match(herramienta, /hostname !== 'ebible\.org'/);
   assert.match(herramienta, /VERSO_MAX = 4000/);
@@ -768,7 +926,7 @@ ok('la compilacion copia public/biblia a dist/ (si hay dist/)', () => {
   if (!fs.existsSync(path.join(raiz, 'dist'))) { console.log('      (sin dist/: se salta; corre despues de `astro build`)'); return; }
   for (const v of VERSIONES) {
     assert.ok(fs.existsSync(path.join(d, v, 'indice.json')), v);
-    assert.equal(fs.readdirSync(path.join(d, v)).length, 67, v);
+    assert.equal(fs.readdirSync(path.join(d, v)).length, v === 'onbv' ? 68 : 67, v);       // la ONBV lleva ademas su LICENCIA.txt
   }
 });
 

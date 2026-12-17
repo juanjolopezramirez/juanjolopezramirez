@@ -96,14 +96,14 @@ export function nombreLibro(usfm, idioma = 'es', singular = false) {
   return en ? l.en : l.es;
 }
 
-/* Versiculos del capitulo `cap` (el mayor entre las dos versiones del sitio), o 0 si no existe. */
+/* Versiculos del capitulo `cap` (el mayor entre las cuatro versiones del sitio), o 0 si no existe. */
 export function versosDe(usfm, cap) {
   const l = libroDe(usfm);
   if (!l || !Number.isInteger(cap) || cap < 1 || cap > l.caps) return 0;
   return (VERSOS[usfm] && VERSOS[usfm][cap - 1]) || 0;
 }
 
-/* Versiculos del capitulo en UNA version ('rv1909' | 'web'); 0 si no existe o la version no es del sitio. */
+/* Versiculos del capitulo en UNA version ('rv1909' | 'web' | 'bes' | 'onbv'); 0 si no existe o la version no es del sitio. */
 export function versosEn(usfm, cap, version) {
   const max = versosDe(usfm, cap);
   if (!max || !Object.prototype.hasOwnProperty.call(MENOS, version)) return 0;

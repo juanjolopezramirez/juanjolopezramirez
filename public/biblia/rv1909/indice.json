@@ -6,9 +6,9 @@
   "url": "https://ebible.org/Scriptures/spaRV1909_vpl.zip",
   "detalles": "https://ebible.org/find/details.php?id=spaRV1909",
   "formato": "eBible.org VPL (texto biblico solamente)",
-  "revisado": "2026-11-20"
+  "revisado": "2026-12-16"
  },
- "sha256": "f0b20b2473b3ed30dcee584b2311b6a1db27b32e714f1a2b0e97d01ba179f284",
+ "sha256": "25dd7c6c6758ee8fe559668789a944a5a8a7e8a63ca3e4d177185b59d752eee6",
  "omitidos": [],
  "libros": [
   {

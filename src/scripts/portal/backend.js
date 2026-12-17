@@ -55,6 +55,7 @@
 
    y `contenido`, Developer-Mode (panel/dev/*.js):
      repositorio(Tipo)           listar · leer · guardar · publicar · borrar (src/scripts/contenido/Repositorio.js)
+     filasPublicadas()           { ok, filas: { biblioteca, casas, etapas: [{ id, editado }] } } | { error }  (para «¿Ya está en la web?»)
      subir(ruta, archivo)        { ok } | { error }  (archivos.js lo revisa antes: tipo, tope, ruta)
      descargar(ruta)             { ok, blob } | { error }  (una imagen ya subida, para enseñarla en el panel)
 

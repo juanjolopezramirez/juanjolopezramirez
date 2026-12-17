@@ -1,15 +1,26 @@
 ---
 /* «Actualizar la web»: lo publicado en el panel sale en la web cuando GitHub la vuelve a
-   armar (tools/traer-contenido.mjs). La web se arma SOLA cada madrugada, hacia las 5:00 de Colombia, y solo
+   armar (tools/traer-contenido.mjs). La web se arma SOLA cada madrugada (hora y enlace: data/ajustes.js) y solo
    si algo cambio (astro.yml → «revisar»). Para verlo antes, el boton lleva a la pagina de GitHub donde
    se pulsa «Run workflow» (decidido el 2026-10-27; un boton que lo haga solo, sin pasar
-   por GitHub, queda para despues). Abre en otra pestaña: el panel no se pierde. */
+   por GitHub, queda para despues). Abre en otra pestaña: el panel no se pierde.
+
+   E2 (2026-12-14): el dueño no sabia que hacer al llegar a GitHub. Ahora: una linea que dice que no hace falta,
+   «¿Ya esta en la web?» (panel/dev/EstadoWeb.js lo llena; sin JS queda su primera frase) y los pasos numerados. */
+import { AJUSTES } from '../../../data/ajustes.js';
+
 const { tx } = Astro.props;
-const URL_PUBLICAR ='https://github.com/juanjolopezramirez/juanjolopezramirez/actions/workflows/astro.yml';
 ---
 <div class="dev__actualizar">
   <p class="dev__actualizar-linea">{tx.linea}</p>
-  <a class="portal__boton portal__boton--suave dev__actualizar-boton" href={URL_PUBLICAR} target="_blank" rel="noopener noreferrer">
+  <p class="dev__actualizar-estado" data-estado-web data-estado="cargando" role="status" aria-live="polite">{tx.estado.cargando}</p>
+  <a class="portal__boton portal__boton--suave dev__actualizar-boton" href={AJUSTES.armadoUrl} target="_blank" rel="noopener noreferrer">
     {tx.boton}<span class="sr-only"> (GitHub)</span>
   </a>
+  <div class="dev__actualizar-pasos">
+    <p class="dev__actualizar-titulo">{tx.pasosTitulo}</p>
+    <ol class="dev__actualizar-lista">
+      {tx.pasos.map((paso) => <li>{paso}</li>)}
+    </ol>
+  </div>
 </div>

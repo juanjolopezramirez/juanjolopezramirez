@@ -239,9 +239,13 @@ export function fichaLibro(libro, pagina, datos, base) {
     dir: palabra ? palabra.dir ?? 'ltr' : null,
     portada: v.pdf ? `${base}books/${libro.id}/${v.cual}/01-900.jpg?v=${v.pdf.v}` : null,
     /* Solo los del panel: de donde viene (para el aviso «Traducción hecha con IA», Origen.astro) */
-    ...(libro.panel ? { panel: true, idiomaOriginal: libro.idiomaOriginal, ia: libro.ia || null } : {})
+    ...(libro.panel ? { panel: true, idiomaOriginal: libro.idiomaOriginal, ia: libro.ia || null, etiquetas: Array.isArray(libro.etiquetas) ? libro.etiquetas.filter((e) => typeof e === 'string') : [] } : {})
   };
 }
+
+/* Lo que busca el buscador de Recursos en un libro (`data-buscar`): su titulo, su linea, su palabra, su nombre corto, el nombre de su
+   tema (en el idioma de la pagina y en español) y, si es del panel, sus ETIQUETAS (E4a: antes no se usaban en ninguna parte). */
+export const indiceDeLibro = (f, nombresDeTema = []) => indexar([f.titulo, f.glosa, f.guion, f.id, ...(Array.isArray(nombresDeTema) ? nombresDeTema : []), ...(Array.isArray(f.etiquetas) ? f.etiquetas : [])]);
 
 /* ---- Las portadas sueltas ---------------------------------------------------
 
@@ -335,21 +339,28 @@ const TITULO_LARGO = 44;
 /* Mas letras que estas no caben en dos lineas de la placa de laton */
 const LEMA_LARGO = 70;
 
-/* ---- La estanteria: repartir los libros de un tema en bahias de DOS tablas ----
-   (scripts/estanteria.js lo llama al medir). `anchos` es lo que ocupa cada pieza de
-   la fila, en orden (la cabecera del tema, los lomos, el revistero); `util`, el ancho
-   de una tabla; `sigue`, lo que ocupa la placa sin adorno al principio de una bahia
-   de continuacion. Devuelve las bahias como listas de indices: la primera es la del
-   tema y las demas, las de «Más libros de este tema.». Una pieza que no cabe ni sola
-   en una tabla va sola en la suya (nunca se pierde ni se repite), y la que no cabe
-   junto a la placa de una bahia de continuacion empieza en la tabla de abajo. */
-export function repartirEnTablas(anchos, util, sigue = 0, tablas = 2) {
-  const lista = Array.isArray(anchos) ? anchos.map((w) => (Number.isFinite(w) && w > 0 ? w : 0)) : [];
+/* ---- La estanteria: repartir los libros de un tema en bahias de DOS tablas ---- */
+const sinAnchoRaro = (anchos) => (Array.isArray(anchos) ? anchos.map((w) => (Number.isFinite(w) && w > 0 ? w : 0)) : []);
+
+/* Une cada pieza pegada con la que le sigue: [{ w, indices }], en orden */
+function unirPegados(lista, pegados) {
+  const pega = new Set((Array.isArray(pegados) ? pegados : []).filter((i) => Number.isInteger(i) && i >= 0 && i < lista.length - 1));
+  const grupos = [];
+  for (let i = 0; i < lista.length; i++) {
+    const g = { w: lista[i], indices: [i] };
+    while (pega.has(i) && i + 1 < lista.length) { i++; g.w += lista[i]; g.indices.push(i); }
+    grupos.push(g);
+  }
+  return grupos;
+}
+
+/* El reparto sobre piezas ya unidas (`ws`): bahias de indices de pieza */
+function repartirPiezas(ws, util, sigue, tablas) {
   const ancho = Number.isFinite(util) && util > 0 ? util : Infinity;
   const margen = Number.isFinite(sigue) && sigue > 0 ? sigue : 0;
   const paginas = [[]];
   let tabla = 0, ocupado = 0;
-  lista.forEach((w, i) => {
+  ws.forEach((w, i) => {
     if (ocupado > 0 && ocupado + w > ancho) { tabla++; ocupado = 0; }
     if (tabla >= tablas) {
       paginas.push([]); tabla = 0; ocupado = margen;
@@ -360,6 +371,23 @@ export function repartirEnTablas(anchos, util, sigue = 0, tablas = 2) {
     ocupado += w;
   });
   return paginas;
+}
+
+/* Repartir los libros de un tema en bahias de DOS tablas (scripts/estanteria.js lo llama al medir). `anchos` es lo que ocupa cada pieza de
+   la fila, en orden (la cabecera del tema, los lomos y, entre los de tapa dura y las
+   revistas, el separador «Revistas»); `util`, el ancho
+   de una tabla; `sigue`, lo que ocupa la placa sin adorno al principio de una bahia
+   de continuacion. Devuelve las bahias como listas de indices: la primera es la del
+   tema y las demas, las de «Más libros de este tema.». Una pieza que no cabe ni sola
+   en una tabla va sola en la suya (nunca se pierde ni se repite), y la que no cabe
+   junto a la placa de una bahia de continuacion empieza en la tabla de abajo.
+   `pegados`: los indices de las piezas que van SIEMPRE con la siguiente en la misma
+   tabla (el separador de las revistas, que nunca puede quedar solo al final de una
+   tabla: baja con su primera revista). Los invalidos (fuera de rango, no enteros,
+   el ultimo) se ignoran. */
+export function repartirEnTablas(anchos, util, sigue = 0, tablas = 2, pegados = []) {
+  const grupos = unirPegados(sinAnchoRaro(anchos), pegados);
+  return repartirPiezas(grupos.map((g) => g.w), util, sigue, tablas).map((p) => p.flatMap((k) => grupos[k].indices));
 }
 
 /* ---- La estanteria: el resto de su cuenta, pura y con prueba (tools/test-biblioteca.mjs).
@@ -384,11 +412,11 @@ export function cabeEnUnaTabla(anchos, util, inicio = 0) {
 /* Las bahias de un tema: cuales piezas lleva cada una y si le basta UNA tabla (un mueble
    mas bajo, sin la tabla de abajo vacia) o necesita DOS. La primera es la del tema; las
    demas, las de «Más libros de este tema.». */
-export function repartirBahias(anchos, util, sigue = 0) {
-  const lista = Array.isArray(anchos) ? anchos : [];
-  return repartirEnTablas(lista, util, sigue, 2).map((indices, p) => ({
-    indices,
-    tablas: cabeEnUnaTabla(indices.map((i) => lista[i]), util, p > 0 ? sigue : 0) ? 1 : 2
+export function repartirBahias(anchos, util, sigue = 0, pegados = []) {
+  const grupos = unirPegados(sinAnchoRaro(anchos), pegados);
+  return repartirPiezas(grupos.map((g) => g.w), util, sigue, 2).map((p, n) => ({
+    indices: p.flatMap((k) => grupos[k].indices),
+    tablas: cabeEnUnaTabla(p.map((k) => grupos[k].w), util, n > 0 ? sigue : 0) ? 1 : 2
   }));
 }
 

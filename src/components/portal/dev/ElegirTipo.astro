@@ -1,0 +1,82 @@
+---
+/* «¿Como es tu libro?»: elegir entre Revista y Libro de tapa dura (etapa E3). Un solo componente para los tres sitios:
+   Compartir y Publicar en Recursos (Taller.astro) y Developer-Mode → Recursos → libro (EditorLibro.astro). La etapa E4 lo vuelve
+   a usar en «Como se ve».
+
+   Props
+     id        un nombre corto y unico en la pagina (cp, rc, lb): de el salen los id y el `name` de los radios
+     tx        los textos (data/portal/textos.js → panel.elegirTipo)
+     valor     el tipo con que sale marcado ('revista' | 'tapa-dura' | lo que ya tenga el libro, o '' para ninguno)
+     campo     (opcional) el `data-campo` del editor, para que marque el error en este grupo
+     clase     (opcional) clases extra para el grupo
+     sinVista  (opcional) true: no dibuja el estante de ejemplo (dos vecinos y uno). El editor de Recursos pinta ahi el lomo del libro de verdad
+     medidas   (opcional) { revista: { w, h }, 'tapa-dura': { w, h } }: si vienen, una sola linea bajo el estante dice el tamaño de
+               pagina del tipo elegido («Haz cada pagina de … de ancho y … de alto»)
+
+   Es un grupo de radios de verdad (fieldset + legend + input radio): se maneja con el teclado y con lector de pantalla. Todo el
+   dibujo es SVG propio, sin imagenes. El comportamiento (marcar, la vista previa, leer el valor) vive en
+   scripts/portal/panel/dev/ElegirTipo.js. */
+import '../../../styles/elegir-tipo.css';
+import { tipoVisible, VISTA } from '../../../scripts/contenido/taller/TipoLibro.js';
+
+const { id, tx, valor = '', campo, clase = '', medidas = {}, describedby, sinVista = false } = Astro.props;
+const medidaDe = (tipo) => (medidas[tipo] ? tx.medida.split('{w}').join(String(medidas[tipo].w)).split('{h}').join(String(medidas[tipo].h)) : '');
+const marcado = tipoVisible(valor);
+const tarjetas = [
+  { tipo: 'revista', t: tx.revista },
+  { tipo: 'tapa-dura', t: tx.tapaDura }
+];
+const v = VISTA;
+/* Proporciones sin unidad (0.88 = 88 %): el CSS las multiplica por la altura y el ancho del lomo de tapa dura */
+const vars = `--et-alto-revista:${v.revista.alto / 100};--et-ancho-revista:${v.revista.ancho / 100};--et-alto-tapa:${v['tapa-dura'].alto / 100};--et-ancho-tapa:${v['tapa-dura'].ancho / 100}`;
+---
+<fieldset class:list={['et', clase]} data-elegir-tipo={id} data-tipo={marcado} data-campo={campo} aria-describedby={describedby} style={vars}>
+  <legend class="et__pregunta">{tx.pregunta}</legend>
+  <div class="et__tarjetas">
+    {tarjetas.map(({ tipo, t }) => (
+      <div class="et__tarjeta">
+        <input class="et__radio" type="radio" id={`${id}-tipo-${tipo}`} name={`${id}-tipo`} value={tipo}
+               checked={marcado === tipo} aria-describedby={`${id}-tipo-${tipo}-d${medidaDe(tipo) ? ` ${id}-tipo-${tipo}-m` : ''}`} />
+        <span class="et__marco" aria-hidden="true"></span>
+        <label class="et__etiqueta" for={`${id}-tipo-${tipo}`}>
+          <span class="et__dibujo" aria-hidden="true">
+            {tipo === 'revista' ? (
+              <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                {/* una portada de revista: mas baja que el libro, cabecera gruesa, foto y un titular */}
+                <rect x="15" y="13" width="34" height="43" rx="1.5" />
+                <path d="M20 20h24" stroke-width="4.5" />
+                <rect x="20" y="27" width="24" height="17" rx="1" />
+                <path d="M20 50h15" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                {/* un libro de tapa dura: tapa gruesa, lomo redondeado y las hojas asomando por abajo */}
+                <path d="M16 8h31a3 3 0 0 1 3 3v39a3 3 0 0 1-3 3H16a4 4 0 0 1-4-4V12a4 4 0 0 1 4-4z" />
+                <path d="M12 49.5a4 4 0 0 1 4-4h34" />
+                <path d="M21 8v37.5" stroke-width="1.4" opacity=".5" />
+                <path d="M16 56h33" stroke-width="1.6" opacity=".5" />
+                <path d="M27 19h17M27 25h12" stroke-width="1.8" />
+              </svg>
+            )}
+          </span>
+          <span class="et__nombre">{t.nombre}</span>
+        </label>
+        <p class="et__ayuda" id={`${id}-tipo-${tipo}-d`}>{t.ayuda}</p>
+      </div>
+    ))}
+  </div>
+  {/* Si algo se esta haciendo, aqui se dice por que no se puede cambiar (ElegirTipo.js → bloquear(si, motivo)) */}
+  <p class="et__bloqueo" role="status"></p>
+  {/* La vista previa: un lomo entre dos vecinos, en un estante pequeño. Es de adorno: las tarjetas ya lo dicen con palabras. */}
+  {!sinVista && <div class="et__vista" aria-hidden="true">
+    <p class="et__vista-titulo">{tx.vista}</p>
+    <div class="et__estante">
+      <span class="et__lomo et__lomo--vecino"></span>
+      <span class="et__lomo et__lomo--vecino"></span>
+      <span class="et__lomo et__lomo--tuyo"><span class="et__grapa"></span></span>
+    </div>
+    <span class="et__letrero">{tx.letrero}</span>
+  </div>}
+  {/* El tamaño de pagina, solo del tipo elegido y solo si hace falta (el editor de libros) */}
+  {tarjetas.map(({ tipo }) => medidaDe(tipo) && <p class="et__medida" id={`${id}-tipo-${tipo}-m`} data-para={tipo}>{medidaDe(tipo)}</p>)}
+</fieldset>

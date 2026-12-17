@@ -2,7 +2,7 @@
    los pinta arriba; panel/dev/Asistente.js los recorre). El ultimo siempre es «Revisar»:
    ahi se ve que falta y se publica. Sus nombres, en textos.js → dev.etapas. */
 export const ETAPAS = {
-  libros: ['basico', 'pdf', 'lomo', 'idiomas', 'revisar'],
+  libros: ['basico', 'aspecto', 'ficha', 'pdf', 'revisar'],
   camino: ['etapa', 'idiomas', 'revisar'],
   casas: ['basico', 'imagenes', 'hice', 'idiomas', 'pagina', 'revisar']
 };

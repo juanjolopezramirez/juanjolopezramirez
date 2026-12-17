@@ -10,7 +10,7 @@ on:
     # Sirve para probar la revision sin esperar a las 5:00. Sin marcarla, «Run workflow» arma siempre.
     inputs:
       comprobar:
-        description: 'Solo comprobar: armar unicamente si cambio algo publicado'
+        description: 'Déjala sin marcar (solo para pruebas)'
         type: boolean
         default: false
   # Cada madrugada, 10:00 UTC = 5:00 en Bogota: recoge lo publicado desde el Taller, pero SOLO si algo
@@ -142,6 +142,7 @@ jobs:
           node tools/test-pasaje-interlineado.mjs
           node tools/test-guardar-obra.mjs
           node tools/test-biblia.mjs
+          node tools/test-version-biblia.mjs
           node tools/test-jesus.mjs
           node tools/test-trinidad.mjs
           node tools/test-consulta-voz.mjs
@@ -167,6 +168,7 @@ jobs:
           node tools/test-nota-area.mjs
           node tools/test-boveda.mjs
           node tools/test-huella.mjs
+          node tools/test-estado-web.mjs
 
       # Astro 7.4 pide Node 22.23.4 o mas; 24 es el que se probo en local.
       - name: Install, build, and upload Site

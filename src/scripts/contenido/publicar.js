@@ -67,8 +67,12 @@ export function archivosDeLibro(libro) {
     lista.push({ ruta: libro.pdf[l], destino: `books/${libro.id}.${l}.pdf`, ext: 'pdf' });
   }
   for (const [l, ruta] of Object.entries(libro.lomo)) {
-    const nombre = l === 'todos' ? `${libro.id}.png` : `${libro.id}.${l}.png`;
-    lista.push({ ruta, destino: `public/assets/lomos/${nombre}`, ext: 'png' });
+    /* El lomo que viene del Taller (E4a) baja con otro nombre, <id>.taller.png: data/lomos.js lo busca el ultimo y lo cubre sin
+       exigirle la forma de un lomo del estante (es el lomo del libro real: mas fino). Un lomo de Developer-Mode, como siempre. */
+    const delTaller = l === 'todos' && Libro.esLomoDelTaller(ruta, libro.id);
+    const nombre = delTaller ? `${libro.id}.taller.png` : l === 'todos' ? `${libro.id}.png` : `${libro.id}.${l}.png`;
+    /* `opcional`: la imagen del Taller es un adorno que llego sola; si no baja, el libro sale igual con su lomo dibujado (traer-contenido.mjs). */
+    lista.push({ ruta, destino: `public/assets/lomos/${nombre}`, ext: 'png', ...(delTaller ? { opcional: true } : {}) });
   }
   return lista;
 }

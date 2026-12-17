@@ -1,7 +1,8 @@
 /* QUIEN HABLA EN UNA CITA (puro). Lo usa el filtro «¿Quién habla?» del Índice (lector/indiceLector.js).
 
      vozEnRef({ libro, cap, v1, v2, cap2? }, 'dje') → { n, de }     n versiculos donde habla alguna de esas voces, de los `de` de la cita
-     vozEnRef(ref, q, 'rv1909')                                    la misma cuenta, con los numeros de la Reina-Valera 1909 (numeracion.js)
+     vozEnRef(ref, q, 'rv1909')                                    la misma cuenta, con los numeros de la Reina-Valera 1909 (numeracion.js);
+                                                                   'web', 'bes' y 'onbv' cuentan como las Biblias de hoy (numeraComoHoy)
      vocesEn('EXO', 3, 14) → 'd'                                   quienes hablan en UN versiculo
 
    Las voces son letras: d Dios, j Jesus, e el Espiritu Santo; varias se suman, y un versiculo donde hablan dos cuenta una vez.
@@ -10,7 +11,7 @@
 import { esDeJesus } from './rojo.js';
 import { versosDe, versosEn } from './libros.js';
 import { DIOS, ESPIRITU } from './trinidad.js';
-import { deHoy, numeracionDe } from './numeracion.js';
+import { deHoy, numeraComoHoy, numeracionDe } from './numeracion.js';
 
 export const VOCES = 'dje';
 /* Solo letras que son voces, una vez cada una y siempre en el mismo orden: 'jd' → 'dj' */
@@ -33,7 +34,7 @@ export function vocesEn(libro, cap, v, version) {
    (un enlace puede pedir «Mateo 1-28», y un libro traer miles) es una resta por capitulo, no mil busquedas */
 const sumas = new Map();
 function sumaDe(q, libro, cap, total, version) {
-  const k = q + libro + cap + (version === 'rv1909' ? 'r' : '');
+  const k = q + libro + cap + (numeraComoHoy(version) ? '' : 'r');
   let s = sumas.get(k);
   if (!s) {
     s = [0];
@@ -49,7 +50,7 @@ export function vozEnRef(ref, voces, biblia) {
   const version = numeracionDe(ref, biblia), ultimo = Number.isInteger(ref.cap2) ? ref.cap2 : ref.cap;
   for (let cap = ref.cap; cap <= ultimo; cap++) {
     /* El capitulo termina donde termina en la Biblia que se muestra (Job 40: 19 versiculos en la 1909, 24 en las de hoy) */
-    const total = version === 'rv1909' ? versosEn(ref.libro, cap, version) : versosDe(ref.libro, cap);
+    const total = numeraComoHoy(version) ? versosDe(ref.libro, cap) : versosEn(ref.libro, cap, version);
     if (!total) break;                      // un capitulo que no existe: no hay mas
     const a = cap === ref.cap && Number.isInteger(ref.v1) ? ref.v1 : 1;
     const b = cap === ultimo && Number.isInteger(ref.v2) ? Math.min(ref.v2, total) : total;

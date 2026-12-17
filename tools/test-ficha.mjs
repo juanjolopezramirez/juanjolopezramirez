@@ -220,23 +220,35 @@ await ok('publicarLibro: la ficha de la edicion pasa a Recursos en su idioma; si
 });
 await ok('Developer-Mode → Libros: guardar o publicar desde el editor NO borra la ficha (EditorLibro.leer la conserva)', async () => {
   const { EditorLibro } = await cargar('src/scripts/portal/panel/dev/EditorLibro.js');
+  const { camposDeFicha } = await cargar('src/scripts/contenido/FichaRecursos.js');
   const actual = new Libro({ id: 'milibro', idiomaOriginal: 'es', publicado: true, seccion: 'teologia', tipo: 'revista', titulo: { es: 'M' }, pdf: { es: 'libros/milibro/es.pdf' },
     ficha: { es: { tema: 'Amor', claves: ['Uno'] } } });
-  /* El formulario, como lo deja poner(): solo lo que leer() mira */
+  /* El formulario, como lo deja poner(): solo lo que leer() mira (E4a: la ficha vive en los campos del paso «Sobre este libro») */
   const campo = (value) => ({ value });
-  const form = {
-    elements: { idiomaOriginal: campo('es'), titulo: campo('M2'), subtitulo: campo(''), id: campo('milibro'), seccion: campo('teologia'), tono: campo(''), etiquetas: campo('') },
-    querySelector: (s) => (s.includes('tipo') ? { value: 'revista' } : null)
+  const formulario = () => {
+    const claves = Array.from({ length: 5 }, () => campo(''));
+    return {
+      elements: { idiomaOriginal: campo('es'), titulo: campo('M2'), subtitulo: campo(''), id: campo('milibro'), seccion: campo('teologia'), tono: campo(''), etiquetas: campo(''),
+        'ficha-resumen': campo(''), 'ficha-tema': campo(''), 'ficha-para': campo('') },
+      querySelector: () => null,
+      querySelectorAll: (q) => (q.includes('ficha-clave') ? claves : [])
+    };
   };
-  const editor = { actual, versiones: () => [] };
+  /* El editor falso usa los metodos REALES de la ficha y trae el selector de tipo (E3: this.tipo.valor) */
+  const nuevoEditor = (f, a) => ({ actual: a, versiones: () => [], form: f, tipo: { valor: 'revista' }, camposDeFicha: EditorLibro.prototype.camposDeFicha });
+  const form = formulario();
+  const editor = nuevoEditor(form, actual);
+  /* Como al abrir el libro: poner() llena los campos con la ficha del idioma original */
+  EditorLibro.prototype.ponerFicha.call(editor, camposDeFicha(actual.ficha, actual.idiomaOriginal));
   const datos = EditorLibro.prototype.leer.call(editor, form);
+  assert.equal(datos.tipo, 'revista');
   const otra = new Libro(datos);
   assert.ok(otra.validar().ok, JSON.stringify(otra.validar().errores));
   assert.deepEqual(otra.aFila().ficha, { es: { tema: 'Amor', claves: ['Uno'] } });
   assert.equal(otra.titulo.es, 'M2');
   datos.ficha.es.tema = 'cambiada';
   assert.equal(actual.ficha.es.tema, 'Amor', 'es una copia, no la misma');
-  assert.deepEqual(EditorLibro.prototype.leer.call({ actual: null, versiones: () => [] }, form).ficha, {}, 'un libro nuevo nace sin ficha');
+  assert.deepEqual((() => { const f = formulario(); return EditorLibro.prototype.leer.call(nuevoEditor(f, null), f).ficha; })(), {}, 'un libro nuevo nace sin ficha');
   /* El otro que escribe filas de biblioteca: publicarLibro parte de lo publicado (datos()), con su ficha */
   assert.deepEqual(actual.datos().ficha, { es: { tema: 'Amor', claves: ['Uno'] } });
 });

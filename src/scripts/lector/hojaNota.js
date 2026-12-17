@@ -3,13 +3,15 @@
    desde abajo como «Más»; de 820 px para arriba es una ficha de papel junto al muelle (base.css, «La nota»).
 
    Una definicion: la palabra, su descripcion y su fuente (APA). Cada una con la letra que eligio el autor, solo de la lista
-   fija de notaEnPdf.js (FUENTES_NOTA); nunca un estilo que venga en la nota. Una cita: el texto de la Biblia en la version
-   del idioma del libro (pasajeNota.js), su nombre, y la version que recomienda el autor con su enlace a Bible Gateway.
+   fija de notaEnPdf.js (FUENTES_NOTA); nunca un estilo que venga en la nota. Una cita: el texto de la Biblia en la version que
+   elige quien lee (en español: Sencillo, Viva o 1909; se queda guardada en este aparato, versionGuardada.js), su nombre, el credito de
+   Biblica bajo el pasaje si es la Viva (CC BY-SA lo pide), y la version que recomienda el autor con su enlace a Bible Gateway.
 
    Todo se escribe con textContent y nodos: nada de HTML a mano. Mientras esta abierta, lo de detras queda inerte (como
    «Más»); Escape la cierra (site.js lo pide por orden) y el foco vuelve a quien la abrio. */
 import { FUENTES_NOTA, fuenteValida, hojaDeFuente, pesoValido } from './notaEnPdf.js';
-import { referenciaAPA, rotuloDeCita, recomendada } from './notaTexto.js';
+import { NOMBRE_VERSION, VERSIONES_DE, referenciaAPA, rotuloDeCita, recomendada } from './notaTexto.js';
+import { guardarVersion, versionGuardada } from './versionGuardada.js';
 import { pasajeDeNota } from './pasajeNota.js';
 import { enlaceGateway } from '../biblia/referencias.js';
 import { coloresSobre } from './colorNota.js';
@@ -35,14 +37,14 @@ function icono(trazos) {
   return s;
 }
 /* Un enlace que sale del sitio: otra pestaña, sin decir de donde se viene */
-function fuera(href, texto, etiqueta) {
+function fuera(href, texto, etiqueta, conIcono = true) {
   const a = nodo('a', 'lector__nota-enlace', texto);
   a.href = href;
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
   a.referrerPolicy = 'no-referrer';
   if (etiqueta) a.setAttribute('aria-label', etiqueta);
-  a.appendChild(icono(['M8 16L16 8', 'M9.5 8H16v6.5']));
+  if (conIcono) a.appendChild(icono(['M8 16L16 8', 'M9.5 8H16v6.5']));
   return a;
 }
 
@@ -94,9 +96,11 @@ export const poner = (plantilla, hueco, valor) => plantilla.replace(hueco, () =>
 export function pintarVersos(caja, pasaje, tl, fv, peso) {
   const p = nodo('p', 'lector__nota-pasaje');
   ponerFuente(p, fv, peso);
-  pasaje.versos.forEach(({ cap, v, t, omitido, jesus }, i) => {
+  pasaje.versos.forEach(({ cap, v, hasta, t, omitido, jesus }, i) => {
     if (i) p.appendChild(document.createTextNode(' '));
-    const n = nodo('sup', 'lector__nota-v', pasaje.varios ? `${cap}:${v}` : String(v));
+    /* Un versiculo unido de la ONBV («11-12») lleva sus dos numeros y su texto una sola vez */
+    const num = hasta ? `${v}-${hasta}` : String(v);
+    const n = nodo('sup', 'lector__nota-v', pasaje.varios ? `${cap}:${num}` : num);
     p.appendChild(n);
     p.appendChild(document.createTextNode(' '));
     if (omitido) p.appendChild(nodo('span', 'lector__nota-omitido', tl('omitido')));
@@ -142,36 +146,91 @@ export function lineaRecomendada(nota, idioma, tl) {
   return p;
 }
 
+/* El credito que pide una version (la Nueva Biblia Viva: © Biblica, CC BY-SA 4.0), en una linea corta con sus enlaces */
+export function lineaAtribucion(atribucion, base = '/') {
+  const l = nodo('span', 'lector__nota-atrib', atribucion.derechos);
+  for (const e of atribucion.enlaces) { l.append(' · '); l.appendChild(fuera(e.ruta ? String(base || '/') + e.ruta : e.href, e.t, null, false)); }
+  return l;
+}
+
+/* Las pastillas para elegir la Biblia con que se lee la cita (solo si el idioma del libro tiene mas de una): botones de radio de
+   verdad, en un fieldset con su leyenda; el teclado (flechas, Tab) y el lector de pantalla los traen. El nombre completo de cada
+   una es su etiqueta accesible (empieza por lo que se ve: «Sencillo», «Viva», «1909»). `alElegir(id)`. Devuelve { campo, dice(id) }. */
+let grupos = 0;
+export function selectorDeVersion({ idioma, tl, actual, alElegir }) {
+  const n = ++grupos;
+  const campo = nodo('fieldset', 'lector__nota-version');
+  campo.appendChild(nodo('legend', 'lector__nota-version-t', tl('versionLeyenda')));
+  const fila = nodo('div', 'lector__nota-pastillas');
+  const dice = nodo('p', 'lector__nota-version-dice');
+  dice.id = 'lector-version-dice-' + n;
+  campo.setAttribute('aria-describedby', dice.id);
+  const ponerDice = (id) => { dice.textContent = tl('versionDe.' + id); };
+  for (const id of VERSIONES_DE[idioma === 'en' ? 'en' : 'es']) {
+    const etiqueta = nodo('label', 'lector__nota-pastilla');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'lector-version-' + n;
+    radio.value = id;
+    radio.checked = id === actual;
+    radio.setAttribute('aria-label', NOMBRE_VERSION[id]);
+    radio.addEventListener('change', () => { if (radio.checked) alElegir(id); });
+    etiqueta.title = NOMBRE_VERSION[id];
+    etiqueta.append(radio, nodo('span', 'lector__nota-pastilla-t', tl('version.' + id)));
+    fila.appendChild(etiqueta);
+  }
+  ponerDice(actual);
+  campo.append(fila, dice);
+  /* La frase de abajo cambia cuando llega el pasaje, no antes: `dice(id)` la pone */
+  return { campo, dice: ponerDice };
+}
+
 /* El texto de una cita en sus cajas (la hoja del lector y la pagina /nota/ hacen lo mismo): cargando, el pasaje con su
    version, las notas de «solo una parte» y «se ven los primeros» (o el pasaje completo en la version recomendada), «se
    numera distinto», o el error con «Intentar otra vez». `vigente()`: si ya no (se abrio otra nota), no pinta nada.
-   `foco`: a donde va el foco cuando el boton de reintentar desaparece (antes de quitarlo). */
+   `foco`: a donde va el foco cuando el boton de reintentar desaparece (antes de quitarlo).
+   En español, bajo el pasaje van las tres pastillas (Sencillo · Viva · 1909): al tocar una se guarda en este aparato y el pasaje se
+   pide otra vez en esa Biblia; el foco se queda en la pastilla. Si es la Viva, su credito va bajo el nombre. */
 export function llenarCita({ nota, idioma, tl, base, caja, estado, pie, extra, vigente = () => true, foco = null, alPasaje = null }) {
+  const lang = idioma === 'en' ? 'en' : 'es';
+  let version = versionGuardada(lang);
+  let corrida = 0;                       // una respuesta que llega tarde (se eligio otra Biblia) no pinta nada
+  const resto = nodo('div', 'lector__nota-resto');
+  const varias = VERSIONES_DE[lang].length > 1;
+  let selector = null;
   const traer = async () => {
-    caja.replaceChildren();
-    caja.setAttribute('aria-busy', 'true');
-    estado.replaceChildren(nodo('span', 'lector__nota-cargando', tl('cargandoCita')));
-    pie.textContent = '';
-    extra.replaceChildren();
+    const mia = ++corrida;
+    /* El pasaje de antes se queda (apagado) hasta que llegue el nuevo: la hoja no se encoge ni salta. «Buscando…» solo si no hay nada que mostrar */
+    const antes = caja.firstElementChild;
+    (antes || caja).setAttribute('aria-busy', 'true');
+    if (!antes) estado.replaceChildren(nodo('span', 'lector__nota-cargando', tl('cargandoCita')));
     let pasaje;
-    try { pasaje = await pasajeDeNota(nota, idioma, { base }); } catch (e) { pasaje = { estado: 'error' }; }
-    if (!vigente()) return;
+    try { pasaje = await pasajeDeNota(nota, idioma, { base, version }); } catch (e) { pasaje = { estado: 'error' }; }
+    if (!vigente() || mia !== corrida) return;
     caja.removeAttribute('aria-busy');
+    resto.replaceChildren();
+    if (selector) selector.dice(version);
     if (pasaje.estado === 'ok') {
       estado.textContent = '';
       pintarVersos(caja, pasaje, tl, nota.fv, nota.wd);
       if (alPasaje && caja.firstElementChild) alPasaje(caja.firstElementChild);
       pie.textContent = pasaje.nombre;
-      if (pasaje.parcial) extra.appendChild(nodo('p', 'lector__nota-aviso', tl('parcial')));
+      if (pasaje.atribucion) pie.appendChild(lineaAtribucion(pasaje.atribucion, base));
+      if (pasaje.parcial) resto.appendChild(nodo('p', 'lector__nota-aviso', tl('parcial')));
       if (pasaje.recortado) {
         /* El pasaje entero, en la version que recomienda el autor; sin ella, solo se dice que se ven los primeros */
         const href = nota.rv ? enlaceGateway(nota.r, nota.rv) : null;
-        extra.appendChild(href ? fuera(href, tl('completo'), poner(tl('enGateway'), '{v}', nota.rv))
+        resto.appendChild(href ? fuera(href, tl('completo'), poner(tl('enGateway'), '{v}', nota.rv))
           : nodo('p', 'lector__nota-aviso', poner(tl('primerosVersos'), '{n}', pasaje.versos.length)));
       }
     } else if (pasaje.estado === 'numeracion') {
-      estado.textContent = tl('numeracion');
+      caja.replaceChildren();
+      pie.textContent = '';
+      /* Con las pastillas a la vista, se dice que en esta Biblia el versiculo tiene otro numero */
+      estado.textContent = tl(varias ? 'numeracionOtra' : 'numeracion');
     } else {
+      caja.replaceChildren();
+      pie.textContent = '';
       const otra = boton('lector__nota-otra', tl('reintentar'), () => {
         /* El boton se va al volver a pedir: el foco no se queda en el vacio */
         if (foco && foco.isConnected) foco.focus({ preventScroll: true });
@@ -180,6 +239,13 @@ export function llenarCita({ nota, idioma, tl, base, caja, estado, pie, extra, v
       estado.replaceChildren(nodo('span', '', tl('citaNo') + ' '), otra);
     }
   };
+  /* Orden en la hoja: pasaje, nombre y credito, avisos del pasaje (resto) y al final «Léelo con otra Biblia» */
+  const partes = [];
+  if (varias) {
+    selector = selectorDeVersion({ idioma: lang, tl, actual: version, alElegir: (id) => { if (id === version) return; version = id; guardarVersion(lang, id); traer(); } });
+    partes.push(selector.campo);
+  }
+  extra.replaceChildren(resto, ...partes);
   return traer();
 }
 function boton(clase, texto, fn) {

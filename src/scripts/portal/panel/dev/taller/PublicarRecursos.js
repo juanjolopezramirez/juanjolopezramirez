@@ -4,7 +4,12 @@
    Lo que ve el autor:
      · la edicion que se publica es SIEMPRE la ultima (se dice su fecha y sus paginas; si hay una mas nueva, se avisa);
      · la direccion del libro (/es/recursos/#id) se propone desde el titulo y NO cambia despues de publicar;
-     · el tema lo elige el; la pasta sale de «Con tapa dura» de la edicion (blanda → revista, dura → tapa dura);
+     · SOLO CAMBIA EL PDF (E4a): despues de la primera vez, el titulo, el tema, el subtitulo y «Sobre este libro» son de Developer-Mode →
+       Recursos y esta ventana no los pisa. «Editar como se ve en Recursos →» abre ESE libro alli. Si el libro tiene cambios sin publicar
+       alli, se dice desde el principio y no se publica (el PDF nuevo se perderia al publicarlos);
+     · la primera vez, el tema lo elige el; el tipo («¿Como es tu libro?», revista o tapa dura) sale ya marcado con el que el libro tiene hoy en
+       Recursos, o con el de la edicion si es la primera vez, y se puede cambiar aqui (E3). Cambiarlo es publicar el mismo libro con
+       otro tipo: el estante cambia en la proxima madrugada y no hace falta subir el PDF otra vez;
      · antes de confirmar se dice que Recursos es publico (con la direccion), y hace falta un segundo clic, que no vale si
        llega pegado al primero (doble clic) ni si entre medias se cambia algo;
      · con el libro publicado se ve su enlace corto para compartir (juanjolopezramirez.com/<id>, con el dominio de `site`) y un
@@ -13,8 +18,10 @@
      · «Quitar de Recursos» corta la descarga del PDF al instante; el libro sale de la web en la proxima madrugada (la web se arma sola hacia las 5:00 de Colombia) o antes, con «Actualizar la web».
    Publicar no crea ni apaga enlaces privados. Todo texto se escribe con textContent. */
 import { Libro } from '../../../../contenido/Libro.js';
-import { TEMAS, proponerId, publicarLibro, quitarDeRecursos, recortarTitulo } from '../../../../contenido/taller/Recursos.js';
+import { TEMAS, proponerId, publicarLibro, quitarDeRecursos, recortarTitulo, tipoDeEdicion } from '../../../../contenido/taller/Recursos.js';
 import { enlaceCorto, enlaceVisible } from '../../../../biblioteca.js';
+import { ElegirTipo } from '../ElegirTipo.js';
+import { irAlEditor, pedirLibro } from '../AbrirLibro.js';
 
 /* El dominio REAL del sitio (`site` en astro.config.mjs), no el de donde se abre el Taller (localhost, una copia de prueba).
    Fuera del navegador compilado (las pruebas en Node) no existe `import.meta.env`: queda vacio y no hay enlace. */
@@ -36,12 +43,19 @@ export class PublicarRecursos {
     this.q = q;
     this.edicionTxt = q('[data-rc-edicion]');
     this.yaTxt = q('[data-rc-ya]');
+    this.soloPdf = q('[data-rc-solo-pdf]');
+    this.borradorTxt = q('[data-rc-borrador]');
+    this.editar = q('[data-rc-editar]');
     this.id = q('[data-rc-id]');
     this.idAyuda = q('[data-rc-id-ayuda]');
     this.tit = q('[data-rc-titulo]');
     this.corte = q('[data-rc-corte]');
     this.tema = q('[data-rc-tema]');
-    this.pasta = q('[data-rc-pasta]');
+    /* «¿Como es tu libro?» (E3): se marca solo (pintar) mientras nadie lo toque; si se toca, se respeta */
+    this.tipo = new ElegirTipo(q('[data-elegir-tipo="rc"]'));
+    this.tipoTocado = false;
+    this.tipoAntes = '';        // el tipo que tiene hoy en Recursos ('' si aun no esta)
+    this.tipo.alCambiar(() => { this.tipoTocado = true; this.desarmar(); });
     this.publicar = q('[data-rc-publicar]');
     this.quitar = q('[data-rc-quitar]');
     this.aviso = q('[data-rc-aviso]');
@@ -92,6 +106,7 @@ export class PublicarRecursos {
     this.tema.addEventListener('change', () => this.desarmar());
     this.publicar.addEventListener('click', () => this.alPublicar());
     this.publicar.addEventListener('blur', () => this.desarmar());
+    this.editar.addEventListener('click', () => { if (this.libroId && pedirLibro(this.libroId)) irAlEditor(window); });
     this.quitar.addEventListener('click', () => this.alQuitar());
     this.quitar.addEventListener('blur', () => this.desarmarQuitar());
   }
@@ -110,6 +125,10 @@ export class PublicarRecursos {
     this.id.readOnly = false;
     this.tit.value = '';
     this.tema.value = '';
+    this.tipo.poner('');
+    this.tipo.bloquear(false);
+    this.tipoTocado = false;
+    this.tipoAntes = '';
     this.corte.hidden = true;
     this.corte.textContent = '';
     this.idAyuda.textContent = '';
@@ -118,6 +137,9 @@ export class PublicarRecursos {
     this.pintarEnlace('', false);
     this.recien = false;
     this.quitar.hidden = true;
+    this.soloPdf.hidden = true;
+    this.borradorTxt.hidden = true;
+    this.editar.hidden = true;
     this.ed = null;
     this.libroId = '';
     this.ocupado = false;
@@ -167,8 +189,13 @@ export class PublicarRecursos {
     this.ed = ed;
     this.quitar.hidden = true;
     this.yaTxt.hidden = true;
+    this.soloPdf.hidden = true;
+    this.borradorTxt.hidden = true;
+    this.editar.hidden = true;
     const sinBase = !be || !obraId;
     for (const n of [this.id, this.tit, this.tema, this.publicar]) n.disabled = sinBase || !ed || this.ocupado;
+    /* Y se dice por que: sin PDF todavia, o mientras publica */
+    this.tipo.bloquear(sinBase || !ed || this.ocupado, this.ocupado ? this.tx.rcTipoEspera : this.tx.rcTipoSinPdf);
     this.pintarEnlace('', false);
     let entrada = null;
     if (!sinBase) {
@@ -185,19 +212,31 @@ export class PublicarRecursos {
     }
     if (!ed || sinBase) { this.edicionTxt.textContent = this.tx.rcSinEdicion; return; }
     this.edicionTxt.textContent = poner(this.tx.rcEdicion, { fecha: this.fecha(ed.creado), n: ed.paginas });
-    this.pasta.textContent = poner(this.tx.rcPasta, { pasta: ed.blando === false ? this.tx.rcPastaDura : this.tx.rcPastaBlanda });
     const previo = entrada && entrada.enBase ? entrada.enBase : null;
+    /* El tipo: el que ya tiene en Recursos; si es la primera vez, el de la edicion */
+    this.tipoAntes = previo && previo.tipo ? previo.tipo : '';
+    if (!this.tipoTocado) this.tipo.poner(this.tipoAntes || tipoDeEdicion(ed.blando));
+    /* Ya en Recursos: aqui solo cambia el PDF. El titulo (si ya lo tiene en este idioma) y el tema se leen, no se escriben. */
+    const tituloPropio = !!(previo && previo.titulo[this.idiomaDe()]);
+    this.soloPdf.hidden = !previo;
+    this.editar.hidden = !(this.libroId && entrada);
+    this.tema.disabled = this.tema.disabled || !!previo;
+    this.tit.disabled = this.tit.disabled || tituloPropio;
+    /* Un borrador pendiente alli bloquearia la publicacion (Recursos.js → hayBorrador): se dice antes de pulsar, no despues */
+    const hayBorrador = !!(entrada && entrada.borrador);
+    this.borradorTxt.hidden = !hayBorrador;
+    if (hayBorrador) this.publicar.disabled = true;
     this.id.readOnly = !!this.libroId;
     /* La direccion sale del titulo de ESTA edicion, nunca de lo que hubiera de otro libro */
     if (this.libroId) this.id.value = this.libroId;
     else if (!this.sucioId) this.id.value = proponerId(this.tit.dataset.tocado ? this.tit.value : ed.titulo);
     if (!this.tit.dataset.tocado) {
-      const t = recortarTitulo(previo && previo.titulo[this.idiomaDe()] ? previo.titulo[this.idiomaDe()] : ed.titulo);
+      const t = recortarTitulo(tituloPropio ? previo.titulo[this.idiomaDe()] : ed.titulo);
       this.tit.value = t.texto;
       this.corte.hidden = !t.recortado;
       this.corte.textContent = t.recortado ? this.tx.rcCorte : '';
     }
-    if (previo && !this.tema.value) this.tema.value = previo.seccion;
+    if (previo) this.tema.value = previo.seccion;
     this.pintarAyudaId();
   }
 
@@ -224,16 +263,22 @@ export class PublicarRecursos {
     this.desarmar();
     this.ocupado = true;
     this.publicar.disabled = true;
+    this.tipo.bloquear(true, this.tx.rcTipoEspera);
     this.estado.textContent = this.tx.rcPublicando;
     const vida = this.vida;
     let texto = '';
+    const tipoPedido = this.tipo.valor;       // '' si no hay ninguno marcado: publicarLibro conserva el de Recursos
     try {
       const r = await publicarLibro({
         be: this.be(), obraId: this.obraId(), edicionId: this.ed.id, libroId: this.id.value.trim(), lang: this.idiomaDe(),
-        tema: this.tema.value, titulo: this.tit.value, blando: this.ed.blando
+        tema: this.tema.value, titulo: this.tit.value, blando: this.ed.blando, tipo: tipoPedido
       });
       this.recien = !r.error;
-      texto = r.error ? this.mensaje(r) : (r.reemplaza ? this.tx.rcReemplazado : this.tx.rcListo) + (r.sueltos ? ` ${poner(this.tx.cpSueltos, { n: r.sueltos })}` : '');
+      /* Si el libro ya estaba y se cambio el tipo, se dice eso (sin repetir lo de la madrugada); si no, lo de siempre */
+      const cambioTipo = !r.error && r.reemplaza && !!this.tipoAntes && !!tipoPedido && tipoPedido !== this.tipoAntes;
+      if (!r.error) this.tipoTocado = false;
+      texto = r.error ? this.mensaje(r) : (cambioTipo ? this.tx.rcTipoListo : r.reemplaza ? this.tx.rcReemplazado : this.tx.rcListo) + (r.sueltos ? ` ${poner(this.tx.cpSueltos, { n: r.sueltos })}` : '')
+        + (r.lomo === 'copiado' ? ` ${this.tx.rcLomoCopiado}` : r.lomo === 'fallo' ? ` ${this.tx.rcLomoFallo}` : '');
     } catch (e) {
       texto = this.tx.rcFalla;
     } finally {

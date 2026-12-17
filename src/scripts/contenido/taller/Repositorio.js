@@ -12,6 +12,8 @@
      quitarEdicion(id)   apaga los enlaces de una edicion y la borra, en un paso (022)
      libroDe(obraId) · vincularLibro(obraId, libroId) · desvincularLibro(obraId) · copiarARecursos(obraId, edicionId, libroId, lang)
      quitarPdfDeRecursos(obraId, libroId, ruta)   (014)
+     lomoDeObra(obraId) · copiarLomoARecursos(obraId, libroId) · quitarLomoDeRecursos(obraId, libroId, ruta)   (E4a: la imagen del
+        lomo del Taller pasa a «portadas», que es publico, para que la estanteria de Recursos la pinte)
 
    DOS PESTAÑAS NO SE PISAN. Cada fila lleva `rev`, que la base sube sola, y `pestana`, quien
    guardo. Se guarda SOLO si `rev` sigue siendo la que se leyo. Si no, `decidir` mira quien
@@ -20,7 +22,7 @@
 import { deFila } from '../comun.js';
 import { VERSION_CONTENIDO } from './Migrar.js';
 import { DIAS_MAX, NOMBRE_MAX, estadoDe, huella, leerToken } from './Enlaces.js';
-import { nombrePdfDeRecursos, planDeCopia, veredictoDeId } from './Recursos.js';
+import { imagenDeLomoDe, nombreLomoDeRecursos, nombrePdfDeRecursos, planDeCopia, planDeCopiaLomo, veredictoDeId } from './Recursos.js';
 import { limpiarFicha } from '../../lector/ficha.js';
 
 export function decidir(actual, pestana) {
@@ -35,6 +37,15 @@ const copiaProfunda = (v) => JSON.parse(JSON.stringify(v));
 const COPIAS_AUTO = 30;
 
 /* EN MEMORIA: la misma forma, para probar en Node y en el modo demo */
+/* El almacen dice que el archivo YA ESTA (409 / «already exists» / «Duplicate»). Para la copia del lomo eso es exito: el nombre sale de la huella
+   de la imagen, asi que lo que hay ahi es la misma imagen. */
+export function yaExiste(e) {
+  if (!e || typeof e !== 'object') return false;
+  const estado = String(e.statusCode || e.status || '');
+  const texto = `${e.error || ''} ${e.message || ''}`;
+  return estado === '409' || /already exists|duplicate/i.test(texto);
+}
+
 export class RepositorioTallerMemoria {
   constructor() { this.obrasM = new Map(); this.capitulosM = new Map(); this.piezasM = new Map(); this.versionesL = []; this.edicionesM = new Map(); this.enlacesM = new Map(); this.secretosM = new Map(); this.reloj = () => Date.now();
     /* Los dos pies de la demo y las pruebas: ¿hay ya algo con ese id en Recursos? y copiar un archivo de un cajon a otro */
@@ -282,6 +293,33 @@ export class RepositorioTallerMemoria {
     if (plan.error) return plan;
     const c = await this.copiarArchivo(plan.origen, plan.destino);
     return c && c.error ? c : { ok: true, ruta: plan.destino };
+  }
+  /* La imagen del lomo (E4a): la ruta que tiene la obra, ya mirada (Recursos.js → imagenDeLomoDe) */
+  async lomoDeObra(obraId) {
+    const o = this.obrasM.get(obraId);
+    return o ? imagenDeLomoDe(o.pagina, obraId) : { error: 'noExiste' };
+  }
+  /* La copia de esa imagen a «portadas»: lomos/<id>-t<huella>.png. → { ok, ruta } (ruta '' si la obra no tiene imagen) */
+  async copiarLomoARecursos(obraId, libroId) {
+    const l = await this.libroDe(obraId);
+    if (l.error) return l;
+    if (!l.libroId || l.libroId !== libroId) return { error: 'idNoVinculado' };
+    const im = await this.lomoDeObra(obraId);
+    if (im.error) return im;
+    if (im.rechazada) return { error: 'archivoRuta' };
+    if (!im.ruta) return { ok: true, ruta: '' };
+    const plan = planDeCopiaLomo({ obraId, ruta: im.ruta, libroId });
+    if (plan.error) return plan;
+    const c = await this.copiarArchivo(plan.origen, plan.destino);
+    return c && c.error ? c : { ok: true, ruta: plan.destino };
+  }
+  /* Quitar de «portadas» la copia del Taller de ESTE libro (nunca un lomo de Developer-Mode) */
+  async quitarLomoDeRecursos(obraId, libroId, ruta) {
+    const l = await this.libroDe(obraId);
+    if (l.error) return l;
+    if (!l.libroId || l.libroId !== libroId) return { error: 'idNoVinculado' };
+    if (!nombreLomoDeRecursos(libroId, ruta)) return { error: 'archivoRuta' };
+    return this.quitarArchivoRecursos(ruta);
   }
   /* LO QUE HACE LA FUNCION DE BORDE (supabase/functions/vista), para el modo demo y las pruebas */
   buscarEnlace(hash) { return [...this.enlacesM.values()].find((e) => e.hash === hash) || null; }
@@ -549,6 +587,44 @@ export class RepositorioTallerSupabase {
     try {
       const { error } = await this.sb.storage.from('taller').copy(plan.nombreOrigen, plan.nombreDestino, { destinationBucket: 'libros' });
       return error ? { error: 'subida' } : { ok: true, ruta: plan.destino };
+    } catch (e) { return { error: 'red' }; }
+  }
+
+  /* ---- La imagen del lomo en Recursos (E4a). Va a «portadas», el cajon PUBLICO de las imagenes (004): el admin ya puede
+     subir y borrar ahi (alef_admin_*) y leer el origen en «taller» (012), y cualquiera la lee sin entrar. Sin SQL nuevo. ---- */
+  async lomoDeObra(obraId) {
+    const r = await this.pedir(this.sb.from('taller_obras').select('pagina').eq('id', obraId).maybeSingle());
+    if (r.error) return r;
+    return r.data ? imagenDeLomoDe(r.data.pagina, obraId) : { error: 'noExiste' };
+  }
+  /* Copia la imagen del lomo de la obra a `lomos/<id>-t<huella>.png` DENTRO del almacen (sin bajarla). El origen sale de la
+     fila de la obra (de ESTE libro) y el destino de planDeCopiaLomo. */
+  async copiarLomoARecursos(obraId, libroId) {
+    const l = await this.libroDe(obraId);
+    if (l.error) return l;
+    if (!l.libroId || l.libroId !== libroId) return { error: 'idNoVinculado' };
+    const im = await this.lomoDeObra(obraId);
+    if (im.error) return im;
+    if (im.rechazada) return { error: 'archivoRuta' };
+    if (!im.ruta) return { ok: true, ruta: '' };
+    const plan = planDeCopiaLomo({ obraId, ruta: im.ruta, libroId });
+    if (plan.error) return plan;
+    try {
+      const { error } = await this.sb.storage.from('taller').copy(plan.nombreOrigen, plan.nombreDestino, { destinationBucket: 'portadas' });
+      /* El nombre sale de la huella de la imagen: si ya esta ahi (una copia de antes, o una que quedo suelta), es LA MISMA imagen: vale */
+      return error && !yaExiste(error) ? { error: 'subida' } : { ok: true, ruta: plan.destino };
+    } catch (e) { return yaExiste(e) ? { ok: true, ruta: plan.destino } : { error: 'red' }; }
+  }
+  /* Quita de «portadas» la copia del Taller de ESTE libro: la ruta exacta, lomos/<su id>-t<huella>.png */
+  async quitarLomoDeRecursos(obraId, libroId, ruta) {
+    const l = await this.libroDe(obraId);
+    if (l.error) return l;
+    if (!l.libroId || l.libroId !== libroId) return { error: 'idNoVinculado' };
+    const nombre = nombreLomoDeRecursos(libroId, ruta);
+    if (!nombre) return { error: 'archivoRuta' };
+    try {
+      const { error } = await this.sb.storage.from('portadas').remove([nombre]);
+      return error ? { error: 'subida' } : { ok: true };
     } catch (e) { return { error: 'red' }; }
   }
 }

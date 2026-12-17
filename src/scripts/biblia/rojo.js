@@ -1,19 +1,22 @@
 /* LAS PALABRAS DE JESUS EN ROJO (puro: entra el texto de un versiculo, salen sus trozos; quien pinta usa textContent).
 
-     tramosDeJesus(texto, { version, libro, cap, v }) → null | [{ t, rojo }]     un versiculo de la Biblia del sitio (el lector)
+     tramosDeJesus(texto, { version, libro, cap, v, hasta? }) → null | [{ t, rojo }]     un versiculo de la Biblia del sitio (el lector)
      rojoDePasaje(texto, ref, idioma)                 → null | [{ t, rojo }]     el texto de un autor (el Taller y su PDF)
 
    Los datos (biblia/jesus.js) salen de la World English Bible de eBible.org, que marca lo que dice Jesus. El texto de la Biblia
-   nunca se cambia: el rojo va APARTE, por versiculo y, en la WEB, por palabra (su nombre exige no tocar el texto).
+   nunca se cambia: el rojo va APARTE, por versiculo y, en la WEB y la ONBV, por palabra (el nombre de la WEB exige no tocar el texto).
      - World English Bible: palabra por palabra (PALABRAS_WEB), o el versiculo entero.
-     - Reina-Valera 1909 (no trae marcas): el versiculo entero; si en la WEB Jesus habla a medias, desde los dos puntos que lo
-       anuncian («Respondió Jesús, y díjole: ¿Tú eres…?») hasta donde vuelven a hablar otros, contando frases como en la WEB
-       (FRASES_WEB). Si no se sabe donde empieza o termina, nada. En un capitulo que las dos versiones numeran distinto
-       (versos.js, MENOS) tampoco: el versiculo podria ser otro.
+     - Biblica Open Nueva Biblia Viva (ONBV): trae sus PROPIAS marcas \wj: palabra por palabra (PALABRAS_ONBV), pero solo en los
+       versiculos donde la lista de Jesus del sitio (la de la WEB) tambien lo da por suyo, para que el rojo y el filtro «¿Quién habla?»
+       cuenten lo mismo; '0' = ella no lo marca ahi: nada. Un versiculo unido («11-12») se mira con todos sus numeros (`hasta`).
+     - Reina-Valera 1909 y La Biblia en Español Sencillo (BES) (no traen marcas): el versiculo entero; si en la WEB Jesus habla a
+       medias, desde los dos puntos que lo anuncian («Respondió Jesús, y díjole: ¿Tú eres…?», «dijo: «…», «dijo: ―…») hasta donde
+       vuelven a hablar otros, contando frases como en la WEB (FRASES_WEB). Si no se sabe donde empieza o termina, nada.
+     - En un capitulo que la version y la WEB numeran distinto (versos.js, MENOS) tampoco: el versiculo podria ser otro.
+   Lo que nunca se hace: pintar de rojo lo que no se sabe. Antes nada que mal pintado.
    null = nada en rojo. */
-import { FRASES_WEB, JESUS, PALABRAS_WEB } from './jesus.js';
-import { MENOS } from './versos.js';
-import { versosDe } from './libros.js';
+import { FRASES_WEB, JESUS, PALABRAS_ONBV, PALABRAS_WEB } from './jesus.js';
+import { versosDe, versosEn } from './libros.js';
 
 /* '3-5,9' → ¿esta 4? ; '6-' llega hasta el final */
 function enTramos(lista, x) {
@@ -35,22 +38,44 @@ export function esDeJesus(libro, cap, v) {
 /* Las palabras de Jesus en ese versiculo de la WEB ('4-', '1-12,20-'…), o '' si son todas */
 export const palabrasWeb = (libro, cap, v) => propio(propio(propio(PALABRAS_WEB, libro), cap), v) || '';
 
-const otraNumeracion = (libro, cap) => Object.values(MENOS).some((m) => propio(propio(m, libro), cap) !== undefined);
+/* Las palabras de Jesus en ese versiculo de la ONBV: '' = todas, '0' = ninguna (ella no lo marca), o un tramo ('4-', '3-5,9') */
+export const palabrasOnbv = (libro, cap, v) => propio(propio(propio(PALABRAS_ONBV, libro), cap), v) || '';
 
-export function tramosDeJesus(texto, { version, libro, cap, v } = {}) {
-  if (typeof texto !== 'string' || !texto || !esDeJesus(libro, cap, v)) return null;
-  const partes = palabrasWeb(libro, cap, v);
-  if (version === 'web') {
-    if (!partes) return [{ t: texto, rojo: true }];
-    /* Palabra por palabra (separadas por un espacio, como las conto el generador); los vecinos del mismo color van juntos */
-    const salida = [];
-    texto.split(' ').forEach((w, i) => {
-      const rojo = enTramos(partes, i + 1), t = (i ? ' ' : '') + w, ultimo = salida[salida.length - 1];
-      if (ultimo && ultimo.rojo === rojo) ultimo.t += t; else salida.push({ t, rojo });
-    });
-    return salida;
+/* ¿Este capitulo lo numeran distinto la version y la WEB (la lista de Jesus va con los numeros de la WEB)? La WEB, nunca. */
+const otraNumeracion = (version, libro, cap) => version !== 'web' && versosEn(libro, cap, version) !== versosEn(libro, cap, 'web');
+
+/* Palabra por palabra (separadas por un espacio, como las conto el generador); los vecinos del mismo color van juntos */
+function porPalabras(texto, partes) {
+  const salida = [];
+  texto.split(' ').forEach((w, i) => {
+    const rojo = enTramos(partes, i + 1), t = (i ? ' ' : '') + w, ultimo = salida[salida.length - 1];
+    if (ultimo && ultimo.rojo === rojo) ultimo.t += t; else salida.push({ t, rojo });
+  });
+  return salida;
+}
+
+/* Versiculos donde el corte por frases se ve mal en una version (revisados uno a uno contra las marcas de la ONBV): ahi, nada.
+   BES Juan 16:18: «Decían, pues: ¿Qué significa esto de un poco de tiempo?»: la cita de Jesus («un poco de tiempo») va DENTRO de la
+   pregunta de los discipulos y el texto no trae otro dos puntos que la anuncie; el corte por frases pintaria toda su pregunta. */
+const NO_PINTAR = { bes: { JHN: { 16: [18] } } };
+const noPintar = (version, libro, cap, v) => (propio(propio(propio(NO_PINTAR, version), libro), cap) || []).includes(v);
+
+export function tramosDeJesus(texto, { version, libro, cap, v, hasta } = {}) {
+  if (typeof texto !== 'string' || !texto) return null;
+  if (version === 'onbv') {
+    /* Un versiculo unido («11-12») es de Jesus si lo es cualquiera de sus numeros; la palabra la dicen las marcas de la ONBV */
+    const fin = Number.isInteger(v) && Number.isInteger(hasta) && hasta > v && hasta - v <= 60 ? hasta : v;
+    let suyo = false;
+    for (let k = v; k <= fin && !suyo; k++) suyo = esDeJesus(libro, cap, k);
+    if (!suyo || otraNumeracion(version, libro, cap)) return null;
+    const propias = palabrasOnbv(libro, cap, v);
+    if (propias === '0') return null;
+    return propias ? porPalabras(texto, propias) : [{ t: texto, rojo: true }];
   }
-  if (version !== 'rv1909' || otraNumeracion(libro, cap)) return null;
+  if (!esDeJesus(libro, cap, v)) return null;
+  const partes = palabrasWeb(libro, cap, v);
+  if (version === 'web') return partes ? porPalabras(texto, partes) : [{ t: texto, rojo: true }];
+  if ((version !== 'rv1909' && version !== 'bes') || otraNumeracion(version, libro, cap) || noPintar(version, libro, cap, v)) return null;
   return partes ? porFrases(texto, libro, cap, v, 'es') : [{ t: texto, rojo: true }];
 }
 
@@ -59,6 +84,19 @@ export function tramosDeJesus(texto, { version, libro, cap, v } = {}) {
    pinta: mejor quedarse corto que pintar a otro. `lengua`: 'es' (Jesus empieza tras los dos puntos que lo anuncian, como en
    la Reina-Valera) o 'en' (empieza en la comilla que abre, como en la WEB; la comilla va en rojo). */
 const CIERRES = /^[”’"»]*/;
+/* Los dos puntos que anuncian lo que dice: seguidos de un espacio, de una raya de dialogo o de una comilla que abre («dijo: ―Te…»,
+   «dijo:—Te…», «dijo: «Que…», «dijo: “Que…»). Devuelve el primero (o el ultimo, si otro lo cita) entre `desde` y `hasta`, o -1. */
+const ANUNCIO = /:(?= |\u00a0|[—―«“])/g;
+function dosPuntos(texto, desde, hasta, ultimo) {
+  let r = -1;
+  for (const m of texto.matchAll(ANUNCIO)) {
+    if (m.index < desde) continue;
+    if (m.index > hasta) break;
+    r = m.index;
+    if (!ultimo) break;
+  }
+  return r;
+}
 function porFrases(texto, libro, cap, v, lengua) {
   const partes = palabrasWeb(libro, cap, v);
   const f = propio(propio(propio(FRASES_WEB, libro), cap), v) || [0, 0, -1, 0];
@@ -85,7 +123,7 @@ function porFrases(texto, libro, cap, v, lengua) {
       if (i < desde || i >= hasta) return null;
       ini = i;
     } else {
-      i = cita ? texto.lastIndexOf(': ', hasta) : texto.indexOf(': ', desde);
+      i = dosPuntos(texto, desde, hasta, cita);
       if (i < desde || i >= hasta) return null;
       ini = i + 1;
     }
@@ -111,7 +149,7 @@ function porFrases(texto, libro, cap, v, lengua) {
 export function tramosDeTexto(texto, { idioma, libro, cap, v } = {}) {
   if (typeof texto !== 'string' || !texto.trim() || !esDeJesus(libro, cap, v)) return null;
   const lengua = idioma === 'en' ? 'en' : 'es';
-  if (lengua === 'es' && otraNumeracion(libro, cap)) return null;
+  if (lengua === 'es' && otraNumeracion('rv1909', libro, cap)) return null;
   return palabrasWeb(libro, cap, v) ? porFrases(texto, libro, cap, v, lengua) : [{ t: texto, rojo: true }];
 }
 
@@ -157,7 +195,7 @@ export function rojoDePasaje(texto, ref, idioma) {
         salida.push(...((r.trim() && de(r, versos[k++])) || [{ t: r, rojo: false }]));
       });
     } else {
-      const entero = (x) => esDeJesus(libro, x.cap, x.v) && !palabrasWeb(libro, x.cap, x.v) && (idioma === 'en' || !otraNumeracion(libro, x.cap));
+      const entero = (x) => esDeJesus(libro, x.cap, x.v) && !palabrasWeb(libro, x.cap, x.v) && (idioma === 'en' || !otraNumeracion('rv1909', libro, x.cap));
       salida = versos.every(entero) ? [{ t: texto, rojo: true }] : null;
     }
   }

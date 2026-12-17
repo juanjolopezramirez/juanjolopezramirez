@@ -6114,7 +6114,7 @@ html[data-tema="claro"] .book-panel[data-lector] {
 .lector__nota-texto { margin: 0; max-width: 46ch; color: var(--nota-x, inherit); font-size: 1.02rem; line-height: 1.55; white-space: pre-line; text-wrap: pretty; overflow-wrap: break-word; }
 .lector__nota-texto[data-fuente="petemoss"] { font-size: 1.6rem; line-height: 1.25; }
 .lector__nota-pasaje { margin: 0; max-width: 52ch; color: var(--nota-x, inherit); font-family: var(--serif); font-size: 1.12rem; line-height: 1.6; text-wrap: pretty; }
-.lector__nota-v { margin-right: .05em; font-family: var(--sans); font-size: .62em; font-weight: 700; line-height: 0; color: var(--l-papel-oro); font-variant-numeric: tabular-nums; vertical-align: .55em; }
+.lector__nota-v { white-space: nowrap; margin-right: .05em; font-family: var(--sans); font-size: .62em; font-weight: 700; line-height: 0; color: var(--l-papel-oro); font-variant-numeric: tabular-nums; vertical-align: .55em; }
 .lector__nota-omitido { font-family: var(--sans); font-size: .82em; font-style: italic; color: var(--l-papel-tenue); }
 /* Lo que dice Jesus (biblia/rojo.js): el rojo de las Biblias de letra roja, uno por papel (6:1 o mas sobre los dos). Va por
    encima del color que eligio el libro para sus versiculos; la letra y el grosor son los mismos. */
@@ -6133,7 +6133,32 @@ html[data-tema="claro"] .book-panel[data-lector] {
 .lector__nota-pie:empty { display: none; }
 .lector__nota-pie b { font-weight: 600; color: var(--l-papel-tinta); }
 .lector__nota-rec, .lector__nota-aviso { margin: .5rem 0 0; font-size: .82rem; line-height: 1.5; color: var(--l-papel-tenue); }
-.lector__nota-extra:empty { display: none; }
+.lector__nota-extra:empty, .lector__nota-resto:empty { display: none; }
+/* El credito de Biblica bajo el pasaje de la Nueva Biblia Viva: una linea corta, con sus enlaces sin flecha */
+.lector__nota-atrib { display: block; margin-top: .2rem; }
+.lector__nota-atrib .lector__nota-enlace { padding-block: .35rem; font-weight: 600; }
+/* Al cambiar de Biblia el pasaje de antes se queda, apagado, hasta que llega el nuevo: la hoja no se encoge */
+.lector__nota-pasaje[aria-busy="true"] { opacity: .45; transition: opacity .2s; }
+@media (prefers-reduced-motion: reduce) { .lector__nota-pasaje[aria-busy="true"] { transition: none; } }
+/* Las pastillas para elegir la Biblia (Sencillo · Viva · 1909): botones de radio de verdad; el circulo se esconde y la pastilla
+   hace de boton. Marcada, del color del boton de la hoja; con el teclado, el mismo aro que el resto. */
+.lector__nota-version { min-width: 0; margin: 1rem 0 0; padding: 0; border: 0; }
+.lector__nota-version-t { padding: 0; margin: 0 0 .4rem; font-size: .8rem; font-weight: 600; letter-spacing: .01em; color: var(--l-papel-tinta); }
+.lector__nota-pastillas { display: flex; flex-wrap: wrap; gap: .45rem; }
+.lector__nota-pastilla { position: relative; display: inline-flex; cursor: pointer; }
+.lector__nota-pastilla input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.lector__nota-pastilla-t {
+  display: inline-flex; align-items: center; justify-content: center; min-height: var(--l-toque); padding: 0 1.15rem;
+  border-radius: 999px; box-shadow: inset 0 0 0 1px var(--l-papel-hilo);
+  font-size: .88rem; font-weight: 600; letter-spacing: .01em; color: var(--l-papel-tinta);
+  transition: background-color .2s var(--ease), color .2s var(--ease), scale .12s var(--ease);
+}
+.lector__nota-pastilla:hover .lector__nota-pastilla-t { background: var(--l-papel-velo); }
+.lector__nota-pastilla input:checked + .lector__nota-pastilla-t { background: var(--l-papel-boton); color: var(--l-papel-boton-tinta); box-shadow: none; }
+.lector__nota-pastilla input:active + .lector__nota-pastilla-t { scale: .97; }
+.book-panel[data-lector] .lector__nota-pastilla input:focus-visible + .lector__nota-pastilla-t { outline: 2px solid var(--l-papel-tinta); outline-offset: 3px; }
+.lector__nota-version-dice { margin: .45rem 0 0; max-width: 46ch; font-size: .82rem; line-height: 1.5; color: var(--l-papel-tenue); text-wrap: pretty; }
+@media (prefers-reduced-motion: reduce) { .lector__nota-pastilla-t { transition: none; } }
 .lector__nota-enlace {
   color: var(--l-papel-tinta); font-weight: 600;
   text-decoration: underline; text-decoration-color: var(--l-papel-oro); text-decoration-thickness: 1.5px; text-underline-offset: 3px;

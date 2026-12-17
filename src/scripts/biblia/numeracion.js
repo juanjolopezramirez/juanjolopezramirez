@@ -1,5 +1,7 @@
 /* LA REINA-VALERA 1909 NUMERA DISTINTO UNOS POCOS CAPITULOS (puro). Su texto, el que muestra el sitio, cuenta como la Biblia hebrea en
    Job 39-40, Jonas 2, Oseas 12…; las listas de quien habla (trinidad.js, jesus.js) cuentan como las Biblias de hoy (la 1960, la WEB).
+   Las otras tres Biblias del sitio (la WEB, La Biblia en Español Sencillo y la Nueva Biblia Viva) cuentan como las de hoy:
+   numeraComoHoy(version) dice cual es cual.
    Aqui esta la equivalencia, hecha a mano con los dos textos delante (tools/test-consulta-voz.mjs la comprueba contra ellos).
 
      deHoy('rv1909', 'JOB', 40, 4) → [{ cap: 40, a: 9, b: 9 }]     Job 40:4 de la 1909 es Job 40:9 en las de hoy
@@ -22,16 +24,19 @@ const RV1909 = Object.freeze({
 });
 const propio = (o, k) => (o && Object.hasOwn(o, k) ? o[k] : undefined);
 
+/* ¿Esta version numera como las Biblias de hoy (los numeros de las listas de quien habla)? Todas menos la Reina-Valera 1909. */
+export const numeraComoHoy = (version) => version !== 'rv1909';
+
 /* Un numero que la 1909 no tiene (Jonas 1:17) solo puede ser de otra Biblia: se lee como las de hoy */
 export function deHoy(version, libro, cap, v) {
-  const filas = version === 'rv1909' && v <= versosEn(libro, cap, 'rv1909') ? propio(propio(RV1909, libro), cap) : null;
+  const filas = !numeraComoHoy(version) && v <= versosEn(libro, cap, version) ? propio(propio(RV1909, libro), cap) : null;
   const suyas = (filas || []).filter(([a, b]) => v >= a && v <= b);
   return suyas.length ? suyas.map(([a, b, c, n, fin]) => ({ cap: c, a: n + v - a, b: fin && v === b ? fin : n + v - a })) : [{ cap, a: v, b: v }];
 }
 /* Con que numeros se lee una cita entera: si pide un versiculo que la 1909 no tiene (Job 40:15-22), toda venia con los de hoy; no se mezclan */
 export function numeracionDe(ref, version) {
-  const sobra = (cap, v) => Number.isInteger(v) && v > versosEn(ref.libro, cap, 'rv1909');
-  return version === 'rv1909' && (sobra(ref.cap, ref.v1) || sobra(ref.cap2 ?? ref.cap, ref.v2)) ? 'web' : version;
+  const sobra = (cap, v) => Number.isInteger(v) && v > versosEn(ref.libro, cap, version);
+  return !numeraComoHoy(version) && (sobra(ref.cap, ref.v1) || sobra(ref.cap2 ?? ref.cap, ref.v2)) ? 'web' : version;
 }
 
 /* Los capitulos de esa tabla: [['JOB', 40]…] (para las pruebas) */

@@ -379,6 +379,8 @@ export function abrirDemo() {
     /* Developer-Mode en memoria: guarda y publica de mentira (al recargar se va). Los
        archivos se revisan igual que en el de verdad, pero no se suben a ningun sitio. */
     contenido: {
+      /* En la demostracion no hay web ni huella con que comparar: «No pude comprobarlo ahora.» */
+      async filasPublicadas() { return { error: 'demo' }; },
       repositorio(Tipo) {
         const clave = Tipo.tabla + ':' + (Tipo.clase || '');
         /* Trabajos y Proyectos comparten tabla (y borradores), como en la base */

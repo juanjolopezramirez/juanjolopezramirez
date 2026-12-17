@@ -19,7 +19,7 @@ import { versosDe, versosEn } from './libros.js';
 import { FRASES_WEB } from './jesus.js';
 import { palabrasWeb } from './rojo.js';
 import { VOCES, enListaDe, vocesEn } from './vozEnCita.js';
-import { deHoy, numeracionDe } from './numeracion.js';
+import { deHoy, numeraComoHoy, numeracionDe } from './numeracion.js';
 import { CITADO, DUDOSO } from './trinidadNotas.js';
 
 export const VERSOS_MAX = 200;
@@ -48,7 +48,7 @@ export function consultar(escrito, idioma) {
   const ref = refs[0], version = numeracionDe(ref, lengua === 'en' ? 'web' : 'rv1909'), ultimo = ref.cap2 ?? ref.cap, versos = [];
   for (let cap = ref.cap; cap <= ultimo; cap++) {
     /* Un capitulo entero termina donde termina en ESTA Biblia; un numero pedido se respeta aunque solo exista en las de hoy */
-    const total = Number.isInteger(ref.v2) && cap === ultimo ? Math.min(ref.v2, versosDe(ref.libro, cap)) : version === 'rv1909' ? versosEn(ref.libro, cap, version) : versosDe(ref.libro, cap);
+    const total = Number.isInteger(ref.v2) && cap === ultimo ? Math.min(ref.v2, versosDe(ref.libro, cap)) : numeraComoHoy(version) ? versosDe(ref.libro, cap) : versosEn(ref.libro, cap, version);
     for (let v = cap === ref.cap && Number.isInteger(ref.v1) ? ref.v1 : 1; v <= total; v++) {
       if (versos.length >= VERSOS_MAX) return { estado: 'larga', r, nombre: rotulo(ref, lengua) };
       versos.push(delVerso(ref.libro, cap, v, version));
@@ -61,7 +61,7 @@ export function consultar(escrito, idioma) {
 
 /* Solo si el texto que se muestra tiene otros numeros en las Biblias de hoy. Un capitulo entero no confunde: es el mismo nombre. */
 function enLasDeHoy(ref, versos, version, lengua) {
-  if (version !== 'rv1909' || !Number.isInteger(ref.v1)) return null;
+  if (numeraComoHoy(version) || !Number.isInteger(ref.v1)) return null;
   const puntas = (x) => deHoy(version, ref.libro, x.cap, x.v);
   /* Basta con que UNO cambie: en 2 Corintios 13:11-13 el primero es igual y el ultimo no */
   if (versos.every((x) => { const p = puntas(x); return p.length === 1 && p[0].cap === x.cap && p[0].a === x.v && p[0].b === x.v; })) return null;

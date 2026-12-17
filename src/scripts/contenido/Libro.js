@@ -39,6 +39,18 @@ export const TITULO_MAX = 120;
    (el mismo numero que comprobar() en scripts/biblioteca.js). */
 export const TITULO_LARGO = 44;
 const EXT_LOMO = ['png'];
+/* Una huella de 53 bits (cyrb53) de un texto: sin dependencias y igual en el navegador y en Node. No es secreta: solo da un nombre. */
+function huella53(texto) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+}
 const SUFIJO = /^[a-z0-9]{6,16}$/;
 
 export class Libro extends TipoDeContenido {
@@ -90,6 +102,20 @@ export class Libro extends TipoDeContenido {
     if (typeof id !== 'string' || !ID.test(id) || !EXT_LOMO.includes(ext) || !SUFIJO.test(sufijo || '')) return null;
     if (lang == null || lang === 'todos') return `lomos/${id}-${sufijo}.${ext}`;
     return idiomaValido(lang) ? `lomos/${id}.${lang}-${sufijo}.${ext}` : null;
+  }
+  /* EL LOMO QUE VIENE DEL TALLER (E4a). Si el libro del Taller tiene una imagen de lomo, Recursos guarda una COPIA en «portadas»
+     (el cajon publico) como `lomos/<id>-t<14 cifras>.png`. Las 14 cifras salen de la ruta de la imagen del Taller (es unica por
+     subida): la misma imagen siempre da el mismo nombre (no se copia dos veces) y otra imagen da otro. La «t» del principio separa
+     este nombre del de un lomo de Developer-Mode, que lleva 16 cifras hexadecimales al azar (nunca empiezan por «t»): asi se sabe,
+     sin tocar la base, cual de los dos es, y el de Developer-Mode manda. Es una ruta de `lomo.todos` como cualquier otra: pasa
+     `esLomoDe` y la regla de 007. */
+  static rutaLomoDelTaller(id, origen) {
+    if (typeof id !== 'string' || !ID.test(id) || typeof origen !== 'string' || !origen) return null;
+    return `lomos/${id}-t${huella53(origen).toString(16).padStart(14, '0')}.png`;
+  }
+  static esLomoDelTaller(ruta, id) {
+    const m = typeof ruta === 'string' && ruta.match(/^lomos\/([a-z][a-z0-9]*)-t[0-9a-f]{14}\.png$/);
+    return !!m && m[1] === id;
   }
   /* ¿Es `ruta` un lomo de este libro en ese idioma? */
   static esLomoDe(ruta, id, lang) {

@@ -395,7 +395,7 @@ espera; solo avisa si el PDF se aleja).
   penumbra. **Encima de cada bahía, colgada en la pared de dos cordones atornillados**, su placa de latón (ficha
   de hueso con el nombre y el `lema`; 2026-12: «arriba y no adentro»); dentro, de pie en la tabla, **el adorno del tema** (computador beige, cruz, el pez con la cabeza arriba,
   paleta, ábaco, gramófono, máquina de escribir, globo, cámara: dibujos genéricos, sin marcas). Siguen los
-  lomos; las revistas (pasta blanda) van al final, de pie en su **revistero**. En el teléfono la placa va
+  lomos; las revistas (pasta blanda) van al final, de pie **en la misma fila** (sin caja): tras los de tapa dura, un **sujetalibros de latón con el letrero «Revistas»** (`li.bahia__separador`, `aria-hidden`; cada revista dice que lo es en su nombre accesible) y luego las revistas, más finas y con su grapa. El separador va siempre pegado a la primera revista al repartir en tablas (`pegados` de `repartirEnTablas`). En el teléfono la placa va
   encima de las tablas (su sitio se mide: texto grande u otra letra no la recortan).
 - **Los adornos son juguetes** (ronda 4): cada objeto es un botón («Prender el computador», «Girar el globo»…, en
   `ACCIONES` de `data/adornos.js`) y al tocarlo —o con Enter o Espacio— hace UN gesto suyo y vuelve a su sitio: la
@@ -502,7 +502,7 @@ la sala (`--r-*`), así que de noche cambian con ella. De arriba abajo:
 - **No se inventa nada:** solo salen libros que existen y la portada suelta de lo que se escribe. De la
   referencia (Netflix y la tienda de libros) no se toman estrellas, «Comprar» ni «autor de la semana».
 - **Cadenas** (`lib.featured`, `lib.search.none`, `lib.open`; y las de la estantería, `lib.shelf.*` y
-  `lib.magazines`, solo en español e inglés; las flechas usan `carousel.prev` / `carousel.next` con el nombre de la fila): el español es el original; **en, pt, fr e it son
+  `lib.magazines` —el letrero del separador y el nombre accesible de cada revista—, solo en español e inglés; las flechas usan `carousel.prev` / `carousel.next` con el nombre de la fila): el español es el original; **en, pt, fr e it son
   borradores sin revisar** (como el resto de `lib.*`). `t()` cae al inglés, no al español, cuando falta una
   clave.
 
