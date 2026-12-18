@@ -450,7 +450,7 @@ const { tx, tipo } = Astro.props;
               <p class="tal-ayuda">{tx.lomoAyuda}</p>
             </div>
           </details>
-          <details class="tal-b-mas" name="tal-cinta"><summary class="tal-btn">{tx.colores}<svg class="tal-svg" viewBox="0 0 16 16" aria-hidden="true"><path d={TRAZOS.flecha} /></svg></summary>
+          <details class="tal-b-mas" name="tal-cinta" data-tal-colores-menu><summary class="tal-btn">{tx.colores}<svg class="tal-svg" viewBox="0 0 16 16" aria-hidden="true"><path d={TRAZOS.flecha} /></svg></summary>
             <div class="tal-b-panel tal-b-panel--der tal-b-panel--colores"><div class="tal-colores" data-tal-colores></div></div>
           </details>
           <button class="tal-btn" type="button" data-tal-mas-ajustes>{tx.masAjustes}</button>

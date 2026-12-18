@@ -12,7 +12,7 @@ import { tituloDe } from '../../../../contenido/taller/Migrar.js';
 import { conAnclas } from '../../../../contenido/taller/IndiceLibro.js';
 import { colorDeLetra, ladoDelNumero } from '../../../../contenido/taller/ConfigPagina.js';
 import { tintaDeMarcas, VARIABLE_MARCAS } from '../../../../contenido/taller/TintaMarcas.js';
-import { franjaDeLibre, ladoDeFranja, limpiarFranja } from '../../../../contenido/taller/Franja.js';
+import { franjaDeLibre, franjaEfectiva, ladoDeFranja, limpiarFranja } from '../../../../contenido/taller/Franja.js';
 import { paginaDeNumero, repartirCabeza } from '../../../../contenido/taller/CabezaLibro.js';
 import { arbolDeMarcas, marcasDeLibre } from '../../../../contenido/taller/MarcasLibre.js';
 import { armar } from '../../../../contenido/taller/armar.js';
@@ -58,6 +58,9 @@ export class CapituloVivo {
     this.filas = [];                  // { fila, vista } vista = la hoja libre de esa fila, o null
     this.caja = crear('section', 'corrida');
     this.caja.dataset.c = cap.id;
+    /* Pulsar en cualquier parte de su hoja (el margen, la franja, el encabezado, el numero, una pagina libre) lo vuelve el capitulo activo: los paneles
+       hablan de el. En captura, antes que nadie; no toca el foco ni la seleccion del texto. */
+    this.caja.addEventListener('pointerdown', () => mesa.ponerActivo(this), true);
     const c = crear('div', 'corrida__texto');
     this.caja.append(c);
     /* Un capitulo de antes de las anclas recibe las suyas al abrirse, siempre las mismas (salen del id del
@@ -147,7 +150,7 @@ export class CapituloVivo {
       if (vista) { this.marcarLibre(vista, numeroInicial + i, libres, subetapas.filter((s) => s.fila <= i).pop(), folio(numeroInicial + i), franja); continue; }
       const top = i * paso, visto = folio(numeroInicial + i);
       /* La franja de su seccion: por fuera, de arriba a abajo de la hoja (Franja.js) */
-      const fr = franja ? franjaDeHoja(franja, numeroInicial + i, top, p) : null;
+      const fr = franja && franja.franja ? franjaDeHoja(franja, numeroInicial + i, top, p) : null;
       if (fr) this.caja.append(fr);
       if (pie.ver && !pie.portada && visto) this.caja.append(piePagina(numeroInicial + i, top, p, pie.lugar, visto));
       if (cabeza) {
@@ -178,7 +181,9 @@ export class CapituloVivo {
       ? marcasDeLibre({ ...libres, attrs: vista.node.attrs, numero, folio, sub: sub ? sub.texto : (libres.ctx ? libres.ctx.inicial : '') })
       : null;
     /* Lo de encima de la hoja: su franja (debajo) y el numero y el encabezado */
-    const f = franja && vista.node && vista.node.type.name === 'paginaLibre' ? franjaDeLibre({ franja: franja.franja, config: franja.config, numero }) : null;
+    /* La franja PROPIA de la pagina manda sobre la del capitulo; { off: true } la quita (Franja.franjaEfectiva). Sin `franja` (portada, contraportada): ninguna. */
+    const efectiva = franja && vista.node && vista.node.type.name === 'paginaLibre' ? franjaEfectiva(vista.node.attrs.franja, franja.franja) : null;
+    const f = efectiva ? franjaDeLibre({ franja: efectiva, config: franja.config, numero }) : null;
     const partes = [f, m ? arbolDeMarcas(m, libres.config) : null].filter(Boolean);
     vista.ponerMarcas(partes.length ? armar(partes.length === 1 ? partes[0] : el('div', 'marcas-juntas', partes)) : null);
   }

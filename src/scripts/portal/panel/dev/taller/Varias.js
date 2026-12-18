@@ -8,6 +8,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { paginaEnBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
 import { limpiarObjetos } from '../../../../contenido/taller/tipos/objetos.js';
 import { colorValido } from '../../../../contenido/taller/marcas.js';
+import { limpiarFranjaDePagina } from '../../../../contenido/taller/Franja.js';
 
 /* Solo quien dice que borra una pagina puede bajar la cuenta de paginas (la guarda de Editor.js) */
 export const META_PAGINA = 'tallerPagina';
@@ -127,12 +128,15 @@ export function trPapel(state, nodos, cambio) {
 }
 
 /* «SIN ENCABEZADO» Y «SIN NÚMERO» A VARIAS (MarcasLibre): a todas las elegidas, de PDF o de diseño, en una sola transaccion
-   (un Ctrl+Z). Solo esas dos marcas (`true` o `false`) y el color de su numero y de su cabeza (`tinta`: un '#rrggbb', o '' para quitarlo);
-   null si no hay nada que hacer. */
+   (un Ctrl+Z). Solo esas dos marcas (`true` o `false`), el color de su numero y de su cabeza (`tinta`: un '#rrggbb', o '' para quitarlo) y la
+   franja de cada pagina (`franja`: null = la del capitulo, { off: true } = sin franja, o { color, anchoMm }; Franja.js); null si no hay nada que hacer. */
 const MARCAS = ['sinCabeza', 'sinNumero'];
 export function trMarcas(state, nodos, cambio) {
   const c = Object.fromEntries(MARCAS.filter((k) => cambio && typeof cambio[k] === 'boolean').map((k) => [k, cambio[k]]));
   if (cambio && typeof cambio.tinta === 'string') c.tinta = colorValido(cambio.tinta);
+  /* `null` es una orden valida (que herede); lo que no es una franja buena ni {off:true} no cambia nada */
+  if (cambio && cambio.franja === null) c.franja = null;
+  else if (cambio && limpiarFranjaDePagina(cambio.franja)) c.franja = limpiarFranjaDePagina(cambio.franja);
   const lista = Object.keys(c).length ? posicionesDe(state.doc, nodos) : [];
   if (!lista.length) return null;
   const tr = state.tr;
@@ -146,6 +150,14 @@ export function marcasDe(nodos) {
 }
 /* El color del numero y la cabeza de las elegidas: el de todas si es el mismo ('' = ninguna lo eligio), null si difieren */
 export const tintaDe = (nodos) => (nodos.length && nodos.every((n) => colorValido(n.attrs.tinta) === colorValido(nodos[0].attrs.tinta)) ? colorValido(nodos[0].attrs.tinta) : null);
+
+/* La franja de las elegidas, para el panel: { modo: 'hereda' | 'sin' | 'otra', franja } si todas dicen lo mismo, null si difieren */
+export function franjaDe(nodos) {
+  if (!nodos.length) return null;
+  const de = (n) => limpiarFranjaDePagina(n.attrs.franja), llave = (n) => JSON.stringify(de(n)), primera = de(nodos[0]);
+  if (!nodos.every((n) => llave(n) === llave(nodos[0]))) return null;
+  return primera ? (primera.off ? { modo: 'sin', franja: null } : { modo: 'otra', franja: primera }) : { modo: 'hereda', franja: null };
+}
 
 /* UNA PAGINA EN BLANCO en el lugar `pos` (el borde de un bloque del capitulo), en una sola transaccion: un Ctrl+Z la quita.
    Nace sin encabezado y sin numero (tipos/paginaLibre.paginaEnBlanco). null si `pos` no es un lugar del capitulo. */

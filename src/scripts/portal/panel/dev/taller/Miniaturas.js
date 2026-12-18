@@ -173,6 +173,8 @@ export class Miniaturas {
     b.addEventListener('click', (e) => {
       const k = Number(b.dataset.n), modo = e.shiftKey ? 'rango' : e.ctrlKey || e.metaKey ? 'alternar' : 'uno';
       m.elegirMini(k - 1, modo, this.visibles());
+      /* La hoja que se pulsa vuelve a su capitulo el activo: los paneles hablan de el (aunque sea de texto y no se elija) */
+      if (modo === 'uno' && p.vivo) m.ponerActivo(p.vivo);
       if (modo === 'uno') m.irA(k);
       else this.enfocar(k);   // Mayus+clic no mueve el foco solo: Supr y las flechas siguen desde aqui
     });
@@ -217,6 +219,7 @@ export class Miniaturas {
           /* Fuera del contenido: se ve apagado y lo dice */
           else if (!c.enIndice) { t.classList.add('cap-mini--fuera'); t.title = `${m.tx.fueraDelContenido}. ${m.tx.arrastrarCapitulo}`; t.setAttribute('aria-description', m.tx.fueraDelContenido); }
           t.capitulo = c;
+          t.addEventListener('click', () => m.ponerActivo(c));
           t.addEventListener('dragstart', (e) => { this.arrastrado = { capitulo: c }; e.dataTransfer.setData('text/plain', 'capitulo'); e.dataTransfer.effectAllowed = 'move'; });
           grupo.append(t);
         }
@@ -345,7 +348,7 @@ export class Miniaturas {
       pie.append(b);
     }
     f.append(pie);
-    f.addEventListener('click', () => m.irA(r.primera));
+    f.addEventListener('click', () => { m.ponerActivo(c); m.irA(r.primera); });
     f.addEventListener('dragstart', (e) => { this.arrastrado = { capitulo: c }; e.dataTransfer.setData('text/plain', 'capitulo'); e.dataTransfer.effectAllowed = 'move'; });
     return f;
   }
@@ -396,7 +399,7 @@ export class Miniaturas {
       };
       acciones.append(boton(tx.pdfElegirTodas, () => m.elegirTodasDelPdf(g, vivoActual)), boton(tx.pdfCambiarCorto, () => m.pedirCambioPdf(g)));
       cab.append(acciones);
-      cab.addEventListener('click', () => m.irA(g.paginas[0].i + 1));
+      cab.addEventListener('click', () => { m.ponerActivo(m.paginas[g.paginas[0].i].vivo); m.irA(g.paginas[0].i + 1); });
       bloque.append(cab);
       const hijas = this.grupoDeHijas(cab, `g${gi}`);
       for (const q of g.paginas) {
@@ -497,7 +500,7 @@ export class Miniaturas {
       const c = t.capitulo, abierto = t.getAttribute('aria-expanded') === 'true';
       if (e.key === 'ArrowRight') { e.preventDefault(); if (!abierto) this.abrirCapitulo(c, true); return true; }
       if (e.key === 'ArrowLeft') { e.preventDefault(); if (abierto) this.abrirCapitulo(c, false); return true; }
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.mesa.irA(Number(t.dataset.n)); return true; }
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.mesa.ponerActivo(c); this.mesa.irA(Number(t.dataset.n)); return true; }
       if ((e.key === 'p' || e.key === 'P') && !e.shiftKey) {
         e.preventDefault();
         const b = t.querySelector('.cap-fila__rol');
@@ -540,10 +543,18 @@ export class Miniaturas {
     }
     if (borrar) {
       const p = m.paginas[n - 1];
-      if (!p || !m.estaElegida(p)) return false;
+      if (!p) return false;
       e.preventDefault();
       /* La tecla sostenida no confirma, y si lo elegido cambio desde la primera pulsacion se pregunta de nuevo */
       if (e.repeat) return true;
+      /* Una hoja que no se puede borrar (de texto, el Contenido, un capitulo que solo se mira) dice por que: nunca en silencio */
+      if (!m.estaElegida(p)) {
+        const motivo = m.porQueNoBorrar(p);
+        if (motivo) { m.decir(motivo); return true; }
+        /* Una pagina libre a la que se llego con las flechas: se elige y se pregunta, como con el clic */
+        m.elegirMini(n - 1, 'uno');
+        if (!m.estaElegida(p)) return true;
+      }
       if (this.relojSupr && this.armadaCon === m.eleccion) { clearTimeout(this.relojSupr); this.relojSupr = 0; m.borrarVarias(); return true; }
       clearTimeout(this.relojSupr);
       this.armadaCon = m.eleccion;

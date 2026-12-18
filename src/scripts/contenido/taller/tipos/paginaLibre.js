@@ -6,6 +6,7 @@ import { el } from './ayuda.js';
 import { limpiarObjetos, OBJETOS } from './objetos.js';
 import { conContextoBoton } from './boton.js';
 import { colorValido } from '../marcas.js';
+import { limpiarFranjaDePagina } from '../Franja.js';
 import { PAPEL_BASE } from '../colores.js';
 import { tintaTextoDePagina } from '../TintaMarcas.js';
 import { esAncla, RE_ANCLA_PAGINA, textoIndice, TITULO_INDICE_MAX } from '../IndiceLibro.js';
@@ -46,7 +47,9 @@ export function datos(_, a) {
     sinCabeza: a.sinCabeza === true,
     sinNumero: a.sinNumero === true,
     /* El color de su numero y de su encabezado (TintaMarcas.js); sin color, no se guarda la clave: un libro de antes queda igual */
-    ...(colorValido(a.tinta) ? { tinta: colorValido(a.tinta) } : {})
+    ...(colorValido(a.tinta) ? { tinta: colorValido(a.tinta) } : {}),
+    /* Su franja de seccion propia (Franja.js): { off: true } = sin franja, { color, anchoMm } = otra; sin clave = la del capitulo (un libro de antes queda igual) */
+    ...(limpiarFranjaDePagina(a.franja) ? { franja: limpiarFranjaDePagina(a.franja) } : {})
   };
 }
 
@@ -72,7 +75,7 @@ export function pdf(n, _, o = {}) {
   const hoja = el('div', `pag-libre papel-${papel.slice(1)}${a.fondo ? ' pag-libre--pdf' : ''}`, [el('div', 'pag-libre__caja', hijos)], a.titulo && a.ancla ? { id: a.ancla } : {});
   /* Lo que la hoja de impresion necesita para dibujarle encima su encabezado y su numero (hoja.aHoja → MarcasLibre).
      No se enumera: no viaja con el arbol ni llega a ningun elemento. */
-  Object.defineProperty(hoja, 'libre', { value: { fondo: a.fondo, papel: a.papel, sinCabeza: a.sinCabeza === true, sinNumero: a.sinNumero === true, tinta: colorValido(a.tinta) } });
+  Object.defineProperty(hoja, 'libre', { value: { fondo: a.fondo, papel: a.papel, sinCabeza: a.sinCabeza === true, sinNumero: a.sinNumero === true, tinta: colorValido(a.tinta), franja: limpiarFranjaDePagina(a.franja) } });
   return hoja;
 }
 export const web = (n, h, o = {}) => pdf(n, h, { ...o, web: true });

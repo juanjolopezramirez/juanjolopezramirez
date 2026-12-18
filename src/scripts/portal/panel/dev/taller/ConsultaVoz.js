@@ -119,7 +119,7 @@ export class ConsultaVoz {
 
   /* La referencia que ya se tiene a mano: las letras elegidas, la cita donde esta el cursor o el pasaje elegido */
   delLibro() {
-    const m = this.mesa(), e = m && m.activo && m.activo.editor, sirve = (t) => (['ok', 'larga'].includes(consultar(t, this.idioma()).estado) ? t.trim() : '');
+    const m = this.mesa(), e = m && m.enfocado && m.enfocado.editor, sirve = (t) => (['ok', 'larga'].includes(consultar(t, this.idioma()).estado) ? t.trim() : '');
     if (!e) return '';
     const s = e.state.selection;
     if (s.node) return s.node.type.name === 'pasaje' ? sirve(s.node.attrs.referencia) : '';

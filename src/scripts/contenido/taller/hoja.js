@@ -13,7 +13,7 @@ import { aNodos, propiosDe } from './TextoLibro.js';
 import { colorValido } from './marcas.js';
 import { PAPEL_BASE, TINTA_SOBRE_PDF, coloresDeVoces, tonosDe, variablesDe } from './colores.js';
 import { cssColor, llaveDeEstilo, sufijoDeEstilo, tintaDeMarcas } from './TintaMarcas.js';
-import { CSS_FRANJA_LIBRE, franjaDeLibre, limpiarFranja, reglasDeFranja } from './Franja.js';
+import { CSS_FRANJA_LIBRE, franjaDeLibre, franjaEfectiva, limpiarFranja, reglasDeFranja } from './Franja.js';
 import { objeto } from '../comun.js';
 import { el } from './tipos/ayuda.js';
 import { FUENTE_HEBREO } from './tipos/pasaje.js';
@@ -387,7 +387,9 @@ function marcarLibres(hijos, numeros, o) {
     const numero = numeros[k++];
     /* La franja de la seccion va ENCIMA de lo que lleve la pagina (imagenes de PDF, objetos) a proposito: es la marca de la seccion y debe verse
        tambien sobre una pagina de arte. Debajo del numero y del encabezado. Solo si se sabe de que lado cae la hoja. */
-    const franja = o.franja && n.hijos[0] && numeroDeHoja(numero) ? franjaDeLibre({ franja: o.franja, config: o.config, numero, sangre: o.config.imprenta }) : null;
+    /* La franja PROPIA de la pagina manda sobre la del capitulo ({ off: true } la quita); la portada y la contraportada no llevan ninguna. */
+    const efectiva = o.sinFranja ? null : franjaEfectiva(n.libre ? n.libre.franja : null, o.franja);
+    const franja = efectiva && n.hijos[0] && numeroDeHoja(numero) ? franjaDeLibre({ franja: efectiva, config: o.config, numero, sangre: o.config.imprenta }) : null;
     if (franja) { n.hijos[0].hijos.push(franja); franjas++; }
     const m = marcasDeLibre({ ...o, attrs: n.libre, numero, folio: o.cuenta ? folioDeImpresion(o.cuenta, numero) : undefined, sub });
     if (m && n.hijos[0]) n.hijos[0].hijos.push(arbolDeMarcas(m, o.config));
@@ -438,7 +440,7 @@ export function aHoja(obra, capitulos, o = {}) {
        portada, sin encabezado, y numero solo con cuenta (lo que la cuenta da: nada en la portada y su respaldo) */
     const franja = esPortada || esContra ? null : franjaPropia;
     const conFranja = marcarLibres(hijos, Array.isArray(o.libres) && Array.isArray(o.libres[i]) ? o.libres[i] : [], {
-      config, cuenta, franja, ctx: contextos && !esPortada && !esContra ? contextos[i] : null, tapa: esContra || (esPortada && !cuenta),
+      config, cuenta, franja, sinFranja: esPortada || esContra, ctx: contextos && !esPortada && !esContra ? contextos[i] : null, tapa: esContra || (esPortada && !cuenta),
       datos: { titulo: obra.titulo, autor: config.autor }, papelCapitulo: propio || config.papel || PAPEL_BASE, tintaCapitulo: seccion
     });
     if (conFranja) usados.franjaLibre = true;

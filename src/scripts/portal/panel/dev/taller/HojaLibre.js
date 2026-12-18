@@ -32,6 +32,9 @@ const ASAS = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 
 /* Las letras de creditos que ya se pidieron en esta visita (pintarCreditos) */
 const letrasPedidas = new Set();
 
+const SILENCIO_TRAS_CUADRO_MS = 600;   // tras salir de un cuadro de texto, Supr y Retroceso no hacen nada
+const DESARMAR_BORRAR_MS = 3000;       // la primera pulsacion se olvida (como la de las miniaturas)
+
 export class HojaLibre {
   constructor({ node, getPos, editor, mesa }) {
     Object.assign(this, { node, getPos, editor, mesa });
@@ -510,10 +513,25 @@ export class HojaLibre {
     this.mesa.alElegir(this);
   }
 
+  /* SUPR O RETROCESO SIN OBJETO ELEGIDO = BORRAR LA PAGINA, con dos seguros: (1) a la SEGUNDA pulsacion (la primera avisa; igual que Supr en las
+     miniaturas) y (2) nada durante 600 ms despues de salir de un cuadro de texto: tras escribir, Esc o un clic en el fondo dejan el foco en la hoja,
+     y un Retroceso «de costumbre» no debe llevarse la pagina entera. Si no se puede borrar, `porQueNoBorrar` dice por que. */
+  suprDePagina() {
+    const m = this.mesa, ahora = performance.now();
+    if (ahora - (this.salioDelCuadro || -1e9) < SILENCIO_TRAS_CUADRO_MS) return;
+    const motivo = m.porQueNoBorrar(this);
+    if (motivo) { this.armadaBorrar = 0; m.decir(motivo); return; }
+    if (this.armadaBorrar && ahora - this.armadaBorrar < DESARMAR_BORRAR_MS) { this.armadaBorrar = 0; m.borrarPagina(this); return; }
+    this.armadaBorrar = ahora;
+    m.decir(m.tx.suprPagina);
+  }
+
   dejarDeEditar() {
     if (!this.editando) return;
     const { oe, o } = this.editando;
     this.editando = null;
+    this.salioDelCuadro = performance.now();
+    this.armadaBorrar = 0;
     o.texto = oe.innerText.replace(/\n$/, '');
     if (o.texto.length > TEXTO_CUADRO_MAX) this.mesa.alFalla('cuadroLargo');
     oe.contentEditable = 'false';
@@ -562,7 +580,11 @@ export class HojaLibre {
   /* El teclado: flechas 1 mm, Mayus 5 mm, Alt cambia el tamaño, Tab pasa al siguiente objeto */
   alTeclear(e) {
     if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) this.porTeclado = true;
-    if (e.target !== this.hoja || this.bloqueada) return;
+    if (e.target !== this.hoja) return;
+    /* Cualquier otra tecla desarma la primera pulsacion de Supr o Retroceso: la pareja ha de ser seguida */
+    if (e.key !== 'Delete' && e.key !== 'Backspace' && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) this.armadaBorrar = 0;
+    /* Un capitulo que solo se mira no cambia nada, pero Supr y Retroceso dicen por que (Mesa.porQueNoBorrar): nunca en silencio */
+    if (this.bloqueada) { if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (!e.repeat) this.mesa.borrarPagina(this); } return; }
     const ctrl = e.ctrlKey || e.metaKey, tecla = e.key.toLowerCase();
     if (ctrl && (tecla === 'z' || tecla === 'y')) {
       e.preventDefault();
@@ -582,7 +604,9 @@ export class HojaLibre {
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       if (e.repeat) return;
-      if (this.elegido) this.eliminar(); else if (e.key === 'Delete') this.mesa.borrarPagina(this);
+      /* Con un objeto elegido, Supr y Retroceso lo borran. */
+      if (this.elegido) { this.armadaBorrar = 0; this.eliminar(); return; }
+      this.suprDePagina();
       return;
     }
     const o = this.objeto();

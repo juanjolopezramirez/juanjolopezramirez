@@ -156,6 +156,12 @@
 .tal-colores { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem .7rem; }
 .tal-colores__uno { display: grid; gap: .1rem; font-size: 11px; color: var(--tiza-2); }
 /* Debajo del color de las palabras de Jesus: solo si algun papel del libro lo obliga a aclararse */
+/* De que capitulo habla el panel (Taller.verCabeceraCapitulo): arriba, a lo ancho */
+.tal-colores__cap { grid-column: 1 / -1; margin: 0; padding-bottom: .35rem; border-bottom: 1px solid var(--raya-fuerte, currentColor); font-size: 12px; line-height: 1.35; color: var(--prompt, var(--tiza)); font-weight: 600; }
+.tal-fondo-cap, .tal-franja-pagina { display: grid; gap: .35rem; }
+.tal-fondo-cap p { margin: 0; }
+.tal-franja-pagina .tal-seg__op { flex: 1 1 auto; white-space: nowrap; }
+.tal-franja-muestra { display: inline-block; width: .9em; height: .9em; vertical-align: -.1em; margin-right: .4em; border: 1px solid var(--raya-fuerte); border-radius: 3px; }
 .tal-colores__nota { margin: .15rem 0 0; font-size: 10.5px; line-height: 1.35; color: var(--tiza-2); }
 .tal-colores__nota[hidden] { display: none; }
 .tal-color { min-width: 0; }
@@ -271,7 +277,9 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
 .hoja img:not([src]), .flujo img:not([src]) { visibility: hidden; }
 .hoja--cargando::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(127 127 127 / .14) 50%, transparent 70%) 0 0 / 240% 100%; animation: hoja-carga 1.3s linear infinite; pointer-events: none; }
 @keyframes hoja-carga { from { background-position: 120% 0; } to { background-position: -120% 0; } }
-.hoja__falla { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: .5rem .8rem; background: var(--consola); border: 1px solid var(--raya-fuerte); border-radius: 8px; color: var(--tiza); font: 12px var(--mono); cursor: pointer; }
+.tal-mesa .hoja__falla, .hoja__falla { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: .5rem .8rem; background: var(--consola); border: 1px solid var(--raya-fuerte); border-radius: 8px; color: var(--tiza); font: 12px var(--mono); cursor: pointer; }
+/* `.tal-mesa button { color: inherit }` le ganaba (mas especifico) y el texto salia con la tinta oscura de la hoja, sobre fondo oscuro */
+.tal-mesa .hoja__falla { color: var(--tiza); font: 12px var(--mono); }
 .hoja--activa { box-shadow: 0 0 0 2px var(--prompt), 0 6px 22px rgb(0 0 0 / .55); }
 /* Una de varias elegidas: un borde por dentro que no cambia ninguna medida (las paginas se cortan igual) */
 .hoja--elegida { outline: 3px solid var(--prompt); outline-offset: -3px; }
@@ -499,7 +507,9 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
 .tal-junto p { flex: 1 1 auto; min-width: 0; }
 
 .tal-pie { display: flex; align-items: center; gap: .8rem; padding: .3rem 1rem; border-top: 1px solid var(--raya); font-size: 12px; color: var(--tiza-2); min-width: 0; }
-.tal-dicho { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tiza); }
+/* El aviso se lee entero: hasta dos renglones (y completo en el title). El contador de pagina y las palabras no se parten ni se encogen. */
+.tal-pie > span:not(.tal-dicho) { flex: none; white-space: nowrap; }
+.tal-dicho { flex: 1 1 0; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; color: var(--tiza); }
 .tal-pie__der { margin-left: auto; display: flex; align-items: center; gap: .4rem; }
 .tal-zoom { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
 

@@ -130,6 +130,12 @@ console.log('D. varias elegidas');
 await abrir();
 await insertar('[data-insertar="libre"]');
 await insertar('[data-insertar="libre"]');
+/* El libro de prueba nace con el capitulo sin nombre guardado: al guardarse solo (2 s despues de lo ultimo escrito) toma el titulo del texto y, en la
+   siguiente medida, aparece la pagina de Contenido DELANTE de todo y corre dos numeros. Se espera a que guarde y se mide ya, para que el Contenido
+   este antes de contar (y no aparezca a mitad de la prueba segun lo rapido que vaya la maquina). */
+await esperar(2800);
+await p.evaluate(() => window.__taller.mesa.medir());
+await esperar(600);
 const nl = (await hojas()).length;
 const ms = await marcas();
 console.log('   marcas', ms, 'minis', await minis());

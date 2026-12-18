@@ -39,6 +39,24 @@ export function limpiarFranja(x) {
   return { color, anchoMm };
 }
 
+/* LA FRANJA DE UNA PAGINA LIBRE (`paginaLibre.franja`): null/ausente = lleva la del capitulo; { off: true } = esa hoja no lleva franja; una franja
+   buena ({ color, anchoMm }) = la suya, que manda sobre la del capitulo. Solo vale `{ off: true }` EXACTO (ni `off: false`, ni mezclado con un color);
+   todo lo demas que no sea una franja buena hereda (null): un dato roto nunca quita ni pone una franja por su cuenta. */
+export function limpiarFranjaDePagina(x) {
+  if (x && typeof x === 'object' && !Array.isArray(x) && Object.hasOwn(x, 'off')) {
+    const k = Object.keys(x);
+    return k.length === 1 && x.off === true ? { off: true } : null;
+  }
+  return limpiarFranja(x);
+}
+
+/* La franja que de verdad lleva una pagina libre: la suya si la tiene, ninguna si pide `{ off: true }`, o la del capitulo. null = ninguna. */
+export function franjaEfectiva(pagina, capitulo) {
+  const propia = limpiarFranjaDePagina(pagina);
+  if (propia) return propia.off ? null : propia;
+  return limpiarFranja(capitulo);
+}
+
 /* De que lado cae en la hoja `n` (su lugar en el libro): la 1 es de la derecha. Lo raro es la derecha, como `ladoDelNumero`. */
 export const ladoDeFranja = (n) => (Number.isFinite(n) && Math.abs(Math.trunc(n)) % 2 === 0 && Math.trunc(n) !== 0 ? 'izq' : 'der');
 

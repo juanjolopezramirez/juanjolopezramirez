@@ -25,6 +25,9 @@ import { avisoDePasaje, camposDeAreaNota, idiomaDe, pedirNotaArea } from './Area
 import { PanelTabla, estadoDeTabla } from './PanelTabla.js';
 import { lugarVisible } from './AlinearBoton.js';
 import { camposDeCreditos } from './PanelCreditos.js';
+import { ATAJOS, FRANJA_COLOR, FRANJA_MAX_MM, FRANJA_MIN_MM, FRANJA_PASO_MM, atajoDe } from '../../../../contenido/taller/Franja.js';
+import { franjaDe } from './Varias.js';
+import { rellenar } from './rellenar.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
 const mm = (pct, base) => Math.round(pct * base) / 100;
@@ -190,6 +193,53 @@ export class Propiedades {
     const s = new SelectorColor({ tx: sinColor ? { ...this.tx, colorAuto: sinColor } : this.tx, vacio, etiqueta, valor, recientes: () => this.mesa.coloresUsados(), alCambiar: (c) => { this.mesa.recordarColor(c); alCambiar(c); } });
     l.append(crear('span', '', etiqueta), s.nodo);
     return l;
+  }
+
+  /* Lo que dice una pagina de PDF de su fondo de color: es del capitulo (o del libro), y un boton abre ESE color con ESE capitulo */
+  fondoDelCapitulo(vivo) {
+    const tx = this.tx, caja = crear('div', 'tal-fondo-cap');
+    /* UN solo mensaje (antes habia dos y se contradecian): el PDF conserva su diseno y donde no cubre se ve el color del capitulo o del libro */
+    if (vivo) {
+      const nombre = this.mesa.nombreDeCapitulo(vivo).slice(0, 60);
+      caja.append(crear('p', '', rellenar(vivo.papel ? tx.pdfFondoDelCapitulo : tx.pdfFondoDelLibro, { nombre })), this.accion(tx.pdfCambiarColorCapitulo, () => this.mesa.abrirColoresDe(vivo)));
+    } else caja.append(crear('p', '', tx.pdfSinColor));
+    return caja;
+  }
+
+  /* LA FRANJA DE UNA PAGINA (o de varias, o de todo un PDF): «Como el capitulo / Sin franja / Otro color». `estado`: { modo, franja } de Varias.franjaDe,
+     o null si las paginas difieren (ninguna opcion marcada, y se dice). `alCambiar(valor)`: null (como el capitulo), { off: true } o { color, anchoMm }.
+     `marca`: el atributo que dice de que bloque es (data-tal-franja-pagina o data-tal-franja-pdf). */
+  franjaDePagina(rotulo, estado, alCambiar, marca = 'data-tal-franja-pagina', vivo = null) {
+    const tx = this.tx, caja = crear('div', 'tal-franja-pagina'), modo = estado ? estado.modo : '';
+    caja.setAttribute(marca, '');
+    caja.append(crear('p', 'tal-rotulo', rotulo));
+    /* «Otro color» nace con la franja del capitulo (o la de siempre) para que se vea algo y se pueda ajustar */
+    const delCapitulo = vivo && vivo.franja, base = delCapitulo || { color: FRANJA_COLOR, anchoMm: 0 };
+    caja.append(this.segmento([['hereda', tx.franjaPaginaHereda], ['sin', tx.franjaPaginaSin], ['otra', tx.franjaPaginaOtra]], modo, (k) => {
+      if (k === 'hereda') alCambiar(null); else if (k === 'sin') alCambiar({ off: true }); else if (modo !== 'otra') alCambiar({ color: base.color, anchoMm: base.anchoMm });
+    }, rotulo));
+    /* Debajo de los botones, como es la del capitulo (el que «Del capitulo» hereda), con una muestra de su color */
+    if (vivo) {
+      const nombre = this.mesa.nombreDeCapitulo(vivo).slice(0, 60), dice = crear('p', 'tal-ayuda');
+      if (delCapitulo) { const m = crear('span', 'tal-franja-muestra'); m.style.background = delCapitulo.color; m.setAttribute('aria-hidden', 'true'); dice.append(m); }
+      dice.append(rellenar(delCapitulo ? tx.franjaDelCapitulo : tx.franjaDelCapituloSin, { nombre }));
+      caja.append(dice);
+    }
+    if (!estado) caja.append(crear('p', 'tal-ayuda', tx.franjaPaginaMezcla));
+    if (modo === 'otra') {
+      const f = estado.franja, atajo = atajoDe(f);
+      caja.append(this.color(tx.franjaPaginaColor, f.color, (c) => { if (c) alCambiar({ ...f, color: c }); }));
+      const anchos = { fina: tx.franjaFina, media: tx.franjaMedia, casi: tx.franjaCasi };
+      caja.append(crear('p', 'tal-rotulo', tx.franjaAncho), this.segmento(ATAJOS.map((a) => [a.id, anchos[a.id]]), atajo, (k) => alCambiar({ ...f, anchoMm: ATAJOS.find((a) => a.id === k).mm }), tx.franjaAncho));
+      const mm = crear('input', 'tal-ctl');
+      mm.type = 'number'; mm.min = String(FRANJA_MIN_MM); mm.max = String(FRANJA_MAX_MM); mm.step = String(FRANJA_PASO_MM); mm.inputMode = 'decimal';
+      mm.value = f.anchoMm || '';
+      mm.addEventListener('change', () => { const n = Number(mm.value); alCambiar({ ...f, anchoMm: mm.value.trim() === '' || !Number.isFinite(n) ? 0 : n }); });
+      const l = crear('label', 'tal-par');
+      l.append(crear('span', '', tx.franjaMm), mm);
+      caja.append(l);
+    }
+    return caja;
   }
 
   /* Lo que dice el selector del numero y el encabezado mientras no hay color: «El del capitulo» (con su color) o «Automatico» (con el que saldra) */
@@ -367,15 +417,23 @@ export class Propiedades {
           const iguales = delPdf.every((h) => (h.node.attrs.tinta || '') === (delPdf[0].node.attrs.tinta || '')), tinta = iguales ? delPdf[0].node.attrs.tinta || '' : '';
           return this.color(tx.marcasTintaPdf, tinta, (c) => { const n = this.mesa.marcasDelPdf(v, { tinta: c || '' }); this.mesa.decir((tx.pdfMarcasHechas || 'Listo: {n} páginas de este PDF.').replace('{n}', String(n))); },
             tx.colorMarcasAuto, iguales ? this.vacioMarcas(this.vivoDe(v)) : { dice: tx.colorMarcasMezcla, muestra: '' });
-        })());
+        })(),
+        this.franjaDePagina(tx.franjaPaginaPdf, franjaDe(delPdf.map((h) => h.node)), (valor) => {
+          const n = this.mesa.marcasDelPdf(v, { franja: valor });
+          this.mesa.decir(n ? rellenar(tx.franjaPaginaHecha, { n }) : tx.variasQuietas);
+        }, 'data-tal-franja-pdf', this.vivoDe(v)));
     }
     if (a.fondo) {
-      l.append(crear('p', '', tx.pdfSinColor), this.par(tx.altPagina, a.alt, (t) => v.cambiarHoja({ alt: t }), 'text'));
+      l.append(this.fondoDelCapitulo(this.vivoDe(v)), this.par(tx.altPagina, a.alt, (t) => v.cambiarHoja({ alt: t }), 'text'));
       l.append(this.segmento([['contener', tx.ajusteContener], ['cubrir', tx.ajusteCubrir]], a.ajuste, (k) => v.cambiarHoja({ ajuste: k })));
     } else l.append(this.color(tx.colorHoja, a.papel, (c) => v.cambiarHoja({ papel: c })));
     /* El color del numero y de la cabeza de esta pagina (MarcasLibre, TintaMarcas.js): sin elegir, el de su capitulo o el que se lee solo */
     const lleva = v.objetos.some((o) => o.tipo === 'creditos');
     l.append(this.color(lleva ? tx.credTintaPagina : tx.marcasTintaPagina, a.tinta || '', (c) => v.cambiarHoja({ tinta: c || '' }), tx.colorMarcasAuto, this.vacioMarcas(this.vivoDe(v), a.fondo ? '' : a.papel)));
+    /* La franja de seccion de ESTA pagina: la del capitulo, ninguna, o la suya. La portada y la contraportada no llevan ninguna. */
+    const vivo = this.vivoDe(v), sinFranja = !vivo || this.mesa.esPortada(vivo) || vivo.rol === 'contraportada';
+    if (sinFranja) l.append(crear('p', 'tal-ayuda', tx.franjaPaginaPortada));
+    else l.append(this.franjaDePagina(tx.franjaPagina, franjaDe([v.node]), (valor) => { v.cambiarHoja({ franja: valor }); this.mesa.decir(tx.franjaPaginaHechaUna); }, 'data-tal-franja-pagina', vivo));
     const agregar = crear('div', 'tal-acciones'), pagina = crear('div', 'tal-acciones');
     agregar.append(this.conIcono('imagen', tx.agregarImagen, () => this.mesa.pedirImagen()), this.conIcono('cuadro', tx.agregarCuadro, () => this.mesa.insertar('cuadro')), this.conIcono('boton', tx.agregarBoton, () => this.mesa.insertar('boton')), this.conIcono('zona', tx.agregarZona, () => this.mesa.insertar('zona')), this.conIcono('nota', tx.agregarNota, () => pedirNotaArea(v)), this.conIcono('creditos', tx.agregarCreditos, () => this.mesa.insertar('bloqueCreditos')));
     pagina.append(
@@ -443,7 +501,8 @@ export class Propiedades {
       };
       l.append(crear('p', 'tal-rotulo', tx.marcasDeVarias || 'Encabezado y número'), casilla(tx.libreSinCabeza || 'Sin encabezado', 'sinCabeza'), casilla(tx.libreSinNumero || 'Sin número', 'sinNumero'),
         this.color(tx.marcasTinta, m.tintaDeEleccion() || '', (c) => m.marcasVarias({ tinta: c || '' }), tx.colorMarcasAuto,
-          m.tintaDeEleccion() === null ? { dice: tx.colorMarcasMezcla || 'Varios colores', muestra: '' } : this.vacioMarcas(m.eleccion.vivo)));
+          m.tintaDeEleccion() === null ? { dice: tx.colorMarcasMezcla || 'Varios colores', muestra: '' } : this.vacioMarcas(m.eleccion.vivo)),
+        this.franjaDePagina(tx.franjaPaginaVarias, franjaDe(m.eleccion.nodos), (valor) => { const n = m.marcasVarias({ franja: valor }); if (n) m.decir(rellenar(tx.franjaPaginaHecha, { n })); }, 'data-tal-franja-pagina', m.eleccion.vivo));
     }
     ac.append(
       this.conIcono('subir', tx.subirVarias, () => m.moverVariasPaso(-1)), this.conIcono('bajar', tx.bajarVarias, () => m.moverVariasPaso(1)),

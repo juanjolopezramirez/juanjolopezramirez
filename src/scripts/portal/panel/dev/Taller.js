@@ -53,6 +53,7 @@ import { AL_FINAL, hojasDeIndice } from '../../../contenido/taller/IndiceLibro.j
 import { armar } from '../../../contenido/taller/armar.js';
 import { estiloDeLomo } from '../../../contenido/taller/LomoLibro.js';
 import { COMBINACIONES, combinacionDe, LUGARES_CABEZA, lugaresDeCombinacion, PAGINAS_CABEZA } from '../../../contenido/taller/CabezaLibro.js';
+import { rellenar } from './taller/rellenar.js';
 
 const COPIA_MS = 10 * 60 * 1000;
 const ARMADO_MS = 5000;
@@ -60,7 +61,7 @@ const TELEFONO = '(hover: none) and (pointer: coarse)';
 const FALLAS = ['red', 'conflicto', 'permiso', 'lleno'];
 const azar = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const enTelefono = () => window.matchMedia(TELEFONO).matches;
-const DICHO_MS = 6000;
+const DICHO_MS = 7000;
 const GUARDAR_COLORES_MS = 800;
 const REINTENTO_OBRA_MS = 5000;
 /* Cuando la base pide reintentar (un guardado nuestro llego antes), el siguiente intento va casi enseguida */
@@ -176,8 +177,9 @@ export class Taller extends Seccion {
   decir(t) {
     this.anuncio.textContent = '';
     this.dicho.textContent = t || '';
+    this.dicho.title = t || '';
     clearTimeout(this.relojDicho);
-    this.relojDicho = setTimeout(() => { this.dicho.textContent = ''; }, DICHO_MS);
+    this.relojDicho = setTimeout(() => { this.dicho.textContent = ''; this.dicho.title = ''; }, DICHO_MS);
     clearTimeout(this.relojAnuncio);
     this.relojAnuncio = setTimeout(() => { this.anuncio.textContent = t || ''; }, 30);
   }
@@ -290,7 +292,11 @@ export class Taller extends Seccion {
     });
     this.mesa.recordarColor = (c) => this.recordarColor(c);
     this.version.pintar();
-    this.mesa.alActivo = (v) => this.ponerColoresCapitulo(v);
+    /* Si el panel ya habla de este capitulo no se repinta (un selector de color abierto seguiria abierto): solo se pone al dia su cabecera */
+    this.mesa.alActivo = (v) => { if (v === this.capDelPanel && this.cabeceraCap && this.cabeceraCap.isConnected) this.verCabeceraCapitulo(); else this.ponerColoresCapitulo(v); };
+    /* La cabecera del panel dice las paginas de ahora, y «Cambiar el color del capitulo» (Propiedades de una pagina de PDF) abre Colores */
+    this.mesa.alMedido = () => this.verCabeceraCapitulo();
+    this.mesa.alAbrirColores = (v) => this.abrirColoresCapitulo(v);
     this.mesa.alCapital = (cambios) => this.cambiarCapital(cambios);
     /* Antes de partir o unir capitulos, una copia de todo el libro */
     this.mesa.alCopiaSegura = () => this.copiaSegura('auto');
@@ -316,7 +322,7 @@ export class Taller extends Seccion {
     /* «Poner el contenido después de esta hoja» (menu de una hoja): delante de este capitulo, o al final */
     this.mesa.alIndiceAntes = (id) => this.ponerIndiceAntes(id);
     this.cinta = this.cinta || new Cinta(this.m('[data-tal-cinta]'), {
-      tx: this.tx, fuentes: this.obra.fuentes, editor: () => (this.mesa && this.mesa.activo ? this.mesa.activo.editor : null),
+      tx: this.tx, fuentes: this.obra.fuentes, editor: () => (this.mesa && this.mesa.enfocado ? this.mesa.enfocado.editor : null),
       alError: (c) => this.error(c),
       alDecir: (t) => this.decir(t),
       alImagen: (a) => this.subirImagen(a),
@@ -334,7 +340,7 @@ export class Taller extends Seccion {
     /* Un boton elegido en la mesa: los botones de alinear de la cinta le hablan a el, y su panel se pone al dia (taller/AlinearBoton.js) */
     this.cinta.boton = { elegido: () => (this.mesa ? this.mesa.imagenElegida : null), alCambiar: (v) => { if (this.mesa) this.mesa.alCambiarBoton(v); } };
     /* Definicion y cita biblica sobre lo elegido (una sola ventana, como la cinta) */
-    this.notas = this.notas || new NotaEditor(this.m('[data-tal-cinta]'), { tx: this.tx, editor: () => (this.mesa && this.mesa.activo ? this.mesa.activo.editor : null), idioma: () => (this.obra && this.obra.idioma === 'en' ? 'en' : 'es'), fuenteLibro: () => (this.obra ? this.obra.pagina.cuerpo.fuente : ''), contenidos: () => (this.mesa ? this.mesa.vivos.map((v) => v.editor.getJSON()) : []), alDecir: (t) => this.decir(t),
+    this.notas = this.notas || new NotaEditor(this.m('[data-tal-cinta]'), { tx: this.tx, editor: () => (this.mesa && this.mesa.enfocado ? this.mesa.enfocado.editor : null), idioma: () => (this.obra && this.obra.idioma === 'en' ? 'en' : 'es'), fuenteLibro: () => (this.obra ? this.obra.pagina.cuerpo.fuente : ''), contenidos: () => (this.mesa ? this.mesa.vivos.map((v) => v.editor.getJSON()) : []), alDecir: (t) => this.decir(t),
       /* La pagina libre elegida: con una, «Nota ▾» pone una nota invisible sobre ella (AreaNota.js) */
       hojaLibre: () => (this.mesa ? this.mesa.hojaActiva : null),
       /* Los editores de todos los capitulos, en el orden del libro: la Bóveda de palabras los lee y los mantiene iguales */
@@ -354,7 +360,7 @@ export class Taller extends Seccion {
         this.obraSucia = true;
         return (await this.guardarObra()) === true;
       } });
-    this.burbuja = this.burbuja || new Burbuja(this.nodoMesa, { tx: this.tx, notas: this.notas, editor: () => (this.mesa && this.mesa.editable && this.mesa.activo ? this.mesa.activo.editor : null), idioma: () => (this.obra && this.obra.idioma === 'en' ? 'en' : 'es'), alDecir: (t) => this.decir(t) });
+    this.burbuja = this.burbuja || new Burbuja(this.nodoMesa, { tx: this.tx, notas: this.notas, editor: () => (this.mesa && this.mesa.editable && this.mesa.enfocado ? this.mesa.enfocado.editor : null), idioma: () => (this.obra && this.obra.idioma === 'en' ? 'en' : 'es'), alDecir: (t) => this.decir(t) });
     this.mesa.editable = !enTelefono();
     this.mesa.cinta = this.cinta;
     this.mesa.formulas = this.formulas;
@@ -431,6 +437,8 @@ export class Taller extends Seccion {
     this.colorMarcas = null;
     this.filaMarcas = null;
     this.franjaUI = null;
+    this.capDelPanel = null;
+    this.cabeceraCap = null;
     if (this.responder) this.responder('no');
     this.m('[data-tal-colores]').replaceChildren();
     this.turnoObra++;
@@ -535,7 +543,7 @@ export class Taller extends Seccion {
       v.papel = leido.papel || '';
       v.ponerPropios(propiosDe(leido));
       v.pintarPapel();
-      if (v === this.mesa.activo) this.ponerColoresCapitulo(v);
+      if (v === this.mesa.activo || v === this.capDelPanel) this.ponerColoresCapitulo(v);
       v.guardado.soltar();
       v.ponerTexto(limpiarContenido(contenido).contenido.doc);
       this.alEstado(v, 'guardado');
@@ -995,15 +1003,55 @@ export class Taller extends Seccion {
   }
 
   /* El papel y el color del numero y el encabezado del capitulo donde va el cursor, con lo que dicen mientras no hay color elegido */
-  ponerColoresCapitulo(v = this.mesa && this.mesa.activo) {
+  /* DE QUE CAPITULO HABLA EL PANEL: el que se fijo al pintarlo (`capDelPanel`), no el activo del momento del clic. Las acciones del panel (papel, color del
+     numero, franja) toman este: si el activo cambia mientras tanto, el cambio no se va a otro capitulo. Un clic en cualquier parte de una hoja o de su
+     miniatura lo cambia (Mesa.ponerActivo). */
+  ponerColoresCapitulo(v = (this.capDelPanel && this.mesa && this.mesa.vivos.includes(this.capDelPanel) ? this.capDelPanel : null) || (this.mesa && this.mesa.activo)) {
     if (!v || !this.obra) return;
     const tx = this.tx;
+    this.capDelPanel = v;
+    this.verCabeceraCapitulo();
     /* La portada y la contraportada no llevan numero ni encabezado: sin ese selector (ni franja, luego) */
     const sinMarcas = this.mesa.esPortada(v) || v.rol === 'contraportada';
     if (this.filaMarcas) this.filaMarcas.hidden = sinMarcas;
     if (this.franjaUI) { this.franjaUI.bloque.hidden = sinMarcas; this.verFranja(v); }
     if (this.colorCapitulo) this.colorCapitulo.poner(v.papel, { dice: tx.colorDelLibro, muestra: this.obra.pagina.papel || '#ffffff' });
     if (this.colorMarcas) this.colorMarcas.poner(v.tintaMarcas, { dice: tx.colorMarcasAuto, muestra: this.mesa.vacioDeMarcas(v).muestra });
+  }
+
+  /* La cabecera del panel: «Capítulo: «Nombre» · págs. 5–16». El nombre es el de las miniaturas (un capitulo sin titulo sale «Capítulo N»). */
+  verCabeceraCapitulo() {
+    const u = this.cabeceraCap, v = this.capDelPanel;
+    if (!u || !v || !this.mesa || !this.mesa.vivos.includes(v)) return;
+    const tx = this.tx, r = this.mesa.rangoDeCapitulo(v);
+    const paginas = !r ? '' : r.primera === r.ultima ? tx.capPagina.replace('{a}', String(r.primera)) : tx.capPaginas.replace('{a}', String(r.primera)).replace('{b}', String(r.ultima));
+    const dice = rellenar(paginas ? tx.capituloDelPanel : tx.capituloDelPanel.replace(' · {paginas}', ''), { nombre: this.mesa.nombreDeCapitulo(v).slice(0, 60), paginas });
+    if (u.textContent !== dice) u.textContent = dice;
+  }
+
+  /* El capitulo al que le toca un cambio del panel, o null y SE DICE POR QUE (nunca en silencio): ya no esta, solo se mira, se esta moviendo algo,
+     o es la portada o la contraportada. `que`: 'papel' (la portada si lleva papel), 'marcas' o 'franja' (esas no). */
+  capituloParaCambiar(v, que) {
+    const tx = this.tx, m = this.mesa;
+    if (!v || !m.vivos.includes(v)) {
+      const ahora = m.activo;
+      if (ahora) { this.ponerColoresCapitulo(ahora); this.decir(rellenar(tx.capituloYaNoEsta, { nombre: m.nombreDeCapitulo(ahora).slice(0, 60) })); }
+      return null;
+    }
+    if (!v.editor.isEditable) { this.decir(tx.variasQuietas); return null; }
+    if (m.moviendo) { this.decir(tx.moverEspera); return null; }
+    if (que !== 'papel' && m.esPortada(v)) { this.decir(tx.capituloPortadaNo); return null; }
+    if (que !== 'papel' && v.rol === 'contraportada') { this.decir(tx.capituloContraNo); return null; }
+    return v;
+  }
+
+  /* «Cambiar el color del capitulo» desde una pagina de PDF: Diseño → Colores, hablando de ESE capitulo */
+  abrirColoresCapitulo(v) {
+    if (!v || !this.mesa || !this.mesa.vivos.includes(v)) return;
+    this.mesa.ponerActivo(v);
+    const pestana = this.m('[data-pestana="diseno"]'), menu = this.m('[data-tal-colores-menu]');
+    if (pestana) pestana.click();
+    if (menu) { menu.open = true; const r = menu.querySelector('summary'); if (r) r.focus({ preventScroll: true }); }
   }
 
   /* Los renglones por tipo de texto (taller/PanelRenglones.js): se guardan en la pagina del libro por el camino de siempre */
@@ -1027,8 +1075,12 @@ export class Taller extends Seccion {
     this.colorMarcas = sMarcas;
     this.filaMarcas = marcas;
     const franja = this.construirFranja();
+    const cabeceraCap = Object.assign(document.createElement('p'), { className: 'tal-colores__cap' });
+    cabeceraCap.dataset.talCapActivo = '';
+    cabeceraCap.setAttribute('aria-live', 'polite');
+    this.cabeceraCap = cabeceraCap;
     const filas = [
-      selector(tx.colorLibro, p().papel, libro((c) => { p().papel = c; }))[0], cap, marcas, franja,
+      cabeceraCap, selector(tx.colorLibro, p().papel, libro((c) => { p().papel = c; }))[0], cap, marcas, franja,
       ...[1, 2, 3].map((n) => selector(tx.niveles[`t${n}`], p().titulos[`t${n}`], libro((c) => { p().titulos[`t${n}`] = c; }))[0]),
       ...this.obra.fuentes.map((f) => selector(f, colorDeLetra(p(), f), libro((c) => { if (c) p().letras[f] = c; else delete p().letras[f]; }))[0])
     ];
@@ -1136,8 +1188,8 @@ export class Taller extends Seccion {
     const bloque = c('div', 'tal-franja');
     const interruptor = c('input'); interruptor.type = 'checkbox';
     const marca = c('label', 'tal-marca'); marca.append(interruptor, c('span', '', tx.franjaVer));
-    const cambiar = (parche) => { const v = this.mesa.activo, f = v && v.franja; if (f) this.ponerFranjaCapitulo({ ...f, ...parche }, v); };
-    interruptor.addEventListener('change', () => this.ponerFranjaCapitulo(interruptor.checked ? { color: FRANJA_COLOR, anchoMm: 0 } : null));
+    const cambiar = (parche) => { const v = this.capDelPanel, f = v && v.franja; if (f) this.ponerFranjaCapitulo({ ...f, ...parche }, v); else this.verFranja(v); };
+    interruptor.addEventListener('change', () => this.ponerFranjaCapitulo(interruptor.checked ? { color: FRANJA_COLOR, anchoMm: 0 } : null, this.capDelPanel));
     const [fila, selector] = this.selectorDeColor(tx.franjaColor, FRANJA_COLOR, (col) => { if (col) cambiar({ color: col }); }, undefined, undefined, undefined, false);
     const dice = c('p', 'tal-rotulo', tx.franjaAncho);
     const grupo = c('div', 'tal-seg'); grupo.setAttribute('role', 'group'); grupo.setAttribute('aria-label', tx.franjaAncho);
@@ -1155,7 +1207,7 @@ export class Taller extends Seccion {
   }
 
   /* Lo que dicen los controles de la franja del capitulo `v` (el activo) */
-  verFranja(v = this.mesa && this.mesa.activo) {
+  verFranja(v = this.capDelPanel || (this.mesa && this.mesa.activo)) {
     const u = this.franjaUI;
     if (!u || !v || !this.obra) return;
     const f = limpiarFranja(v.franja), config = new ConfigPagina(this.obra.pagina.aDatos());
@@ -1176,34 +1228,37 @@ export class Taller extends Seccion {
     u.nota.textContent = ajustada.length ? this.tx.franjaAjustada.replace('{mm}', String(Math.min(...ajustada.map((x) => x.mm)))) : '';
   }
 
-  ponerFranjaCapitulo(franja, v = this.mesa.activo) {
-    if (!v || !v.editor.isEditable || this.mesa.esPortada(v) || v.rol === 'contraportada') { this.verFranja(v); return; }
-    const antes = !!v.franja;
-    v.franja = limpiarFranja(franja);
-    v.guardado.marcar();
+  /* Las tres acciones del panel (franja, color del numero, papel) toman el capitulo FIJADO al pintarlo, y si no pueden dicen por que (capituloParaCambiar) */
+  ponerFranjaCapitulo(franja, v = this.capDelPanel || (this.mesa && this.mesa.activo)) {
+    const tx = this.tx, c = this.capituloParaCambiar(v, 'franja');
+    if (!c) { this.verFranja(); return; }
+    const nueva = limpiarFranja(franja), antes = c.franja;
+    if (JSON.stringify(nueva) === JSON.stringify(antes)) { this.decir(tx.franjaIgual); this.verFranja(c); return; }
+    c.franja = nueva;
+    c.guardado.marcar();
     this.mesa.medir();
-    if (v === this.mesa.activo) this.verFranja(v);
-    if (!!v.franja !== antes) this.decir(v.franja ? this.tx.franjaPuesta : this.tx.franjaQuitada);
+    if (c === this.capDelPanel) this.verFranja(c);
+    this.decir(!antes ? tx.franjaPuesta : !nueva ? tx.franjaQuitada : tx.franjaCambiada);
   }
 
-  ponerTintaCapitulo(c) {
-    const v = this.mesa.activo;
-    if (!v || !v.editor.isEditable) return;
-    v.tintaMarcas = colorValido(c);
-    v.pintarPapel();
-    v.guardado.marcar();
+  ponerTintaCapitulo(c, v = this.capDelPanel || (this.mesa && this.mesa.activo)) {
+    const cap = this.capituloParaCambiar(v, 'marcas');
+    if (!cap) { this.ponerColoresCapitulo(); return; }
+    cap.tintaMarcas = colorValido(c);
+    cap.pintarPapel();
+    cap.guardado.marcar();
     this.mesa.medir();
-    this.ponerColoresCapitulo(v);
+    this.ponerColoresCapitulo(cap);
   }
 
-  ponerPapelCapitulo(c) {
-    const v = this.mesa.activo;
-    if (!v || !v.editor.isEditable) return;
-    v.papel = c;
-    v.pintarPapel();
-    v.guardado.marcar();
+  ponerPapelCapitulo(c, v = this.capDelPanel || (this.mesa && this.mesa.activo)) {
+    const cap = this.capituloParaCambiar(v, 'papel');
+    if (!cap) { this.ponerColoresCapitulo(); return; }
+    cap.papel = c;
+    cap.pintarPapel();
+    cap.guardado.marcar();
     this.mesa.medir();
-    this.ponerColoresCapitulo(v);
+    this.ponerColoresCapitulo(cap);
     if (this.verNotasVoz) this.verNotasVoz();
   }
 

@@ -34,6 +34,7 @@ import { Miniaturas } from './Miniaturas.js';
 import { Propiedades } from './Propiedades.js';
 import { enTabla, posEnCelda } from './OperacionesTabla.js';
 import { MenuPagina } from './MenuPagina.js';
+import { rellenar } from './rellenar.js';
 import { vistaDePasaje } from './nodos/pasaje.js';
 
 /* Donde empieza el bloque de arriba numero `i` */
@@ -60,7 +61,8 @@ export class Mesa {
     this.paginas = [];
     this.z = 1;
     this.segura = false;
-    this.activo = null;                       // el ultimo capitulo con el cursor
+    this.activo = null;                       // el capitulo de que hablan los paneles (Colores, Franja, Papel): lo cambia cualquier clic en su hoja
+    this.enfocado = null;                     // el ultimo capitulo con el cursor o con una hoja enfocada: el que usa la cinta (Negrita, Lista…)
     this.hojaActiva = null;
     this.imagenElegida = null;
     this.eleccion = SIN_ELEGIR;               // las paginas elegidas en las miniaturas: { vivo, nodos, ancla }
@@ -93,7 +95,7 @@ export class Mesa {
   margenes() { return new ConfigPagina(this.obra().pagina).aPorcentajes(); }
   /* Como va el numero de pagina en este libro: { ver, lugar } */
   pie() { return { ...new ConfigPagina(this.obra().pagina).numeros }; }
-  decir(t) { this.alDecir(t); }
+  decir(t) { this.dichoEn = t ? performance.now() : 0; this.alDecir(t); }
   imagen(ruta) { return this.imagenes.vista(ruta); }
   alImagenLista(h) { this.minis.refrescar(h); if (this.vistaLibro) this.vistaLibro.refrescar(); }
   alImagenDeTexto(dom) {
@@ -110,6 +112,7 @@ export class Mesa {
     this.vivos = capitulos.map((c) => new CapituloVivo(c, this));
     this.lienzo.replaceChildren(...this.vivos.map((v) => v.caja));
     this.activo = this.vivos[0] || null;
+    this.enfocado = this.activo;
     this.medir();
     this.zoom(Math.min(1, (this.fondo.clientWidth - 40) / this.px.W));
   }
@@ -127,7 +130,7 @@ export class Mesa {
     this.lienzo.replaceChildren();
     this.minis.vaciar();
     this.prop.ocultar();
-    this.activo = null; this.hojaActiva = null; this.imagenElegida = null;
+    this.activo = null; this.enfocado = null; this.hojaActiva = null; this.imagenElegida = null;
     this.eleccion = SIN_ELEGIR;
     this.raiz.removeAttribute('style');
     clearTimeout(this.reloj);
@@ -237,8 +240,9 @@ export class Mesa {
   franjas() {
     const c = new ConfigPagina(this.obra().pagina), portada = this.conPortada();
     return (k, v) => {
-      if ((portada && k === 0) || v.rol === 'contraportada' || !v.franja) return null;
-      return { franja: v.franja, config: c, ancho: (lado) => { const a = anchoReal(v.franja, c, lado); return a ? (a.mm / 25.4) * 96 : 0; } };
+      if ((portada && k === 0) || v.rol === 'contraportada') return null;
+      /* Sin franja de capitulo tambien se devuelve: una pagina libre puede llevar la suya (paginaLibre.franja) */
+      return { franja: v.franja, config: c, ancho: (lado) => { const a = v.franja ? anchoReal(v.franja, c, lado) : null; return a ? (a.mm / 25.4) * 96 : 0; } };
     };
   }
 
@@ -271,13 +275,16 @@ export class Mesa {
   /* «Sin encabezado» y «Sin número» a todas las elegidas (Varias.trMarcas), con un Ctrl+Z */
   marcasVarias(cambio) {
     const el = this.eleccionParaCambiar();
-    if (!el) return;
+    if (!el) return 0;
     const r = trMarcas(el.vivo.editor.state, el.nodos, cambio);
-    if (!r) return;
+    if (!r) return 0;
     el.vivo.editor.view.dispatch(r.tr);
     this.eleccion = { vivo: el.vivo, nodos: r.nodos, ancla: r.nodos[0] };
-    this.activo = el.vivo;
+    this.ponerActivo(el.vivo, true);
     this.medir();
+    /* El panel de varias dice lo de ahora (la franja marcada, por ejemplo) */
+    this.panelDeEleccion();
+    return r.nodos.length;
   }
   marcasDeEleccion() { return marcasDe(this.eleccion.nodos || []); }
   tintaDeEleccion() { return tintaDe(this.eleccion.nodos || []); }
@@ -354,6 +361,7 @@ export class Mesa {
     this.contar();
     this.revisarSueltos();
     this.refrescarCreditos();
+    if (this.alMedido) this.alMedido();
   }
 
   /* ---- La pagina de creditos ---- */
@@ -423,7 +431,7 @@ export class Mesa {
 
   /* Deshacer y rehacer van al capitulo de lo ultimo tocado: la hoja elegida, o el capitulo activo */
   historia(cmd) {
-    const h = this.hojaActiva, e = h ? h.editor : (this.activo && this.activo.editor);
+    const h = this.hojaActiva, e = h ? h.editor : (this.enfocado && this.enfocado.editor);
     if (!e) return;
     /* Deshacer un cambio de papel rehace los nodos: las elegidas se vuelven a buscar por su lugar */
     const { vivo, nodos, ancla } = this.eleccion, mia = vivo && vivo.editor === e && nodos.length;
@@ -539,7 +547,7 @@ export class Mesa {
     if (!el) return;
     const e = el.vivo.editor, n = el.nodos.length;
     e.view.dispatch(trBorrar(e.state, el.nodos));
-    this.activo = el.vivo;
+    this.ponerActivo(el.vivo, true);
     this.hojaActiva = null;
     this.eleccion = SIN_ELEGIR;
     this.prop.ocultar();
@@ -580,7 +588,7 @@ export class Mesa {
     }
     if (!tr || tr.doc.eq(e.state.doc)) { this.decir(tx.bloqueYaAhi); return; }
     e.view.dispatch(tr);
-    this.activo = el.vivo;
+    this.ponerActivo(el.vivo, true);
     this.hojaActiva = null;
     this.medir();
     /* El texto puede correrse: se dice donde quedo de verdad */
@@ -600,7 +608,7 @@ export class Mesa {
     const e = el.vivo.editor, r = trPapel(e.state, el.nodos, cambio);
     e.view.dispatch(r.tr);
     this.eleccion = { vivo: el.vivo, nodos: r.nodos, ancla: r.nodos[0] };
-    this.activo = el.vivo;
+    this.ponerActivo(el.vivo, true);
     this.medir();
     this.panelDeEleccion();
     if (r.saltadas && 'papel' in cambio) this.decir(r.saltadas === 1 ? this.tx.pdfNoCambiaUna : this.tx.pdfNoCambian.replace('{n}', String(r.saltadas)));
@@ -612,7 +620,7 @@ export class Mesa {
     if (!el) return;
     const e = el.vivo.editor, r = trDuplicar(e.state, el.nodos);
     e.view.dispatch(r.tr);
-    this.activo = el.vivo;
+    this.ponerActivo(el.vivo, true);
     this.hojaActiva = null;
     this.eleccion = { vivo: el.vivo, nodos: r.copias, ancla: r.copias[0] };
     this.medir();
@@ -774,7 +782,7 @@ export class Mesa {
 
   aLaHoja() {
     if (this.hojaActiva) this.hojaActiva.hoja.focus({ preventScroll: true });
-    else if (this.activo) this.activo.editor.commands.focus();
+    else if (this.enfocado) this.enfocado.editor.commands.focus();
   }
 
   /* Una pagina arriba o abajo, sin arrastrar: la misma puerta que soltarla */
@@ -819,7 +827,7 @@ export class Mesa {
     if (!p) return [ir, uno];
     if (!p.vista) {
       return [ir, uno, { texto: tx.libreAqui, icono: 'hoja', fn: () => this.ponerLibreAqui(p), apagado: !p.vivo.editor.isEditable }, ...this.accionesBlanca(i, !p.vivo.editor.isEditable), ...this.accionesDeCapitulo(i), { raya: true },
-        { texto: tx.moverA, icono: 'mover', apagado: true, ayuda: tx.paginaDeTexto }, { texto: tx.eliminarPagina, icono: 'eliminar', apagado: true, ayuda: tx.paginaDeTexto }];
+        { texto: tx.moverA, icono: 'mover', apagado: true, ayuda: tx.paginaDeTexto }, { texto: tx.eliminarPagina, icono: 'eliminar', apagado: true, ayuda: this.porQueNoBorrar(p) }];
     }
     const h = p.vista, quieta = h.bloqueada, k = this.cuantasElegidas();
     if (k > 1 && this.estaElegida(p)) {
@@ -836,7 +844,7 @@ export class Mesa {
         { texto: tx.marcarComo, icono: 'lista', apagado: quieta, queda: true, fn: () => this.menuDeRolesRango(this.menu.x, this.menu.y, this.menu.origen) },
         { raya: true },
         /* Solo si siguen siendo las que dice el boton */
-        { texto: cuenta(tx.eliminarVarias), icono: 'eliminar', aviso: true, apagado: quieta, confirmar: cuenta(tx.eliminarVariasSeguro), fn: () => { if (this.cuantasElegidas() === k) this.borrarVarias(); } }];
+        { texto: cuenta(tx.eliminarVarias), icono: 'eliminar', aviso: true, apagado: quieta, ayuda: quieta ? this.porQueNoBorrar(p) : '', confirmar: cuenta(tx.eliminarVariasSeguro), fn: () => { if (this.cuantasElegidas() === k) this.borrarVarias(); } }];
     }
     return [ir, uno,
       { texto: tx.duplicarPagina, icono: 'duplicar', apagado: quieta, fn: () => { this.activoDe(h); this.duplicarPagina(h); this.decir(tx.paginaDuplicada); } },
@@ -845,7 +853,7 @@ export class Mesa {
       ...this.accionesDePdf(p, quieta),
       ...this.accionesDeCapitulo(i),
       { raya: true },
-      { texto: tx.eliminarPagina, icono: 'eliminar', aviso: true, apagado: quieta, confirmar: tx.eliminarPaginaSeguro, fn: () => { this.activoDe(h); this.borrarPagina(h); } }];
+      { texto: tx.eliminarPagina, icono: 'eliminar', aviso: true, apagado: quieta, ayuda: quieta ? this.porQueNoBorrar(p) : '', confirmar: tx.eliminarPaginaSeguro, fn: () => { this.activoDe(h); this.borrarPagina(h); } }];
   }
 
   /* ---- De que PDF viene una pagina ---- */
@@ -1045,7 +1053,7 @@ export class Mesa {
   alEstado(v, e) { this.alEstadoGlobal(v, e); }
   alEscribir(v) { this.programar(); this.alMoverCursor(v); }
   alMoverCursor(v) {
-    if (this.activo !== v) return;
+    if (this.enfocado !== v) return;
     this.soltarPasajeSiSeFue(v);
     if (this.cinta) this.cinta.actualizar();
     if (!this.panelDeTabla(v)) this.panelDeCapital(v);
@@ -1068,15 +1076,48 @@ export class Mesa {
   }
   refrescarCapital() { if (this.prop.dueno === 'capital' && this.capitalDelLibro) this.prop.deCapital(this.capitalDelLibro()); }
   quitarCapital() {
-    const v = this.activo;
+    const v = this.enfocado;
     if (v && v.editor.isEditable) v.editor.chain().focus().updateAttributes('paragraph', { capital: false }).run();
   }
   entrarACinta() { if (this.cinta) this.cinta.entrar(); }
   /* Al volver al texto se suelta lo elegido, y si el cursor sigue en una capital su panel vuelve en el mismo
      momento: sin parpadeo, y aunque el cursor no se haya movido */
-  alEnfocarEditor(v) { this.activo = v; this.soltarEleccion(); this.soltarElegidos(); if (!this.panelDeTabla(v)) this.panelDeCapital(v); this.panelDePasajeElegido(v); if (this.cinta) this.cinta.actualizar(); this.alActivo(v); }
-  alEnfocarHoja(h) { this.soltarEleccion(); this.hojaActiva = h; this.vistas.forEach((o) => { if (o !== h && o.elegido) o.elegir(''); }); this.activoDe(h); this.alElegir(h); this.alActivo(this.activo); }
-  activoDe(h) { const v = this.vivos.find((x) => x.editor === h.editor); if (v) this.activo = v; }
+  alEnfocarEditor(v) { this.enfocado = v; this.soltarEleccion(); this.soltarElegidos(); if (!this.panelDeTabla(v)) this.panelDeCapital(v); this.panelDePasajeElegido(v); if (this.cinta) this.cinta.actualizar(); this.ponerActivo(v, true); }
+  alEnfocarHoja(h) { this.soltarEleccion(); if (this.hojaActiva !== h) this.callarSiViejo(); this.hojaActiva = h; this.vistas.forEach((o) => { if (o !== h && o.elegido) o.elegir(''); }); this.activoDe(h); this.alElegir(h); }
+  activoDe(h) { const v = this.vivos.find((x) => x.editor === h.editor); if (v) this.ponerActivo(v, true); }
+
+  /* EL CAPITULO ACTIVO: de el hablan los paneles de Colores, Franja, Papel y Numero. TODO cambio de capitulo activo pasa por aqui y SIEMPRE se lo
+     dice al panel (alActivo): antes unas diez rutas lo asignaban sin avisar y el panel seguia hablando de otro capitulo. Un clic en cualquier parte
+     de una hoja o de su miniatura lo pone (CapituloVivo y Miniaturas), sin soltar la seleccion de texto: aqui no se toca el foco ni el cursor. */
+  ponerActivo(v, enfocar = false) {
+    if (!v || !this.vivos.includes(v)) return;
+    const cambio = this.activo !== v;
+    this.activo = v;
+    /* La cinta (Negrita, Lista…) sigue al ENFOCADO, no al activo: un clic en la miniatura o en el margen de otro capitulo cambia de que habla el panel,
+       pero Negrita no debe caer en la vieja seleccion de ese otro capitulo. `enfocar`: quien llama trabaja de verdad en su editor. */
+    if (enfocar) this.enfocado = v;
+    if (cambio) this.callarSiViejo();
+    if (this.alActivo) this.alActivo(v);
+  }
+
+  /* Un aviso de hace un rato no se queda pegado en otro capitulo: se va al cambiar de capitulo o de hoja. Uno de hace menos de medio segundo
+     se queda, porque casi siempre habla de ese mismo cambio («Capitulo nuevo despues de…»). */
+  callarSiViejo() {
+    if (this.dichoEn && performance.now() - this.dichoEn > 500) { this.dichoEn = 0; this.alDecir(''); }
+  }
+
+  /* Abre Diseño → Colores con este capitulo (Taller lo hace: es de la cinta) */
+  abrirColoresDe(v) { if (this.alAbrirColores) this.alAbrirColores(v); }
+
+  /* De que pagina a que pagina va un capitulo (desde 1): { primera, ultima }, o null si aun no tiene hojas medidas */
+  rangoDeCapitulo(v) {
+    let primera = 0, ultima = 0;
+    this.paginas.forEach((q, i) => { if (q.vivo === v) { if (!primera) primera = i + 1; ultima = i + 1; } });
+    return primera ? { primera, ultima } : null;
+  }
+
+  /* El nombre de un capitulo como lo ven las miniaturas (con su «Capitulo N» si no tiene titulo) */
+  nombreDeCapitulo(v) { return this.nombresDeCapitulos()[this.vivos.indexOf(v)] || ''; }
   alElegir(h) { this.hojaActiva = h; this.vistas.forEach((o) => o.hoja.classList.toggle('hoja--activa', o === h)); this.prop.deHoja(h); }
   alMoverObjeto(h) { /* el panel se pone al dia al soltar */ if (!h) this.prop.ocultar(); }
   alCambiarHoja(h) { this.prop.deHoja(h); this.programar(); }
@@ -1123,7 +1164,7 @@ export class Mesa {
   seleccionarPasaje(vivo, v) {
     const e = vivo.editor, pos = v.getPos();
     if (typeof pos !== 'number' || !e.isEditable) return;
-    this.activo = vivo;
+    this.ponerActivo(vivo, true);
     const s = e.state.selection;
     if (!(s instanceof NodeSelection && s.from === pos)) e.view.dispatch(e.state.tr.setSelection(NodeSelection.create(e.state.doc, pos)));
     if (this.cinta) this.cinta.actualizar();
@@ -1164,7 +1205,7 @@ export class Mesa {
   /* Donde cae lo nuevo: despues de la hoja elegida, o al terminar el parrafo del cursor. Nunca lo parte. */
   puntoDeInsercion() {
     if (this.hojaActiva && this.aLaVista(this.hojaActiva.hoja.getBoundingClientRect())) { const v = this.vivoDe(this.hojaActiva); return { vivo: v, pos: this.hojaActiva.getPos() + 1 }; }
-    const v = this.activo || this.vivos[this.vivos.length - 1], s = v.editor.state.selection, { $from } = s;
+    const v = this.enfocado || this.vivos[this.vivos.length - 1], s = v.editor.state.selection, { $from } = s;
     /* Con una pieza entera elegida (un pasaje), justo despues de ella */
     if (this.cursorALaVista(v)) return { vivo: v, pos: $from.depth ? $from.after(1) : s instanceof NodeSelection ? s.to : v.editor.state.doc.content.size };
     return this.despuesDePagina(this.paginaActual());
@@ -1288,7 +1329,7 @@ export class Mesa {
 
   /* Con el cursor en una celda de una tabla, lo que se inserta va ahi, despues del bloque donde esta (OperacionesTabla.posEnCelda) */
   puntoEnCelda() {
-    const v = this.activo;
+    const v = this.enfocado;
     /* El cursor puede haber quedado lejos de lo que se mira: entonces la tabla no manda (como puntoDeInsercion) */
     if (!v || this.hojaActiva || !v.editor.isEditable || !this.cursorALaVista(v)) return null;
     const pos = posEnCelda(v.editor.state);
@@ -1357,21 +1398,51 @@ export class Mesa {
       this.hojaActiva.agregar({ tipo: 'imagen', ruta, x: 20, y: 22, w: W, h: H, rot: 0, crop: { l: 0, t: 0, r: 0, b: 0 }, alt: '', decorativa: false });
       return;
     }
-    const v = this.activo || this.vivos[0];
+    const v = this.enfocado || this.vivos[0];
     v.editor.chain().focus().insertContent({ type: 'imagen', attrs: { ruta, anchoPct: 40, modo: 'der' } }).run();
   }
 
+  /* DONDE CAE UN CAPITULO NUEVO: despues del capitulo de la hoja elegida (si se ve), o del cursor (si esta a la vista), o de la pagina que se mira.
+     Si lo que se mira es el Contenido, justo despues de el. Como `puntoDeInsercion`: nunca se manda a otro lado por una variable que no se ve. */
+  destinoDeCapituloNuevo() {
+    if (this.hojaActiva && this.aLaVista(this.hojaActiva.hoja.getBoundingClientRect())) return { vivo: this.vivoDe(this.hojaActiva) || null, contenido: false };
+    const v = this.enfocado;
+    if (v && this.cursorALaVista(v)) return { vivo: v, contenido: false };
+    const p = this.paginas[this.paginaActual() - 1];
+    if (p && p.indice) return { vivo: null, contenido: true };
+    return { vivo: (p && p.vivo) || this.vivos[this.vivos.length - 1] || null, contenido: false };
+  }
+
   async nuevoCapitulo() {
-    const r = await this.be.taller.crearCapitulo(this.obra().id);
-    if (r.error) { this.alFalla(r.error); return; }
-    const v = new CapituloVivo(new Capitulo(r.fila), this);
-    const i = this.activo ? this.vivos.indexOf(this.activo) + 1 : this.vivos.length;
-    this.vivos.splice(i, 0, v);
-    this.lienzo.insertBefore(v.caja, this.vivos[i + 1] ? this.vivos[i + 1].caja : null);
-    this.ordenar();
+    const tx = this.tx;
+    if (this.moviendo) { this.decir(tx.moverEspera); return; }
+    const { vivo: base, contenido } = this.destinoDeCapituloNuevo();
+    /* Solo importa que el LIBRO se pueda editar: el capitulo nuevo no escribe dentro del que se mira */
+    if (!this.editable) { this.decir(tx.libroSoloVer); return; }
+    /* Mientras se crea, nada mas se mueve (el orden se guarda al final) */
+    this.moviendo = true;
+    let v = null;
+    try {
+      const r = await this.be.taller.crearCapitulo(this.obra().id);
+      if (r.error) { this.alFalla(r.error); return; }
+      v = new CapituloVivo(new Capitulo(r.fila), this);
+      /* El lugar se busca ahora: mientras esperaba, el libro pudo cambiar. Nunca detras de la contraportada. */
+      let i = contenido ? this.lugarDelIndice() : (base && this.vivos.includes(base) ? this.vivos.indexOf(base) + 1 : this.vivos.length);
+      const contra = this.vivos.findIndex((x) => x.rol === 'contraportada');
+      if (contra >= 0 && i > contra) i = contra;
+      const antesDe = this.obra().pagina.indice.antesDe;
+      this.vivos.splice(i, 0, v);
+      this.lienzo.insertBefore(v.caja, this.vivos[i + 1] ? this.vivos[i + 1].caja : null);
+      /* El Contenido se quedaba delante del capitulo de siempre: al ponerlo justo despues de el, delante del nuevo */
+      if (contenido && antesDe && this.alIndiceAntes) this.alIndiceAntes(v.cap.id);
+      await this.ordenar();
+      this.ponerActivo(v, true);
+    } finally { this.moviendo = false; }
     this.medir();
     this.irA(v.primera);
     v.editor.commands.focus('end');
+    const k = this.vivos.indexOf(v), donde = k > 0 && !contenido ? this.nombreDeCapitulo(this.vivos[k - 1]).slice(0, 60) : '';
+    this.decir(rellenar(donde ? tx.capituloNuevoDespues : tx.capituloNuevoContenido, { nombre: donde, n: v.primera }));
   }
 
   /* Devuelve si quedo guardado el orden: sin el, partir no recorta (mejor repetido que fuera de lugar) */
@@ -1388,6 +1459,9 @@ export class Mesa {
     x.soltar();
     x.caja.remove();
     if (this.alQuitarVivo) this.alQuitarVivo(x);
+    /* Un capitulo que se va no se queda de activo: el panel pasa al de antes */
+    if (this.enfocado === x) this.enfocado = null;
+    if (this.activo === x) { this.activo = null; this.ponerActivo(this.vivos[Math.max(0, k - 1)], true); }
   }
 
   /* ---- Partir y unir capitulos ---- */
@@ -1446,7 +1520,7 @@ export class Mesa {
       v.guardado.marcar();
       const cabeza = await v.guardado.vaciar();
       if (!sigue()) return;
-      this.activo = nuevo;
+      this.ponerActivo(nuevo, true);
       this.medir();
       this.irA(nuevo.primera);
       this.minis.entrarAlCapitulo(nuevo);
@@ -1496,7 +1570,8 @@ export class Mesa {
       this.quitarVivo(v);
       /* El contenido iba delante de este capitulo: pasa al que le sigue (o al final), no al comienzo del libro */
       if (this.alIndiceAntes && this.obra().pagina.indice.antesDe === v.cap.id) { const sig = this.vivos[k]; this.alIndiceAntes(sig ? sig.cap.id : AL_FINAL); }
-      if (this.activo === v) this.activo = a;
+      /* El panel habla del capitulo que quedo, no del que se fue */
+      this.ponerActivo(a, true);
       await this.ordenar();
       this.medir();
       this.irA(a.primera);
@@ -1842,7 +1917,7 @@ export class Mesa {
       v.guardado.marcar();
       const cabeza = await v.guardado.vaciar();
       if (!sigue()) return;
-      this.activo = medio;
+      this.ponerActivo(medio, true);
       this.medir();
       this.irA(medio.primera);
       this.minis.entrarAlCapitulo(medio);
@@ -1854,8 +1929,24 @@ export class Mesa {
   }
 
   /* ---- Borrar y mover ---- */
+  /* POR QUE NO SE PUEDE BORRAR una pagina, en palabras llanas; '' si se puede. `x`: una fila de `paginas` o la hoja libre (HojaLibre).
+     Lo usan la ayuda del menu, `borrarPagina`, Supr y Retroceso de la hoja y Supr de las miniaturas: nunca falla en silencio. */
+  porQueNoBorrar(x) {
+    const tx = this.tx;
+    if (!x) return tx.noBorrarNada;
+    const p = x.hoja && x.node ? this.paginas.find((q) => q.vista === x) || { vista: x, vivo: this.vivoDe(x) } : x;
+    if (p.indice) return tx.noBorrarContenido;
+    if (!p.vista) return tx.noBorrarTexto;
+    const e = p.vista.editor || (p.vivo && p.vivo.editor);
+    if (!e || e.isDestroyed) return tx.noBorrarNada;
+    if (!e.isEditable) return tx.variasQuietas;
+    if (this.moviendo) return tx.moverEspera;
+    return '';
+  }
+
   async borrarPagina(h) {
-    if (h.bloqueada) return;
+    const motivo = this.porQueNoBorrar(h);
+    if (motivo) { this.decir(motivo); return; }
     const e = h.editor, pos = h.getPos(), i = this.paginas.findIndex((p) => p.vista === h), tr = e.state.tr.delete(pos, pos + 1).setMeta(META_PAGINA, true);
     /* El cursor queda junto a lo borrado: si no, la vista saltaria a donde estaba antes. `closeHistory`: dos
        paginas borradas seguidas son dos Ctrl+Z, no uno que traiga las dos. */
@@ -2008,7 +2099,7 @@ export class Mesa {
   editarFormula(v) { if (!this.soloMirar(v.dom)) this.formulas.abrir(v.tex, v.dom, (tex) => v.updateAttributes({ tex })); }
 
   nuevaFormula() {
-    const e = (this.activo || this.vivos[0]).editor;
+    const e = (this.enfocado || this.vivos[0]).editor;
     const sobre = e.view.dom;
     this.formulas.abrir('', sobre, (tex) => { if (tex) e.chain().focus().insertContent({ type: 'formula', attrs: { tex } }).run(); });
   }
