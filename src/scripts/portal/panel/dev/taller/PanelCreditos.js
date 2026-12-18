@@ -92,7 +92,11 @@ export function camposDeCreditos(p, o, v) {
   pares.append(anio, p.lista(tx.credLicencia, Object.keys(LICENCIAS).map((k) => [k, tx.credLicencias[k]]), o.licencia, (k) => v.cambiar({ licencia: k })));
   const autor = p.par(tx.credAutor, ctx.autor, (t) => p.mesa.alAutor && p.mesa.alAutor(t), 'text', AUTOR_MAX);
   autor.querySelector('input').placeholder = tx.credAutorFalta;
-  l.append(autor, pares, letraDeCreditos(p, o, v, ctx, hoy));
+  /* El papel de la pagina y el color de su letra y su numero (TintaMarcas.js): sin elegir la letra, se lee sola sobre el papel */
+  const pagina = v.attrs, colores = [];
+  if (!pagina.fondo) colores.push(p.color(tx.credPapelPagina, pagina.papel || '', (c) => v.cambiarHoja({ papel: c })));
+  colores.push(p.color(tx.credTintaPagina, pagina.tinta || '', (c) => v.cambiarHoja({ tinta: c || '' }), tx.colorMarcasAuto, p.vacioMarcas(p.vivoDe(v), pagina.fondo ? '' : pagina.papel)));
+  l.append(autor, pares, ...colores, letraDeCreditos(p, o, v, ctx, hoy));
 
   /* ---- Las Biblias: primero el limite, despues el aviso ---- */
   const bloques = o.biblias.map((b, i) => {

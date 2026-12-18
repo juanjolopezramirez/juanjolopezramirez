@@ -149,6 +149,9 @@ jobs:
           node tools/test-sonidos-voces.mjs
           node tools/test-voces-pasaje.mjs
           node tools/test-creditos.mjs
+          node tools/test-marcas-tinta.mjs
+          node tools/test-franja.mjs
+          node tools/test-marcas-letra.mjs
           node tools/test-lector.mjs
           node tools/test-marcas-notas.mjs
           node tools/test-estilo-notas.mjs

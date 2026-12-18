@@ -10,10 +10,13 @@ import { crearEditor } from './Editor.js';
 import { limpiarContenido, cabeEnElCapitulo, propiosDe } from '../../../../contenido/taller/TextoLibro.js';
 import { tituloDe } from '../../../../contenido/taller/Migrar.js';
 import { conAnclas } from '../../../../contenido/taller/IndiceLibro.js';
-import { ladoDelNumero } from '../../../../contenido/taller/ConfigPagina.js';
+import { colorDeLetra, ladoDelNumero } from '../../../../contenido/taller/ConfigPagina.js';
+import { tintaDeMarcas, VARIABLE_MARCAS } from '../../../../contenido/taller/TintaMarcas.js';
+import { franjaDeLibre, ladoDeFranja, limpiarFranja } from '../../../../contenido/taller/Franja.js';
 import { paginaDeNumero, repartirCabeza } from '../../../../contenido/taller/CabezaLibro.js';
 import { arbolDeMarcas, marcasDeLibre } from '../../../../contenido/taller/MarcasLibre.js';
 import { armar } from '../../../../contenido/taller/armar.js';
+import { el } from '../../../../contenido/taller/tipos/ayuda.js';
 import { enBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
 
 const crear = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
@@ -30,11 +33,21 @@ export function piePagina(n, top, p, lugar, folio = n) {
 /* Un lugar del encabezado de la hoja donde lo pone el PDF: una linea entre los margenes, pegada a su borde (o al
    centro), a `distancia` px del borde de arriba de la hoja. `lugar`: { lugar, texto, numero, negrita } de
    CabezaLibro.lugaresDeCabeza; `n`: el numero que se ve, para el lugar «numero de pagina». Su letra y su tinta salen
-   de las variables de la mesa (--pie-letra, --pie-tinta, --cabeza-pt). */
+   de las variables de la mesa (--pie-letra, --pie-pt, --cabeza-letra, --pie-tinta, --cabeza-pt). */
 export function cabezaPagina(lugar, n, top, p, distancia) {
   const e = crear('div', `cabeza cabeza--${lugar.lugar}${lugar.negrita ? ' cabeza--negrita' : ''}`, lugar.numero ? String(n) : lugar.texto);
   /* `x` y `ancho` salen de CabezaLibro.repartirCabeza: el mismo reparto de la hoja de impresion */
   Object.assign(e.style, { left: `${p.ml + lugar.x}px`, width: `${lugar.ancho}px`, top: `${top + distancia}px` });
+  return e;
+}
+
+/* La franja de una hoja de texto en la mesa: una pieza en el borde de afuera de la hoja (dentro del papel), de arriba a abajo. `franja`: { franja, config } (Mesa.franjas);
+   `n`: su lugar en el libro (de el sale el lado); `top`: donde empieza su hoja dentro del capitulo. */
+export function franjaDeHoja({ franja, ancho }, n, top, p) {
+  const lado = ladoDeFranja(n), w = ancho(lado);
+  if (!(w > 0)) return null;
+  const e = crear('div', 'franja');
+  Object.assign(e.style, { top: `${top}px`, height: `${p.H}px`, width: `${w}px`, background: franja.color, [lado === 'izq' ? 'left' : 'right']: '0' });
   return e;
 }
 
@@ -73,16 +86,22 @@ export class CapituloVivo {
   get doc() { return this.editor.getJSON(); }
 
   /* Lo propio del capitulo (TextoLibro.propiosDe): todas las copias pasan por aqui */
-  propios() { return { titulo: this.tituloPropio, enIndice: this.enIndice, numerar: this.numerar, rol: this.rol, rolTexto: this.rolTexto, palabra: this.palabra }; }
+  propios() { return { titulo: this.tituloPropio, enIndice: this.enIndice, numerar: this.numerar, rol: this.rol, rolTexto: this.rolTexto, palabra: this.palabra, tintaMarcas: this.tintaMarcas, ...(this.franja ? { franja: this.franja } : {}) }; }
   ponerPropios(p) {
     this.tituloPropio = p.titulo || ''; this.enIndice = p.enIndice !== false; this.numerar = p.numerar !== false;
     this.rol = p.rol || ''; this.rolTexto = p.rolTexto || ''; this.palabra = p.palabra || '';
+    this.tintaMarcas = p.tintaMarcas || '';
+    /* La franja de su seccion (Franja.js): { color, anchoMm }, o null */
+    this.franja = limpiarFranja(p.franja);
   }
 
   /* El color de este capitulo. Sin el suyo, cada hoja hereda el del libro. */
   pintarPapel() {
     /* Con su papel, tambien los colores de quien habla que se leen sobre el (los del libro, ajustados) */
     const v = this.papel ? variablesDe(this.papel, coloresDeVoces(this.mesa.config())) : variablesVacias();
+    /* El color de su numero y su cabeza (TintaMarcas.js): el elegido para el capitulo o el que se lee sobre su papel. Sin papel ni color, el del libro. */
+    const c = this.mesa.config();
+    v[VARIABLE_MARCAS] = this.papel || this.tintaMarcas ? tintaDeMarcas({ papel: this.papel, base: c.papel, seccion: this.tintaMarcas, letra: colorDeLetra(c, c.cuerpo.fuente) }) : '';
     for (const [k, x] of Object.entries(v)) this.caja.style.setProperty(k, x);
   }
 
@@ -107,7 +126,7 @@ export class CapituloVivo {
      `cabeza`: null, o { distancia (px), inicial (la subetapa con que empieza), texto(subetapa) → lo que dice arriba }.
      `libres`: null, o lo que cada pagina libre necesita para llevar encima su encabezado y su numero (MarcasLibre:
      { config, ctx, datos, papelCapitulo, tapa }); la hoja de impresion dibuja lo mismo con el numero que aqui se cuenta. */
-  medir(numeroInicial, p, z, segura, pie = {}, cabeza = null, libres = null) {
+  medir(numeroInicial, p, z, segura, pie = {}, cabeza = null, libres = null, franja = null) {
     const f = this.editor.view.dom, paso = p.H + p.gap;
     const n = Math.max(1, Math.round((f.offsetHeight + (paso - p.alto)) / paso));
     this.caja.style.height = `${n * p.H + (n - 1) * p.gap}px`;
@@ -118,15 +137,18 @@ export class CapituloVivo {
       const fila = Math.round((v.dom.getBoundingClientRect().top - arriba) / z / paso);
       filasLibres.set(fila, v);
     }
-    this.caja.querySelectorAll('.pie, .cabeza, .seg--texto').forEach((x) => x.remove());
+    this.caja.querySelectorAll('.pie, .cabeza, .seg--texto, .franja').forEach((x) => x.remove());
     const subetapas = cabeza || libres ? this.subetapasPorFila(arriba, z, paso) : [];
     const folio = typeof pie.folio === 'function' ? pie.folio : (h) => h;
     this.filas = [];
     for (let i = 0; i < n; i++) {
       const vista = filasLibres.get(i) || null;
       this.filas.push({ fila: i, vista });
-      if (vista) { this.marcarLibre(vista, numeroInicial + i, libres, subetapas.filter((s) => s.fila <= i).pop(), folio(numeroInicial + i)); continue; }
+      if (vista) { this.marcarLibre(vista, numeroInicial + i, libres, subetapas.filter((s) => s.fila <= i).pop(), folio(numeroInicial + i), franja); continue; }
       const top = i * paso, visto = folio(numeroInicial + i);
+      /* La franja de su seccion: por fuera, de arriba a abajo de la hoja (Franja.js) */
+      const fr = franja ? franjaDeHoja(franja, numeroInicial + i, top, p) : null;
+      if (fr) this.caja.append(fr);
       if (pie.ver && !pie.portada && visto) this.caja.append(piePagina(numeroInicial + i, top, p, pie.lugar, visto));
       if (cabeza) {
         /* La subetapa que le toca: la ultima que empezo en esta hoja o antes */
@@ -149,13 +171,16 @@ export class CapituloVivo {
 
   /* El encabezado y el numero encima de una pagina libre, como saldran en el PDF (MarcasLibre). `sub`: la ultima subetapa
      que empezo en esta hoja o antes. La hoja los guarda y los vuelve a poner cada vez que se repinta. */
-  marcarLibre(vista, numero, libres, sub, folio = numero) {
+  marcarLibre(vista, numero, libres, sub, folio = numero, franja = null) {
     this.rotularBlanca(vista);
     if (typeof vista.ponerMarcas !== 'function') return;
     const m = libres && vista.node && vista.node.type.name === 'paginaLibre'
       ? marcasDeLibre({ ...libres, attrs: vista.node.attrs, numero, folio, sub: sub ? sub.texto : (libres.ctx ? libres.ctx.inicial : '') })
       : null;
-    vista.ponerMarcas(m ? armar(arbolDeMarcas(m, libres.config)) : null);
+    /* Lo de encima de la hoja: su franja (debajo) y el numero y el encabezado */
+    const f = franja && vista.node && vista.node.type.name === 'paginaLibre' ? franjaDeLibre({ franja: franja.franja, config: franja.config, numero }) : null;
+    const partes = [f, m ? arbolDeMarcas(m, libres.config) : null].filter(Boolean);
+    vista.ponerMarcas(partes.length ? armar(partes.length === 1 ? partes[0] : el('div', 'marcas-juntas', partes)) : null);
   }
 
   /* «En blanco»: la etiqueta tenue de una pagina libre que no lleva nada (styles/taller-blanco.css). Es de la mesa y de nadie mas: el

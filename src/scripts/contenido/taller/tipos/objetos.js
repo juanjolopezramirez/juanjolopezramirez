@@ -73,7 +73,7 @@ export const OBJETOS = {
   /* Los creditos del libro (Creditos.js): `salida.creditos` trae lo que las frases necesitan del libro. No giran. */
   creditos: {
     limpiar: (o) => ({ id: idValido(o.id), tipo: 'creditos', ...caja(o), rot: 0, ...datosDeCreditos(o) }),
-    pdf: (o, salida = {}) => el('div', `obj obj--creditos ${claseDeCreditos(o)}`, [arbolCreditos(o, salida.creditos || {})], {}, { ...estiloCaja(o), 'font-size': o.tam })
+    pdf: (o, salida = {}) => el('div', `obj obj--creditos ${claseDeCreditos(o)}`, [arbolCreditos(o, salida.creditos || {})], {}, { ...estiloCaja(o), 'font-size': o.tam, ...(salida.tintaTexto ? { color: salida.tintaTexto } : {}) })
   },
   zona: {
     limpiar: (o) => ({ ...new Zona(o).aDatos(), id: idValido(o.id), tipo: 'zona', rot: 0 }),

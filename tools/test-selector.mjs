@@ -2,6 +2,7 @@
      node tools/test-selector.mjs
    Lo que se ve de verdad (clic, rueda, Escape, etiqueta) lo prueba tools/mesa-desplegables.mjs en un navegador. */
 import assert from 'node:assert/strict';
+import { vistaDeColor } from '../src/scripts/portal/panel/dev/taller/SelectorColor.js';
 import { Alternador, afectaA, colocarLista, quedaVisible } from '../src/scripts/portal/panel/dev/taller/posicionLista.js';
 
 let bien = 0, mal = 0;
@@ -138,6 +139,24 @@ ok('Alternador no usa el reloj', () => {
   const real = performance.now;
   performance.now = () => { throw new Error('toco el reloj'); };
   try { const a = new Alternador(); a.pulsar(true); a.clic(false); a.clic(true); } finally { performance.now = real; }
+});
+
+console.log('lo que dice el selector de color: lo mostrado y el boton de volver son cosas distintas');
+const TXC = { colorAuto: 'Automático' };
+ok('con color: el codigo en mayusculas y su muestra', () => assert.deepEqual(vistaDeColor({ valor: '#ffd700', tx: TXC }), { dice: '#FFD700', muestra: '#ffd700', sinColor: false }));
+ok('sin color y sin nada mas: «Automático» con la muestra rayada', () => assert.deepEqual(vistaDeColor({ valor: '', tx: TXC }), { dice: 'Automático', muestra: '', sinColor: true }));
+ok('sin color pero con el que saldra: dice lo suyo y la muestra es ese color (no rayada)', () => {
+  assert.deepEqual(vistaDeColor({ valor: '', tx: TXC, vacio: { dice: 'El del capítulo', muestra: '#1f2a44' } }), { dice: 'El del capítulo', muestra: '#1f2a44', sinColor: false });
+  assert.deepEqual(vistaDeColor({ valor: '', tx: TXC, vacio: { dice: 'Automático', muestra: '#111111' } }), { dice: 'Automático', muestra: '#111111', sinColor: false });
+});
+ok('«Varios colores»: lo dice, sin muestra de un color; el boton de volver sigue siendo «Automático»', () => {
+  const v = vistaDeColor({ valor: '', tx: TXC, vacio: { dice: 'Varios colores', muestra: '' } });
+  assert.deepEqual(v, { dice: 'Varios colores', muestra: '', sinColor: true }); assert.equal(TXC.colorAuto, 'Automático');
+});
+ok('un color elegido manda sobre el vacio; basura no es un color', () => {
+  assert.equal(vistaDeColor({ valor: '#112233', tx: TXC, vacio: { dice: 'x', muestra: '#000000' } }).dice, '#112233');
+  assert.equal(vistaDeColor({ valor: 'azul', tx: TXC, vacio: { dice: 'x', muestra: 'no' } }).muestra, '');
+  assert.equal(vistaDeColor({ valor: undefined, tx: TXC }).dice, 'Automático');
 });
 
 console.log(`\n${bien} bien, ${mal} mal`);

@@ -7,6 +7,7 @@ import { limpiarObjetos, OBJETOS } from './objetos.js';
 import { conContextoBoton } from './boton.js';
 import { colorValido } from '../marcas.js';
 import { PAPEL_BASE } from '../colores.js';
+import { tintaTextoDePagina } from '../TintaMarcas.js';
 import { esAncla, RE_ANCLA_PAGINA, textoIndice, TITULO_INDICE_MAX } from '../IndiceLibro.js';
 import { PAGINAS_MAX } from '../Pieza.js';
 
@@ -43,7 +44,9 @@ export function datos(_, a) {
     ancla: esAncla(RE_ANCLA_PAGINA, a.ancla) ? a.ancla : '',
     /* Esta pagina sin el encabezado o sin el numero del libro (MarcasLibre.js); por omision los lleva */
     sinCabeza: a.sinCabeza === true,
-    sinNumero: a.sinNumero === true
+    sinNumero: a.sinNumero === true,
+    /* El color de su numero y de su encabezado (TintaMarcas.js); sin color, no se guarda la clave: un libro de antes queda igual */
+    ...(colorValido(a.tinta) ? { tinta: colorValido(a.tinta) } : {})
   };
 }
 
@@ -61,12 +64,15 @@ export function pdf(n, _, o = {}) {
   /* Un PDF traido conserva su dibujo, que va encima: lo que no cubre es el papel de su capitulo o del libro */
   const papel = (!a.fondo && a.papel) || o.papelCapitulo || PAPEL_BASE;
   /* Un boton de esta hoja dice al lector sobre que papel esta (su aspecto, tipos/boton.js) */
-  conContextoBoton({ papel }, () => { for (const obj of a.objetos) { const e = OBJETOS[obj.tipo].pdf(obj, o); if (e) hijos.push(e); } });
+  /* Su papel propio o su color de letra elegidos llegan a lo que lleva letra de la pagina (los creditos); sin ellos, nada cambia */
+  const tintaTexto = a.fondo ? '' : tintaTextoDePagina(a);
+  const salida = tintaTexto ? { ...o, tintaTexto } : o;
+  conContextoBoton({ papel }, () => { for (const obj of a.objetos) { const e = OBJETOS[obj.tipo].pdf(obj, salida); if (e) hijos.push(e); } });
   if (o.papelesLibres) o.papelesLibres.add(papel);
   const hoja = el('div', `pag-libre papel-${papel.slice(1)}${a.fondo ? ' pag-libre--pdf' : ''}`, [el('div', 'pag-libre__caja', hijos)], a.titulo && a.ancla ? { id: a.ancla } : {});
   /* Lo que la hoja de impresion necesita para dibujarle encima su encabezado y su numero (hoja.aHoja → MarcasLibre).
      No se enumera: no viaja con el arbol ni llega a ningun elemento. */
-  Object.defineProperty(hoja, 'libre', { value: { fondo: a.fondo, papel: a.papel, sinCabeza: a.sinCabeza === true, sinNumero: a.sinNumero === true } });
+  Object.defineProperty(hoja, 'libre', { value: { fondo: a.fondo, papel: a.papel, sinCabeza: a.sinCabeza === true, sinNumero: a.sinNumero === true, tinta: colorValido(a.tinta) } });
   return hoja;
 }
 export const web = (n, h, o = {}) => pdf(n, h, { ...o, web: true });

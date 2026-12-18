@@ -11,12 +11,13 @@
    pantalla en un computador tambien la hace angosta y ahi se sigue escribiendo. */
 import { Seccion } from '../Seccion.js';
 import { Obra, Capitulo } from '../../../contenido/taller/Obra.js';
-import { colorDeLetra, ConfigPagina, IMAGEN_INDICE_ALTOS, LADO_MAX, LADO_MIN, mmAPx, pxAMm, TAMANOS } from '../../../contenido/taller/ConfigPagina.js';
+import { colorDeLetra, ConfigPagina, IMAGEN_INDICE_ALTOS, tamanoDeNumero, LADO_MAX, LADO_MIN, mmAPx, pxAMm, TAMANOS } from '../../../contenido/taller/ConfigPagina.js';
 import { limpiarContenido, llavesDe, propiosAGuardar, propiosDe } from '../../../contenido/taller/TextoLibro.js';
 import { rutasDelLibro } from '../../../contenido/taller/RutasLibro.js';
 import { aVersion2, necesitaMigrar } from '../../../contenido/taller/Migrar.js';
 import { aHoja, capitulosParaIndice } from '../../../contenido/taller/hoja.js';
 import { avisoDeLibres } from '../../../contenido/taller/MarcasLibre.js';
+import { colorValido } from '../../../contenido/taller/marcas.js';
 import { IDIOMAS } from '../../../contenido/comun.js';
 import { Cinta } from './taller/Cinta.js';
 import { NotaEditor } from './taller/NotaEditor.js';
@@ -45,7 +46,9 @@ import { ratioDeHoja } from '../../../contenido/taller/RevisarPdf.js';
 import { icono } from './taller/iconos.js';
 import { familiaCss } from '../../../contenido/taller/fuentes.js';
 import { VOCES_A_MANO } from '../../../contenido/taller/voces.js';
-import { RECIENTES_MAX, casiComoLaTinta, colorDeVoz, coloresDeVoces, seAclaraEn, textosPocoVisibles, variablesDe } from '../../../contenido/taller/colores.js';
+import { RECIENTES_MAX, casiComoLaTinta, colorDeVoz, coloresDeVoces, marcasPocoVisibles, seAclaraEn, textosPocoVisibles, variablesDe } from '../../../contenido/taller/colores.js';
+import { tintaDeMarcas } from '../../../contenido/taller/TintaMarcas.js';
+import { ATAJOS, FRANJA_COLOR, FRANJA_MAX_MM, FRANJA_MIN_MM, FRANJA_PASO_MM, anchoReal, atajoDe, limpiarFranja } from '../../../contenido/taller/Franja.js';
 import { AL_FINAL, hojasDeIndice } from '../../../contenido/taller/IndiceLibro.js';
 import { armar } from '../../../contenido/taller/armar.js';
 import { estiloDeLomo } from '../../../contenido/taller/LomoLibro.js';
@@ -287,7 +290,7 @@ export class Taller extends Seccion {
     });
     this.mesa.recordarColor = (c) => this.recordarColor(c);
     this.version.pintar();
-    this.mesa.alActivo = (v) => { if (this.colorCapitulo) this.colorCapitulo.poner(v.papel); };
+    this.mesa.alActivo = (v) => this.ponerColoresCapitulo(v);
     this.mesa.alCapital = (cambios) => this.cambiarCapital(cambios);
     /* Antes de partir o unir capitulos, una copia de todo el libro */
     this.mesa.alCopiaSegura = () => this.copiaSegura('auto');
@@ -296,6 +299,7 @@ export class Taller extends Seccion {
     this.mesa.capitalDelLibro = () => ({ ...this.obra.pagina.capital, fuentes: this.obra.fuentes });
     /* «Es la portada» / «No es la portada» desde el menu del primer capitulo: es un ajuste del libro */
     this.mesa.alPortada = (valor, callado) => this.ponerPortada(valor, callado);
+    this.mesa.alFranja = (franja, v) => this.ponerFranjaCapitulo(franja, v);
     this.mesa.alPaginaUno = (n) => this.ponerPaginaUno(n);
     /* El autor del libro, escrito desde el panel de los creditos: es el mismo del encabezado */
     this.mesa.alAutor = (t) => {
@@ -424,6 +428,9 @@ export class Taller extends Seccion {
     this.guardado = null;
     if (this.renglones) this.renglones.descartar();
     this.colorCapitulo = null;
+    this.colorMarcas = null;
+    this.filaMarcas = null;
+    this.franjaUI = null;
     if (this.responder) this.responder('no');
     this.m('[data-tal-colores]').replaceChildren();
     this.turnoObra++;
@@ -528,7 +535,7 @@ export class Taller extends Seccion {
       v.papel = leido.papel || '';
       v.ponerPropios(propiosDe(leido));
       v.pintarPapel();
-      if (v === this.mesa.activo && this.colorCapitulo) this.colorCapitulo.poner(v.papel);
+      if (v === this.mesa.activo) this.ponerColoresCapitulo(v);
       v.guardado.soltar();
       v.ponerTexto(limpiarContenido(contenido).contenido.doc);
       this.alEstado(v, 'guardado');
@@ -552,7 +559,7 @@ export class Taller extends Seccion {
     this.prepararIndice(f);
     /* El espacio entre renglones de cada tipo de texto (taller/PanelRenglones.js) */
     this.renglones = new PanelRenglones(this.m('[data-tal-renglones]'), { libro: () => (this.obra ? this.obra.pagina : null), alCambiar: (cadena) => this.cambiarRenglones(cadena) });
-    for (const k of ['fuente', 'capitalFuente', 'citaFuente']) new Selector(f.elements[k], { fuenteDe: (v) => (v ? familiaCss(v) : '') });
+    for (const k of ['fuente', 'capitalFuente', 'citaFuente', 'numerosFuente', 'cabezaFuente']) new Selector(f.elements[k], { fuenteDe: (v) => (v ? familiaCss(v) : '') });
     const ajustes = this.m('[data-tal-ajustes]');
     tam.addEventListener('change', () => {
       const t = TAMANOS.find((x) => x.id === tam.value);
@@ -636,6 +643,7 @@ export class Taller extends Seccion {
     this.ponerCabeza(c);
     this.ponerLomo(c);
     this.ponerPlantilla(c.indice);
+    this.ponerColoresIndice();
     this.ponerRotulo(c.rotulo);
     this.llenarAntesDe();
     this.m('[data-tal-indice-opciones]').hidden = !c.indice.ver;
@@ -650,6 +658,12 @@ export class Taller extends Seccion {
       f.elements[k].replaceChildren(opcion('', this.tx.fuenteDelLibro), ...this.obra.fuentes.map((n) => opcion(n, n)));
       f.elements[k].value = this.obra.fuentes.includes(valor) ? valor : '';
     }
+    /* La letra del numero y la del encabezado: «la del libro» o una de las del libro */
+    for (const [k, valor] of [['numerosFuente', c.numeros.fuente || ''], ['cabezaFuente', c.cabeza.fuente || '']]) {
+      f.elements[k].replaceChildren(opcion('', this.tx.fuenteLaDelLibro), ...this.obra.fuentes.map((n) => opcion(n, n)));
+      f.elements[k].value = this.obra.fuentes.includes(valor) ? valor : '';
+    }
+    f.elements.numerosTamano.value = tamanoDeNumero(c);
     /* 5 renglones ya no se ofrece, pero un libro que lo tenia lo conserva */
     const lineas = f.elements.capitalLineas, cinco = lineas.querySelector('option[value="5"]');
     if (c.capital.lineas === 5 && !cinco) lineas.append(opcion('5', '5'));
@@ -747,7 +761,12 @@ export class Taller extends Seccion {
      cada plantilla se dibuja con el estilo real del libro */
   prepararIndice(f) {
     const d = this.m('[data-tal-indice-dialogo]'), archivo = this.m('[data-tal-indice-archivo]');
-    this.m('[data-tal-indice-abrir]').addEventListener('click', () => { this.llenarAntesDe(); this.pintarMuestras(); d.showModal(); });
+    this.m('[data-tal-indice-abrir]').addEventListener('click', () => {
+      /* El menu de «Numeros e indice» se cierra: el dialogo es lo que sigue */
+      const menu = this.m('[data-tal-indice-abrir]').closest('details');
+      if (menu) menu.open = false;
+      this.llenarAntesDe(); this.pintarMuestras(); d.showModal();
+    });
     this.m('[data-tal-indice-cerrar]').addEventListener('click', () => d.close());
     this.m('[data-tal-indice-imagen]').addEventListener('click', () => archivo.click());
     archivo.addEventListener('change', () => { const a = archivo.files[0]; archivo.value = ''; if (a) this.subirImagenIndice(a); });
@@ -878,7 +897,7 @@ export class Taller extends Seccion {
       ...this.obra.pagina.aDatos(), imprenta: f.elements.imprenta.checked,
       anchoMm: n('anchoMm'), altoMm: n('altoMm'),
       margenes: { sup: n('sup'), inf: n('inf'), izq: n('izq'), der: n('der') },
-      numeros: { ver: f.elements.numerosVer.checked, lugar: f.elements.lugar.value },
+      numeros: { ver: f.elements.numerosVer.checked, lugar: f.elements.lugar.value, tamanoPt: f.elements.numerosTamano.value === '' ? undefined : n('numerosTamano'), fuente: f.elements.numerosFuente.value },
       ...(f.elements.enLibres ? { enLibres: f.elements.enLibres.checked } : {}),
       /* La pagina 1: como un libro, como siempre, o desde la hoja que se escriba (un numero vacio es la 1) */
       ...(f.elements.numeracionModo ? { numeracion: { modo: f.elements.numeracionModo.value, hoja: Math.trunc(Number(f.elements.numeracionHoja.value)) || 1 } } : {}),
@@ -894,6 +913,8 @@ export class Taller extends Seccion {
         negrita: { n1: f.elements.indiceNegritaCap.checked, n2: f.elements.indiceNegritaSub.checked },
         antesDe: this.antesDeElegido(f.elements.indiceAntes),
         plantilla: f.elements.indicePlantilla.value, orden: f.elements.indiceOrden.checked, portadas: f.elements.indicePortadas.checked,
+        /* El papel y la letra del contenido vienen de sus selectores (ya estan en `pagina.indice`) */
+        papel: this.obra.pagina.indice.papel, tinta: this.obra.pagina.indice.tinta,
         /* Solo una imagen de este libro */
         imagen: { ruta: f.elements.indiceImagen.value.startsWith(`taller/${this.obra.id}/img/`) ? f.elements.indiceImagen.value : '', altoPct: n('indiceImagenAlto'), ajuste: f.elements.indiceImagenAjuste.value }
       },
@@ -903,6 +924,7 @@ export class Taller extends Seccion {
         partes: { rotulo: f.elements.cabezaRotulo.checked, nombre: f.elements.cabezaNombre.checked, rol: f.elements.cabezaRol.checked, subetapa: f.elements.cabezaSubetapa.checked },
         distanciaMm: f.elements.cabezaDistancia.value === '' ? undefined : n('cabezaDistancia'),
         tamanoPt: f.elements.cabezaTamano.value === '' ? undefined : n('cabezaTamano'),
+        fuente: f.elements.cabezaFuente.value,
         lados: this.leerLugaresCabeza()
       },
       autor: f.elements.autor.value,
@@ -923,6 +945,7 @@ export class Taller extends Seccion {
     f.elements.capitalSepara.value = nueva.capital.separaMm === 'auto' ? '' : nueva.capital.separaMm;
     this.mostrarLineas(nueva.capital.estilo);
     f.elements.citaTamano.value = nueva.cita.tamanoPct;
+    if (document.activeElement !== f.elements.numerosTamano) f.elements.numerosTamano.value = tamanoDeNumero(nueva);
     f.elements.citaSangria.value = nueva.cita.sangriaMm;
     f.elements.indiceTitulo.value = nueva.indice.titulo;
     this.m('[data-tal-indice-opciones]').hidden = !nueva.indice.ver;
@@ -943,6 +966,46 @@ export class Taller extends Seccion {
     this.mesa.refrescarCapital();
   }
 
+  /* El papel y la letra de las hojas del contenido (ConfigPagina.indice.papel e .indice.tinta): dos selectores dentro del dialogo. Sin elegir, el papel
+     del libro y la letra que se lee solo. Se guardan por el camino de siempre y se repintan la mesa, las miniaturas y «Ver como libro». */
+  ponerColoresIndice() {
+    const sitio = this.m('[data-tal-indice-colores]');
+    if (!sitio) return;
+    const tx = this.tx, c = this.obra.pagina.indice;
+    const cambiar = (clave) => (color) => {
+      const d = this.obra.pagina.aDatos();
+      this.obra.pagina = new ConfigPagina({ ...d, indice: { ...d.indice, [clave]: color || '' } });
+      this.guardarObra();
+      this.mesa.repintarHojas();
+      this.verColoresIndice();
+    };
+    const [papel, sPapel] = this.selectorDeColor(tx.indicePapel, c.papel, cambiar('papel'), undefined, tx.colorDelLibro);
+    const [tinta, sTinta] = this.selectorDeColor(tx.indiceTinta, c.tinta, cambiar('tinta'), undefined, tx.colorMarcasAuto);
+    this.coloresIndice = { papel: sPapel, tinta: sTinta };
+    sitio.replaceChildren(papel, tinta);
+    this.verColoresIndice();
+  }
+
+  /* Lo que dicen los dos selectores del contenido sin color elegido: el papel del libro, y la tinta que saldra sobre el papel del contenido */
+  verColoresIndice() {
+    if (!this.coloresIndice || !this.obra) return;
+    const tx = this.tx, c = new ConfigPagina(this.obra.pagina.aDatos()), { papel, tinta } = c.indice;
+    this.coloresIndice.papel.poner(papel, { dice: tx.colorDelLibro, muestra: c.papel || '#ffffff' });
+    this.coloresIndice.tinta.poner(tinta, { dice: tx.colorMarcasAuto, muestra: tintaDeMarcas({ papel, base: c.papel, letra: colorDeLetra(c, c.cuerpo.fuente) }) });
+  }
+
+  /* El papel y el color del numero y el encabezado del capitulo donde va el cursor, con lo que dicen mientras no hay color elegido */
+  ponerColoresCapitulo(v = this.mesa && this.mesa.activo) {
+    if (!v || !this.obra) return;
+    const tx = this.tx;
+    /* La portada y la contraportada no llevan numero ni encabezado: sin ese selector (ni franja, luego) */
+    const sinMarcas = this.mesa.esPortada(v) || v.rol === 'contraportada';
+    if (this.filaMarcas) this.filaMarcas.hidden = sinMarcas;
+    if (this.franjaUI) { this.franjaUI.bloque.hidden = sinMarcas; this.verFranja(v); }
+    if (this.colorCapitulo) this.colorCapitulo.poner(v.papel, { dice: tx.colorDelLibro, muestra: this.obra.pagina.papel || '#ffffff' });
+    if (this.colorMarcas) this.colorMarcas.poner(v.tintaMarcas, { dice: tx.colorMarcasAuto, muestra: this.mesa.vacioDeMarcas(v).muestra });
+  }
+
   /* Los renglones por tipo de texto (taller/PanelRenglones.js): se guardan en la pagina del libro por el camino de siempre */
   cambiarRenglones(cadena) {
     if (!this.obra) return;
@@ -955,18 +1018,17 @@ export class Taller extends Seccion {
   /* ---- Los colores del libro ---- */
   /* El papel de todo el libro, el del capitulo donde va el cursor, y el color de cada titulo y cada letra */
   pintarColores() {
-    const tx = this.tx, p = () => this.obra.pagina, selector = (etiqueta, valor, alCambiar, muestras) => {
-      const s = new SelectorColor({ tx, etiqueta, valor, ...(muestras ? { muestras } : {}), recientes: () => p().colores, alCambiar: (c) => { this.recordarColor(c); alCambiar(c); } });
-      const l = document.createElement('div');
-      l.className = 'tal-colores__uno';
-      l.append(Object.assign(document.createElement('span'), { textContent: etiqueta }), s.nodo);
-      return [l, s];
-    };
-    const libro = (cambiar) => (c) => { cambiar(c); this.guardarObra(); this.mesa.repintarHojas(); if (this.verNotasVoz) this.verNotasVoz(); };
+    const tx = this.tx, p = () => this.obra.pagina, selector = (etiqueta, valor, alCambiar, muestras, auto, vacio) => this.selectorDeColor(etiqueta, valor, alCambiar, muestras, auto, vacio);
+    const libro = (cambiar) => (c) => { cambiar(c); this.guardarObra(); this.mesa.repintarHojas(); this.ponerColoresCapitulo(); this.verColoresIndice(); if (this.verNotasVoz) this.verNotasVoz(); };
     const [cap, sCap] = selector(tx.colorCapitulo, this.mesa.activo ? this.mesa.activo.papel : '', (c) => this.ponerPapelCapitulo(c));
     this.colorCapitulo = sCap;
+    /* El color del numero y la cabeza de este capitulo (TintaMarcas.js): sin elegir, el que se lee solo sobre su papel */
+    const [marcas, sMarcas] = selector(tx.colorMarcas, this.mesa.activo ? this.mesa.activo.tintaMarcas : '', (c) => this.ponerTintaCapitulo(c), undefined, tx.colorMarcasAuto);
+    this.colorMarcas = sMarcas;
+    this.filaMarcas = marcas;
+    const franja = this.construirFranja();
     const filas = [
-      selector(tx.colorLibro, p().papel, libro((c) => { p().papel = c; }))[0], cap,
+      selector(tx.colorLibro, p().papel, libro((c) => { p().papel = c; }))[0], cap, marcas, franja,
       ...[1, 2, 3].map((n) => selector(tx.niveles[`t${n}`], p().titulos[`t${n}`], libro((c) => { p().titulos[`t${n}`] = c; }))[0]),
       ...this.obra.fuentes.map((f) => selector(f, colorDeLetra(p(), f), libro((c) => { if (c) p().letras[f] = c; else delete p().letras[f]; }))[0])
     ];
@@ -988,7 +1050,18 @@ export class Taller extends Seccion {
     this.verNotasVoz = () => { const papeles = this.papelesDelLibro(); for (const [marca, nota] of notas) nota.hidden = !seAclaraEn(colorDeVoz(p(), marca), papeles); };
     this.verNotasVoz();
     this.m('[data-tal-colores]').replaceChildren(...filas);
+    this.ponerColoresCapitulo();
     this.pintarLomo();
+  }
+
+  /* Un selector de color con su rotulo, los ultimos colores usados en el libro y, si se dice, otro nombre para «Automatico» */
+  selectorDeColor(etiqueta, valor, alCambiar, muestras, auto, vacio = null, automatico = true) {
+    const tx = auto ? { ...this.tx, colorAuto: auto } : this.tx;
+    const s = new SelectorColor({ tx, vacio, automatico, etiqueta, valor, ...(muestras ? { muestras } : {}), recientes: () => this.obra.pagina.colores, alCambiar: (c) => { this.recordarColor(c); alCambiar(c); } });
+    const l = document.createElement('div');
+    l.className = 'tal-colores__uno';
+    l.append(Object.assign(document.createElement('span'), { textContent: etiqueta }), s.nodo);
+    return [l, s];
   }
 
   /* Todos los papeles que usa el libro: el suyo, el de cada capitulo y el de cada pagina de diseño (para saber si el color de
@@ -1056,6 +1129,73 @@ export class Taller extends Seccion {
     m.querySelector('span').textContent = e.texto;
   }
 
+  /* LA FRANJA DE SECCION (Franja.js): un interruptor, su color, tres anchos de un clic y los milimetros a mano. Guarda en el capitulo donde
+     esta el cursor; la portada y la contraportada no la llevan. */
+  construirFranja() {
+    const tx = this.tx, c = (tag, clase, texto) => { const e = document.createElement(tag); if (clase) e.className = clase; if (texto !== undefined) e.textContent = texto; return e; };
+    const bloque = c('div', 'tal-franja');
+    const interruptor = c('input'); interruptor.type = 'checkbox';
+    const marca = c('label', 'tal-marca'); marca.append(interruptor, c('span', '', tx.franjaVer));
+    const cambiar = (parche) => { const v = this.mesa.activo, f = v && v.franja; if (f) this.ponerFranjaCapitulo({ ...f, ...parche }, v); };
+    interruptor.addEventListener('change', () => this.ponerFranjaCapitulo(interruptor.checked ? { color: FRANJA_COLOR, anchoMm: 0 } : null));
+    const [fila, selector] = this.selectorDeColor(tx.franjaColor, FRANJA_COLOR, (col) => { if (col) cambiar({ color: col }); }, undefined, undefined, undefined, false);
+    const dice = c('p', 'tal-rotulo', tx.franjaAncho);
+    const grupo = c('div', 'tal-seg'); grupo.setAttribute('role', 'group'); grupo.setAttribute('aria-label', tx.franjaAncho);
+    const textos = { fina: tx.franjaFina, media: tx.franjaMedia, casi: tx.franjaCasi };
+    const botones = ATAJOS.map((a) => { const b = c('button', 'tal-seg__op', textos[a.id]); b.type = 'button'; b.addEventListener('click', () => cambiar({ anchoMm: a.mm })); grupo.append(b); return [a.id, b]; });
+    const mm = c('input', 'tal-ctl'); mm.type = 'number'; mm.min = String(FRANJA_MIN_MM); mm.max = String(FRANJA_MAX_MM); mm.step = String(FRANJA_PASO_MM); mm.inputMode = 'decimal';
+    mm.addEventListener('change', () => { const n = Number(mm.value); cambiar({ anchoMm: mm.value.trim() === '' || !Number.isFinite(n) ? 0 : n }); });
+    const margen = c('p', 'tal-colores__nota');
+    const lmm = c('label', 'tal-colores__uno'); lmm.append(c('span', '', tx.franjaMm), mm, margen);
+    const nota = c('p', 'tal-colores__nota'); nota.hidden = true; nota.setAttribute('role', 'status');
+    const detalle = c('div', 'tal-franja__detalle'); detalle.append(fila, dice, grupo, lmm, nota);
+    bloque.append(c('p', 'tal-rotulo', tx.franja), c('p', 'tal-colores__nota', tx.franjaAyuda), marca, detalle);
+    this.franjaUI = { bloque, interruptor, selector, botones, mm, nota, detalle, margen };
+    return bloque;
+  }
+
+  /* Lo que dicen los controles de la franja del capitulo `v` (el activo) */
+  verFranja(v = this.mesa && this.mesa.activo) {
+    const u = this.franjaUI;
+    if (!u || !v || !this.obra) return;
+    const f = limpiarFranja(v.franja), config = new ConfigPagina(this.obra.pagina.aDatos());
+    u.interruptor.checked = !!f;
+    u.detalle.hidden = !f;
+    if (!f) return;
+    u.selector.poner(f.color);
+    const atajo = atajoDe(f);
+    for (const [id, b] of u.botones) b.setAttribute('aria-pressed', String(atajo === id));
+    if (document.activeElement !== u.mm) u.mm.value = f.anchoMm || '';
+    const lados = ['der', 'izq'].map((l) => anchoReal(f, config, l)).filter(Boolean);
+    u.mm.placeholder = String((lados[0] || lados[1] || { mm: '' }).mm);
+    /* Cuanto mide su margen de afuera: el mismo en las dos caras, o los dos si no son iguales */
+    const { izq, der } = config.margenes;
+    u.margen.textContent = this.tx.franjaMargen.replace('{mm}', izq === der ? String(der) : `${Math.min(izq, der)} y ${Math.max(izq, der)}`);
+    const ajustada = lados.filter((x) => x.ajustada);
+    u.nota.hidden = !ajustada.length;
+    u.nota.textContent = ajustada.length ? this.tx.franjaAjustada.replace('{mm}', String(Math.min(...ajustada.map((x) => x.mm)))) : '';
+  }
+
+  ponerFranjaCapitulo(franja, v = this.mesa.activo) {
+    if (!v || !v.editor.isEditable || this.mesa.esPortada(v) || v.rol === 'contraportada') { this.verFranja(v); return; }
+    const antes = !!v.franja;
+    v.franja = limpiarFranja(franja);
+    v.guardado.marcar();
+    this.mesa.medir();
+    if (v === this.mesa.activo) this.verFranja(v);
+    if (!!v.franja !== antes) this.decir(v.franja ? this.tx.franjaPuesta : this.tx.franjaQuitada);
+  }
+
+  ponerTintaCapitulo(c) {
+    const v = this.mesa.activo;
+    if (!v || !v.editor.isEditable) return;
+    v.tintaMarcas = colorValido(c);
+    v.pintarPapel();
+    v.guardado.marcar();
+    this.mesa.medir();
+    this.ponerColoresCapitulo(v);
+  }
+
   ponerPapelCapitulo(c) {
     const v = this.mesa.activo;
     if (!v || !v.editor.isEditable) return;
@@ -1063,6 +1203,7 @@ export class Taller extends Seccion {
     v.pintarPapel();
     v.guardado.marcar();
     this.mesa.medir();
+    this.ponerColoresCapitulo(v);
     if (this.verNotasVoz) this.verNotasVoz();
   }
 
@@ -1262,7 +1403,7 @@ export class Taller extends Seccion {
     if (faltan.length) { this.avance.textContent = ''; this.error('imagenFalta'); return; }
     const llaves = [...new Set(caps.flatMap((c) => llavesDe(c.contenido)))];
     const alts = caps.reduce((s, c) => s + sinAlt(c.contenido.doc || {}), 0);
-    const tenues = caps.reduce((s, c) => s + textosPocoVisibles(c.contenido, this.obra.pagina.papel), 0);
+    const tenues = caps.reduce((s, c) => s + textosPocoVisibles(c.contenido, this.obra.pagina.papel) + marcasPocoVisibles(c.contenido, this.obra.pagina.papel), 0) + marcasPocoVisibles({}, this.obra.pagina.papel, this.obra.pagina.indice);
     const sangran = this.obra.pagina.imprenta && caps.some((c) => (c.contenido.doc.content || []).some((n) => n.type === 'paginaLibre' && n.attrs.sangre));
     /* Las hojas que quedaron de un PDF anterior se imprimen y se numeran: se avisa antes de sacarlas */
     const sobran = caps.reduce((s, c) => s + (c.contenido.doc.content || []).filter((n) => n.type === 'paginaLibre' && n.attrs && n.attrs.sobra === true).length, 0);

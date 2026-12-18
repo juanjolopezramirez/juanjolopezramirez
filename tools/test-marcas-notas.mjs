@@ -438,9 +438,9 @@ await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (
   const fuente = (i) => ('Fuente ' + String(i).padStart(2, '0') + ' ' + 'Abcdefgh '.repeat(6)).trim().slice(0, 60).trim();
   const lugar = { que: 'texto', negrita: true, texto: largo(60) };
   const peor = new ConfigPagina({
-    anchoMm: 148.55, altoMm: 210.55, margenes: { sup: 20.5, inf: 22.5, izq: 18.5, der: 18.5 }, numeros: { ver: true, lugar: 'pie-exterior' },
-    indice: { ver: true, titulo: largo(120), subtemas: true, puntos: true, antesDe: 'a'.repeat(40), plantilla: 'clasico', orden: true, imagen: { ruta: `taller/${'a'.repeat(40)}/img/${'b'.repeat(60)}.webp`, altoPct: 30, ajuste: 'contener' }, portadas: true, verRol: true, negrita: { n1: true, n2: true } },
-    cabeza: { ver: true, partes: { rotulo: true, nombre: true, rol: true, subetapa: true }, distanciaMm: 10.5, tamanoPt: 9.5, lados: { izquierda: { izq: lugar, centro: lugar, der: lugar }, derecha: { izq: lugar, centro: lugar, der: lugar } } },
+    anchoMm: 148.55, altoMm: 210.55, margenes: { sup: 20.5, inf: 22.5, izq: 18.5, der: 18.5 }, numeros: { ver: true, lugar: 'pie-exterior', tamanoPt: 14.5, fuente: fuente(4) },
+    indice: { ver: true, titulo: largo(120), subtemas: true, puntos: true, antesDe: 'a'.repeat(40), plantilla: 'clasico', orden: true, imagen: { ruta: `taller/${'a'.repeat(40)}/img/${'b'.repeat(60)}.webp`, altoPct: 30, ajuste: 'contener' }, portadas: true, verRol: true, negrita: { n1: true, n2: true }, papel: '#123456', tinta: '#123456' },
+    cabeza: { ver: true, fuente: fuente(5), partes: { rotulo: true, nombre: true, rol: true, subetapa: true }, distanciaMm: 10.5, tamanoPt: 9.5, lados: { izquierda: { izq: lugar, centro: lugar, der: lugar }, derecha: { izq: lugar, centro: lugar, der: lugar } } },
     autor: largo(80), rotulo: { ver: true, palabra: largo(30), cifras: 'romano' }, portada: 'si', imprenta: true,
     lomo: { texto: largo(40), color: '#123456', tinta: '#123456', grosor: 12.5, tapas: { delante: '#123456', detras: '#123456' }, imagen: { ruta: `taller/${'a'.repeat(40)}/img/lomo-${'b'.repeat(139)}.png` } },
     aviso: { copiado: largo(60), enlace: largo(60), falla: largo(60), fondo: '#123456', tinta: '#123456', lugar: 'arriba', segundos: 2.5 },
@@ -452,6 +452,7 @@ await ok('`pagina` sigue cabiendo en los 8000 bytes de la base en el peor caso (
     notas: { letraVersos: 'bricolage-grotesque', colores: { cita: { claro: ['#123456', '#123456'], oscuro: ['#123456', '#123456'] }, definicion: { claro: ['#123456', '#123456'], oscuro: ['#123456', '#123456'] } }, entrada: 'aparece', bucle: 'respira', tituloRef: 'bricolage-grotesque', tituloDef: 'bricolage-grotesque', pesos: '9999', resalte: 'zr30pa04', botones: '3333' }
   }).aDatos();
   assert.equal(Object.keys(peor.letras).length, 40, 'el tope de letras se cumplio');
+  assert.equal(peor.numeros.tamanoPt, 14, 'el tamaño del numero entra en el peor caso'); assert.ok(peor.numeros.fuente.length > 40 && peor.cabeza.fuente.length > 40, 'las dos letras (de hasta 60) entran en el peor caso');
   assert.equal(peor.lomo.imagen.ruta.length, 200, 'la imagen del lomo (ruta de 200 letras) entra en el peor caso');
   assert.equal(PAGINA_BYTES_MAX, 8000);
   const { notas, ...sin } = peor;

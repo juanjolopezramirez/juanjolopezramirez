@@ -10,10 +10,20 @@ const crear = (tag, clase, texto) => { const e = document.createElement(tag); if
 const POR_FILA = 8;
 const BORDE = 8, SEPARA = 6;
 
+/* Lo que dice el boton y la muestra que lleva. Lo MOSTRADO y el boton de volver son cosas distintas: sin color elegido el boton puede decir
+   «El del capitulo», «Varios colores» o «Automatico» con el color que de verdad saldra (`vacio`: { dice, muestra }); el boton de dentro del
+   panel que quita lo elegido sigue diciendo siempre `tx.colorAuto`. */
+export function vistaDeColor({ valor = '', tx, vacio = null }) {
+  const c = colorValido(valor);
+  if (c) return { dice: c.toUpperCase(), muestra: c, sinColor: false };
+  const muestra = vacio ? colorValido(vacio.muestra) : '';
+  return { dice: (vacio && vacio.dice) || tx.colorAuto, muestra, sinColor: !muestra };
+}
+
 export class SelectorColor {
   /* `muestras`: las del papel si no se dicen (quien habla trae las suyas, contenido/taller/voces.js) */
-  constructor({ tx, etiqueta, valor = '', recientes = () => [], alCambiar, automatico = true, muestras = MUESTRAS }) {
-    Object.assign(this, { tx, etiqueta, valor, recientes, alCambiar, automatico, muestras });
+  constructor({ tx, etiqueta, valor = '', recientes = () => [], alCambiar, automatico = true, muestras = MUESTRAS, vacio = null }) {
+    Object.assign(this, { tx, etiqueta, valor, recientes, alCambiar, automatico, muestras, vacio });
     this.cuadro = 0;
     this.oyentes = null;
     this.nodo = crear('div', 'tal-color');
@@ -48,11 +58,14 @@ export class SelectorColor {
     this.poner(valor);
   }
 
-  poner(c) {
+  /* `vacio` (opcional): lo que dice y muestra mientras no hay color elegido (ver vistaDeColor) */
+  poner(c, vacio = this.vacio) {
     this.valor = c;
-    this.muestra.style.background = c || '';
-    this.muestra.classList.toggle('tal-color__muestra--auto', !c);
-    this.dice.textContent = c ? c.toUpperCase() : this.tx.colorAuto;
+    this.vacio = vacio;
+    const v = vistaDeColor({ valor: c, tx: this.tx, vacio });
+    this.muestra.style.background = v.muestra;
+    this.muestra.classList.toggle('tal-color__muestra--auto', v.sinColor);
+    this.dice.textContent = v.dice;
     this.nombrar(this.etiqueta);
   }
 

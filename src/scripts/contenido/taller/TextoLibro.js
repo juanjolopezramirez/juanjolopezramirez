@@ -19,6 +19,7 @@ import { nombreDeTono, tonoSobrePapel } from '../../lector/resalteNota.js';
 import { esOscuro, leerColor } from '../../lector/colorNota.js';
 import { conContextoBoton } from './tipos/boton.js';
 import { CELDAS, DENTRO_DE_TABLA } from './tipos/tabla.js';
+import { limpiarFranja } from './Franja.js';
 
 export const TOPE_BYTES = 3 * 1000 * 1000;
 export const TOPE_NODOS = 50000;
@@ -114,13 +115,13 @@ function enLinea(lista, cuenta) {
    uno. Se guardan solo cuando no son los de siempre. */
 export const propiosDe = (contenido) => {
   const x = objeto(contenido);
-  return { titulo: tituloLimpio(x.titulo), enIndice: x.enIndice !== false, numerar: x.numerar !== false, ...rolLimpio(x.rol, x.rolTexto), palabra: palabraLimpia(x.palabra) };
+  return { titulo: tituloLimpio(x.titulo), enIndice: x.enIndice !== false, numerar: x.numerar !== false, ...rolLimpio(x.rol, x.rolTexto), palabra: palabraLimpia(x.palabra), ...(colorValido(x.tintaMarcas) ? { tintaMarcas: colorValido(x.tintaMarcas) } : {}), ...(limpiarFranja(x.franja) ? { franja: limpiarFranja(x.franja) } : {}) };
 };
 export const propiosAGuardar = (p) => {
-  const x = objeto(p), titulo = tituloLimpio(x.titulo), { rol, rolTexto } = rolLimpio(x.rol, x.rolTexto), palabra = palabraLimpia(x.palabra);
+  const x = objeto(p), titulo = tituloLimpio(x.titulo), { rol, rolTexto } = rolLimpio(x.rol, x.rolTexto), palabra = palabraLimpia(x.palabra), tintaMarcas = colorValido(x.tintaMarcas), franja = limpiarFranja(x.franja);
   return {
     ...(titulo ? { titulo } : {}), ...(x.enIndice === false ? { enIndice: false } : {}), ...(x.numerar === false ? { numerar: false } : {}),
-    ...(rol ? { rol } : {}), ...(rolTexto ? { rolTexto } : {}), ...(palabra ? { palabra } : {})
+    ...(rol ? { rol } : {}), ...(rolTexto ? { rolTexto } : {}), ...(palabra ? { palabra } : {}), ...(tintaMarcas ? { tintaMarcas } : {}), ...(franja ? { franja } : {})
   };
 };
 

@@ -365,11 +365,13 @@ const { tx, tipo } = Astro.props;
           <details class="tal-b-mas" name="tal-cinta"><summary class="tal-btn">{tx.numerosEIndice}<svg class="tal-svg" viewBox="0 0 16 16" aria-hidden="true"><path d={TRAZOS.flecha} /></svg></summary>
             <div class="tal-b-panel">
               <label class="tal-marca"><input name="numerosVer" type="checkbox" /><span>{tx.numeros}</span></label>
+              <label><span>{tx.marcaLetra}</span><select class="tal-ctl" name="numerosFuente" aria-label={tx.numerosLetraRotulo}></select></label>
+              <label><span>{tx.marcaTamano}</span><input class="tal-ctl tal-ctl--num" name="numerosTamano" type="number" min="6" max="14" step="0.5" aria-label={tx.numerosTamanoRotulo} /></label>
               <label><span>{tx.lugarNumero}</span><select class="tal-ctl" name="lugar">
                 <option value="pie-izquierda">{tx.lugares.izquierda}</option><option value="pie-centro">{tx.lugares.centro}</option><option value="pie-derecha">{tx.lugares.derecha}</option><option value="pie-exterior">{tx.lugares.exterior}</option><option value="pie-interior">{tx.lugares.interior}</option>
               </select></label>
               <!-- Las paginas de PDF y de diseño tambien llevan numero y encabezado, dibujados encima (menos las tapas) -->
-              <label class="tal-marca"><input name="enLibres" type="checkbox" /><span>{tx.numerosEnLibres || 'Número y encabezado también en páginas de PDF y de diseño'}</span></label>
+              <label class="tal-marca"><input name="enLibres" type="checkbox" /><span>{tx.numerosEnLibres}</span></label>
               <!-- Donde empieza la cuenta (Numeracion.js): como un libro de papel, como antes, o desde una hoja -->
               <label><span>{tx.paginaUno || 'La página 1 es…'}</span><select class="tal-ctl" name="numeracionModo">
                 <option value="libro">{tx.paginaUnoLibro || 'La primera de la derecha tras la portada (como un libro)'}</option><option value="continua">{tx.paginaUnoContinua || 'La primera hoja (la portada cuenta)'}</option><option value="hoja">{tx.paginaUnoHoja || 'Otra hoja…'}</option>
@@ -399,6 +401,8 @@ const { tx, tipo } = Astro.props;
             <div class="tal-b-panel tal-cabeza">
               <label class="tal-marca"><input name="cabezaVer" type="checkbox" /><span>{tx.encabezadoVer}</span></label>
               <div class="tal-b-grupo" data-tal-cabeza-opciones>
+                <label><span>{tx.marcaLetra}</span><select class="tal-ctl" name="cabezaFuente" aria-label={tx.cabezaLetraRotulo}></select></label>
+                <label><span>{tx.cabezaTamano}</span><input class="tal-ctl tal-ctl--num" name="cabezaTamano" type="number" min="6" max="14" step="0.5" aria-label={tx.cabezaTamanoRotulo} /></label>
                 <!-- Que va en cada lugar de cada hoja: una combinacion de partida, y luego cada lugar a mano -->
                 <label><span>{tx.cabezaCombinacion}</span><select class="tal-ctl" name="cabezaCombinacion">
                   {COMBINACIONES_CABEZA.map((id) => <option value={id}>{tx.cabezaCombinaciones[id]}</option>)}
@@ -427,7 +431,6 @@ const { tx, tipo } = Astro.props;
                 <label class="tal-marca"><input name="cabezaRol" type="checkbox" /><span>{tx.cabezaRol}</span></label>
                 <label class="tal-marca"><input name="cabezaSubetapa" type="checkbox" /><span>{tx.cabezaSubetapa}</span></label>
                 <label><span>{tx.cabezaDistancia}</span><input class="tal-ctl tal-ctl--num" name="cabezaDistancia" type="number" min="4" max="30" step="0.5" /></label>
-                <label><span>{tx.cabezaTamano}</span><input class="tal-ctl tal-ctl--num" name="cabezaTamano" type="number" min="6" max="14" step="0.5" /></label>
                 <p class="tal-ayuda" data-tal-cabeza-aviso role="status" hidden>{tx.cabezaApretada}</p>
                 <p class="tal-ayuda">{tx.cabezaAyuda}</p>
               </div>
@@ -485,6 +488,7 @@ const { tx, tipo } = Astro.props;
             <label class="tal-marca"><input name="indiceVerRol" type="checkbox" /><span>{tx.indiceVerRol}</span></label>
             <label class="tal-marca"><input name="indiceNegritaCap" type="checkbox" /><span>{tx.indiceNegritaCap}</span></label>
             <label class="tal-marca"><input name="indiceNegritaSub" type="checkbox" /><span>{tx.indiceNegritaSub}</span></label>
+            <div class="tal-colores" data-tal-indice-colores></div>
             <p class="tal-rotulo">{tx.indiceImagen}</p>
             <div class="tal-indice-d__imagen">
               <button class="tal-btn" type="button" data-tal-indice-imagen>{tx.indiceImagenPoner}</button>

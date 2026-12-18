@@ -75,6 +75,10 @@ export const CABEZA_TAMANO = { min: 6, max: 14, siNo: 9 };
 /* El renglon del encabezado mide 1,2 veces su letra (cabeza.css y la hoja de impresion lo usan igual) */
 export const CABEZA_INTERLINEA = 1.2;
 
+/* El numero de pagina: su tamaño (pt) y su letra. Sin elegir, 9 pt y la letra del libro: y entonces no se guardan (un libro de antes
+   guarda exactamente lo mismo). Lo que se lee de la configuracion es `tamanoDeNumero`, `fuenteDeNumero` y `fuenteDeCabeza`. */
+export const NUMERO_TAMANO = { min: 6, max: 14, siNo: 9 };
+
 /* La imagen de arriba del contenido. El alto es un porcentaje de la caja del texto. */
 export const IMAGEN_INDICE_ALTOS = [20, 30, 40, 50];
 function imagenDeIndice(v) {
@@ -82,6 +86,9 @@ function imagenDeIndice(v) {
   return { ruta, altoPct: entre(o.altoPct, 15, 60, 30, 1), ajuste: o.ajuste === 'contener' ? 'contener' : 'cubrir' };
 }
 
+/* Las claves de un objeto que traen algo: lo que no se eligio no se guarda, y un libro de antes se guarda igual que siempre */
+const soloSiHay = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
+const indiceADatos = ({ papel, tinta, ...resto }) => ({ ...resto, imagen: { ...resto.imagen }, negrita: { ...resto.negrita }, ...soloSiHay({ papel, tinta }) });
 const copiaLados = (p) => Object.fromEntries(Object.entries(p).map(([l, s]) => [l, { ...s }]));
 
 /* LOS COLORES DE LAS NOTAS: por clase de nota (cita, definicion) y por tema del lector (claro, oscuro), un par
@@ -106,7 +113,8 @@ export class ConfigPagina {
     this.anchoMm = mm(o.anchoMm, LADO_MIN, LADO_MAX, 148, 100);
     this.altoMm = mm(o.altoMm, LADO_MIN, LADO_MAX, 210, 100);
     this.margenes = { sup: mm(m.sup, 0, 150, 20), inf: mm(m.inf, 0, 150, 22), izq: mm(m.izq, 0, 150, 18), der: mm(m.der, 0, 150, 18) };
-    this.numeros = { ver: n.ver !== false, lugar: LUGARES_NUMERO.includes(n.lugar) ? n.lugar : 'pie-centro' };
+    const tn = entre(n.tamanoPt, NUMERO_TAMANO.min, NUMERO_TAMANO.max, NUMERO_TAMANO.siNo, 2);
+    this.numeros = { ver: n.ver !== false, lugar: LUGARES_NUMERO.includes(n.lugar) ? n.lugar : 'pie-centro', ...soloSiHay({ tamanoPt: tn === NUMERO_TAMANO.siNo ? 0 : tn, fuente: nombreDeFuente(n.fuente) ? n.fuente : '' }) };
     /* El numero y el encabezado tambien sobre las paginas de diseño y de PDF (menos las tapas). Encendido salvo que el
        autor lo apague: un PDF escaneado que ya trae sus numeros impresos no necesita otros. */
     this.enLibres = o.enLibres !== false;
@@ -130,7 +138,9 @@ export class ConfigPagina {
       /* El papel del capitulo (Introducción…) delante de su nombre, aunque los rotulos esten apagados */
       verRol: ind.verRol === true,
       /* Negrita en las filas de cada nivel: capitulos (n1) y subtemas (n2). Apagadas, las filas salen como siempre. */
-      negrita: { n1: objeto(ind.negrita).n1 === true, n2: objeto(ind.negrita).n2 === true }
+      negrita: { n1: objeto(ind.negrita).n1 === true, n2: objeto(ind.negrita).n2 === true },
+      /* El papel de las hojas del contenido y el color de su letra y de su numero ('' = los del libro; ver TintaMarcas.js) */
+      ...soloSiHay({ papel: colorValido(ind.papel), tinta: colorValido(ind.tinta) })
     };
     /* EL ENCABEZADO: una linea arriba de cada hoja de texto («Capítulo 2 · Nombre · Introducción · Actividades»).
        Apagado hasta que el autor lo pida. Cada parte se enciende aparte; la distancia es desde el borde de arriba
@@ -143,7 +153,9 @@ export class ConfigPagina {
       tamanoPt: entre(cb.tamanoPt, CABEZA_TAMANO.min, CABEZA_TAMANO.max, CABEZA_TAMANO.siNo),
       /* Que va en cada lugar de cada pagina (CabezaLibro.limpiarLados). Un libro guardado antes de esto no los trae:
          queda en «Solo capitulo», el nombre del capitulo al centro de las dos, que es como se veia. */
-      lados: limpiarLados(cb.lados)
+      lados: limpiarLados(cb.lados),
+      /* Su letra ('' = la del libro; entonces no se guarda) */
+      ...soloSiHay({ fuente: nombreDeFuente(cb.fuente) ? cb.fuente : '' })
     };
     /* Quien escribio el libro: lo usa el encabezado. Vacio = sin autor. */
     this.autor = textoCabezaPropio(o.autor, AUTOR_MAX);
@@ -273,10 +285,15 @@ export class ConfigPagina {
 
   aDatos() {
     return {
-      anchoMm: this.anchoMm, altoMm: this.altoMm, margenes: { ...this.margenes }, numeros: { ...this.numeros }, enLibres: this.enLibres, numeracion: { ...this.numeracion }, indice: { ...this.indice, imagen: { ...this.indice.imagen }, negrita: { ...this.indice.negrita } }, cuerpo: { ...this.cuerpo }, renglones: this.renglones,
+      anchoMm: this.anchoMm, altoMm: this.altoMm, margenes: { ...this.margenes }, numeros: { ...this.numeros }, enLibres: this.enLibres, numeracion: { ...this.numeracion }, indice: indiceADatos(this.indice), cuerpo: { ...this.cuerpo }, renglones: this.renglones,
       rotulo: { ...this.rotulo }, cabeza: { ...this.cabeza, partes: { ...this.cabeza.partes }, lados: { izquierda: copiaLados(this.cabeza.lados.izquierda), derecha: copiaLados(this.cabeza.lados.derecha) } }, autor: this.autor, portada: this.portada, imprenta: this.imprenta, lomo: { ...this.lomo, tapas: { ...this.lomo.tapas }, ...(this.lomo.imagen ? { imagen: { ...this.lomo.imagen } } : {}) }, aviso: { ...this.aviso }, apertura: { ...this.apertura }, papel: this.papel, letras: { ...this.letras }, titulos: { ...this.titulos }, colores: [...this.colores],
       capital: { ...this.capital }, cita: { ...this.cita }, notas: { ...this.notas, colores: copiaColores(this.notas.colores) },
       ...Object.fromEntries(MARCAS_DE_VOZ.filter((k) => this[k].color).map((k) => [k, { color: this[k].color }]))
     };
   }
 }
+
+/* Lo que de verdad se usa: el tamaño del numero (9 pt si no se eligio) y la letra del numero y del encabezado (la del libro si no se eligio) */
+export const tamanoDeNumero = (c) => c.numeros.tamanoPt || NUMERO_TAMANO.siNo;
+export const fuenteDeNumero = (c) => c.numeros.fuente || c.cuerpo.fuente;
+export const fuenteDeCabeza = (c) => c.cabeza.fuente || c.cuerpo.fuente;

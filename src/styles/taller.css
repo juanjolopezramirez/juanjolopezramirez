@@ -181,7 +181,10 @@
 .tal-b-mas { position: relative; }
 .tal-b-mas summary { list-style: none; display: inline-flex; align-items: center; }
 .tal-b-mas summary::-webkit-details-marker { display: none; }
-.tal-b-panel { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: 17rem; max-width: 80vw; max-height: 20rem; overflow: auto; display: grid; gap: .5rem; padding: .7rem; background: var(--consola-alta); border: 1px solid var(--raya-fuerte); border-radius: 10px; box-sizing: border-box; }
+.tal-b-panel { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; width: 21rem; max-width: 80vw; max-height: calc(100dvh - 9rem); overflow-x: hidden; overflow-y: auto; display: grid; gap: .5rem; padding: .7rem; background: var(--consola-alta); border: 1px solid var(--raya-fuerte); border-radius: 10px; box-sizing: border-box; }
+.tal-b-panel .tal-marca { white-space: normal; align-items: flex-start; }
+/* Las listas de elegir dentro de un panel usan todo el ancho: ninguna opcion queda cortada («La primera hoja, con…») */
+.tal-b-panel select.tal-ctl { max-width: 100%; width: 100%; }
 .tal-b-panel label { display: grid; gap: .15rem; font-size: 12px; color: var(--tiza-2); }
 /* Los que cuelgan del tope se abren hacia la izquierda: a la derecha ya no hay pantalla */
 .tal-b-panel--der { left: auto; right: 0; }
@@ -281,11 +284,11 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
 .flujo { width: var(--ancho); column-width: var(--ancho); column-height: var(--alto); column-wrap: wrap; column-gap: 0; row-gap: var(--salto); column-fill: auto; outline: none; caret-color: var(--hoja-tinta, #111); }
 /* El numero de pagina como sale en el PDF: 9 pt en la letra del libro, entre los margenes, a media altura del
    margen de abajo (CapituloVivo.piePagina pone el lugar) */
-.pie { position: absolute; transform: translateY(-50%); text-align: center; font: 9pt/1 var(--pie-letra, Georgia, serif); color: var(--pie-tinta, var(--hoja-tinta, #151515)); white-space: nowrap; pointer-events: none; }
+.pie { position: absolute; transform: translateY(-50%); text-align: center; font: var(--pie-pt, 9pt)/1 var(--pie-letra, Georgia, serif); color: var(--marcas-tinta, var(--pie-tinta, var(--hoja-tinta, #151515))); white-space: nowrap; pointer-events: none; }
 .pie--izq { text-align: left; } .pie--der { text-align: right; }
 /* El encabezado como sale en el PDF: una linea centrada entre los margenes, con la letra del libro, a la distancia
    del borde de arriba que dice CapituloVivo.cabezaPagina. Su renglon mide 1,2 veces la letra, como en la hoja de impresion. */
-.cabeza { position: absolute; text-align: center; font: var(--cabeza-pt, 9pt)/1.2 var(--pie-letra, Georgia, serif); color: var(--pie-tinta, var(--hoja-tinta, #151515)); white-space: nowrap; overflow: hidden; pointer-events: none; }
+.cabeza { position: absolute; text-align: center; font: var(--cabeza-pt, 9pt)/1.2 var(--cabeza-letra, var(--pie-letra, Georgia, serif)); color: var(--marcas-tinta, var(--pie-tinta, var(--hoja-tinta, #151515))); white-space: nowrap; overflow: hidden; pointer-events: none; }
 /* Cada hoja tiene tres lugares: el borde izquierdo, el centro y el borde derecho (negrita si el autor la pide) */
 .cabeza--izq { text-align: left; } .cabeza--der { text-align: right; }
 .cabeza--negrita { font-weight: 700; }
@@ -770,3 +773,11 @@ html[data-ver-libro] .mini .clon__dentro { display: none; }
 @media (forced-colors: active) {
   .tal-mesa .tal-burbuja__rodillo[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }
+
+/* LA FRANJA DE SECCION (contenido/taller/Franja.js): una linea de color por fuera de la hoja, de arriba a abajo. Es de la mesa, de las
+   miniaturas y de «Ver como libro»; la hoja de impresion la escribe aparte. Nunca recibe clics. */
+.franja, .franja-libre { position: absolute; pointer-events: none; }
+.tal-franja, .tal-franja__detalle { display: grid; gap: .45rem; }
+.tal-franja__detalle[hidden] { display: none; }
+.tal-franja { grid-column: 1 / -1; }
+.tal-franja .tal-seg__op { padding: .2rem .3rem; text-align: center; }

@@ -18,6 +18,7 @@ import { grupoDe, paginaDe } from '../../../../contenido/taller/OrigenPdf.js';
 import { idiomaDe, nombreAreaNota, pedirNotaArea, pintarAreaNota } from './AreaNota.js';
 import { tamanoConTope } from '../../../../contenido/taller/NotaArea.js';
 import { arbolCreditos, claseDeCreditos, letrasDeCreditos } from '../../../../contenido/taller/Creditos.js';
+import { tintaTextoDePagina } from '../../../../contenido/taller/TintaMarcas.js';
 import { tocarRenglon } from './PanelCreditos.js';
 import { cargarFuente } from './Fuentes.js';
 import { FUENTES_MAX } from '../../../../contenido/taller/fuentes.js';
@@ -208,6 +209,8 @@ export class HojaLibre {
     const ctx = this.mesa.creditos(), dibujo = armar(arbolCreditos(o, ctx));
     e.classList.add(...claseDeCreditos(o).split(' '));
     e.style.fontSize = o.tam;
+    /* La letra de la pagina (su color elegido, o la que se lee sobre su papel propio): como en el PDF */
+    e.style.color = this.attrs.fondo ? '' : tintaTextoDePagina(this.attrs);
     e.replaceChildren(...(dibujo ? [dibujo] : []));
     /* Una letra que este libro no tiene en su lista (un bloque traido de otro): se pide aqui, una vez, exista o no */
     letrasDeCreditos([{ content: [{ type: 'paginaLibre', attrs: { objetos: [o] } }] }]).fuentes.forEach((f) => { if (letrasPedidas.has(f) || letrasPedidas.size >= FUENTES_MAX) return; letrasPedidas.add(f); cargarFuente(f); });

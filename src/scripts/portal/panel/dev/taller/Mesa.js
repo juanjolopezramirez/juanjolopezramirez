@@ -8,7 +8,7 @@ import { NodeSelection, Selection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { META_PAGINA, alternar, antesDelNumero, destinoDelBloque, libresDe, lugaresDe, nodosEnLugares, posicionesDe, rango, resumenDe, todasDelCapitulo, trBorrar, trDuplicar, trMover, trPapel } from './Varias.js';
 import { Capitulo } from '../../../../contenido/taller/Obra.js';
-import { ConfigPagina, colorDeLetra } from '../../../../contenido/taller/ConfigPagina.js';
+import { ConfigPagina, colorDeLetra, fuenteDeCabeza, fuenteDeNumero, tamanoDeNumero } from '../../../../contenido/taller/ConfigPagina.js';
 import { familiaCss } from '../../../../contenido/taller/fuentes.js';
 import { cssLibro } from '../../../../contenido/taller/hoja.js';
 import { armar } from '../../../../contenido/taller/armar.js';
@@ -18,8 +18,10 @@ import { grupoDe, gruposDe, planCambio } from '../../../../contenido/taller/Orig
 import { contextosDeCabeza, lugaresDeCabeza } from '../../../../contenido/taller/CabezaLibro.js';
 import { MARCAS_DE_VOZ } from '../../../../contenido/taller/voces.js';
 import { VARIABLES_HOJA, coloresDeVoces, variablesDe } from '../../../../contenido/taller/colores.js';
+import { difierenEstilo, tintaDeMarcas, vacioDeMarcas, VARIABLE_MARCAS } from '../../../../contenido/taller/TintaMarcas.js';
+import { FRANJA_COLOR, anchoReal } from '../../../../contenido/taller/Franja.js';
 import { cuentaDeHojas, HOJA_MAX, paraImpresion } from '../../../../contenido/taller/Numeracion.js';
-import { bordesDeBloque, marcasDe, trBlanca, trCreditos, trMarcas } from './Varias.js';
+import { bordesDeBloque, marcasDe, tintaDe, trBlanca, trCreditos, trMarcas } from './Varias.js';
 import { nuevoId } from './HojaLibre.js';
 import { BIBLIAS, avisoDeBiblia, contextoDeCreditos, creditosNuevos, CSS_CREDITOS, CSS_CREDITOS_CURSIVA, usoBiblico } from '../../../../contenido/taller/Creditos.js';
 import { fueraDeMargen } from '../../../../contenido/taller/tipos/paginaLibre.js';
@@ -141,10 +143,15 @@ export class Mesa {
     for (const [k, v] of Object.entries(variablesDe(this.obra().pagina.papel, coloresDeVoces(this.obra().pagina)))) s.setProperty(k, v);
     /* El numero de pagina con la letra y la tinta del PDF (sin tinta propia, la del papel de cada hoja) */
     const c = new ConfigPagina(this.obra().pagina);
-    s.setProperty('--pie-letra', familiaCss(c.cuerpo.fuente));
+    /* El numero y el encabezado, cada uno con su letra y su tamaño (sin elegir: la del libro, 9 pt el numero) */
+    s.setProperty('--pie-letra', familiaCss(fuenteDeNumero(c)));
+    s.setProperty('--pie-pt', `${tamanoDeNumero(c)}pt`);
+    s.setProperty('--cabeza-letra', familiaCss(fuenteDeCabeza(c)));
     s.setProperty('--cabeza-pt', `${c.cabeza.tamanoPt}pt`);
     const tinta = colorDeLetra(c, c.cuerpo.fuente);
     if (tinta) s.setProperty('--pie-tinta', tinta); else s.removeProperty('--pie-tinta');
+    /* El numero y la cabeza de las hojas sin color propio: el del libro (la letra elegida, o la que se lee sobre su papel) */
+    s.setProperty(VARIABLE_MARCAS, tintaDeMarcas({ base: c.papel, letra: tinta }));
     this.estilo.textContent = cssLibro(this.obra().pagina) + CSS_CREDITOS + CSS_CREDITOS_CURSIVA;
   }
 
@@ -221,7 +228,17 @@ export class Mesa {
     const datos = { titulo: this.obra().titulo, autor: c.autor };
     return (k, v) => {
       const esPortada = portada && k === 0;
-      return { config: c, ctx: contextos && !esPortada ? contextos[k] : null, datos, papelCapitulo: v.papel || '', tapa: !esPortada && v.rol === 'contraportada' };
+      return { config: c, ctx: contextos && !esPortada ? contextos[k] : null, datos, papelCapitulo: v.papel || '', tintaCapitulo: v.tintaMarcas || '', tapa: !esPortada && v.rol === 'contraportada' };
+    };
+  }
+
+  /* La franja de cada capitulo (Franja.js): { franja, config, ancho(lado) → px } para dibujarla en sus hojas, o null si no la lleva. Nunca la
+     portada ni la contraportada. */
+  franjas() {
+    const c = new ConfigPagina(this.obra().pagina), portada = this.conPortada();
+    return (k, v) => {
+      if ((portada && k === 0) || v.rol === 'contraportada' || !v.franja) return null;
+      return { franja: v.franja, config: c, ancho: (lado) => { const a = anchoReal(v.franja, c, lado); return a ? (a.mm / 25.4) * 96 : 0; } };
     };
   }
 
@@ -263,6 +280,13 @@ export class Mesa {
     this.medir();
   }
   marcasDeEleccion() { return marcasDe(this.eleccion.nodos || []); }
+  tintaDeEleccion() { return tintaDe(this.eleccion.nodos || []); }
+  /* Lo que sale en el numero y el encabezado de una hoja de este capitulo si no se le elige color: { delCapitulo, muestra }.
+     `papel`: el papel propio de la hoja (sin el, el del capitulo). */
+  vacioDeMarcas(vivo, papel = '') {
+    const c = new ConfigPagina(this.obra().pagina);
+    return vacioDeMarcas({ papel: papel || (vivo && vivo.papel) || '', base: c.papel, seccion: vivo && vivo.tintaMarcas, letra: colorDeLetra(c, c.cuerpo.fuente) });
+  }
 
   /* Las paginas de un PDF traido (las de su grupo, en todos los capitulos) y lo que dicen sus dos marcas */
   paginasDelPdf(h) {
@@ -292,7 +316,7 @@ export class Mesa {
     const contra = this.vivos.find((x) => x.rol === 'contraportada');
     if (contra && this.editable && !this.moviendo && this.vivos[this.vivos.length - 1] !== contra && !(this.vivos[0] === contra && this.conPortada())) { this.moverCapitulo(contra, 0); return; }
     const p = this.px, entradas = this.entradasDeIndice(), reparto = this.repartoDeIndice(entradas), ind = reparto.length, antes = this.lugarDelIndice();
-    const pie = this.pie(), portada = this.conPortada(), cabeza = this.cabezas(), libres = this.paraLibres();
+    const pie = this.pie(), portada = this.conPortada(), cabeza = this.cabezas(), libres = this.paraLibres(), franjas = this.franjas();
     /* DONDE EMPIEZA LA CUENTA (Numeracion.js): el numero que se ve en cada hoja depende de cuantas hay y de cuantas son de la
        portada y de la contraportada. Se pinta con lo de la medida anterior (la primera vez, como si el libro no terminara) y, si al
        terminar alguna hoja dice otro numero, se pinta otra vez: lo normal es que la cuenta no cambie y se mida una sola vez. */
@@ -309,7 +333,7 @@ export class Mesa {
         /* El encabezado va en las hojas de texto de todos los capitulos menos la portada y la contraportada. La contraportada no
            lleva numero; la portada, el que la cuenta le da (ninguno a la portada y su respaldo) */
         const esPortada = portada && k === 0, sinCabeza = esPortada || v.rol === 'contraportada', sinPie = !esPortada && v.rol === 'contraportada';
-        n += v.medir(n + 1, p, this.z, this.segura, { ...conFolio, portada: sinPie }, cabeza && !sinCabeza ? cabeza(k) : null, libres(k, v));
+        n += v.medir(n + 1, p, this.z, this.segura, { ...conFolio, portada: sinPie }, cabeza && !sinCabeza ? cabeza(k) : null, libres(k, v), franjas(k, v));
         for (const f of v.filas) this.paginas.push({ vivo: v, ...f });
       });
       if (antes >= this.vivos.length) meterIndice();
@@ -706,6 +730,7 @@ export class Mesa {
     const vistos = Object.fromEntries(Object.entries(numeros).map(([k, v]) => [k, folio(v)]));
     const cajas = hojasDeIndice(entradas, vistos, reparto, this.opcionesDeIndice(entradas)).map((nav, i) => {
       const h = crear('section', 'hoja hoja--indice libro');
+      this.colorearIndice(h);
       h.append(armar(nav));
       if (pie.ver && suyas[i] && folio(suyas[i])) h.append(piePagina(suyas[i], 0, this.px, pie.lugar, folio(suyas[i])));
       h.addEventListener('click', (e) => {
@@ -721,6 +746,15 @@ export class Mesa {
     if (sitio) sitio.caja.before(...cajas);
     else if (this.vivos.length) this.lienzo.append(...cajas);     // la portada es todo el libro: al final
     else this.lienzo.prepend(...cajas);
+  }
+
+  /* El papel y la letra propios de las hojas del contenido (ConfigPagina.indice.papel e .indice.tinta): sus variables van en la hoja misma, y la copia
+     de las miniaturas y de «Ver como libro» las lleva. Sin ninguno de los dos, la hoja es la del libro. */
+  colorearIndice(h) {
+    const c = new ConfigPagina(this.obra().pagina), { papel, tinta } = c.indice;
+    if (!papel && !tinta) return;
+    const x = tintaDeMarcas({ papel, base: c.papel, seccion: tinta, letra: colorDeLetra(c, c.cuerpo.fuente) });
+    for (const [k, v] of Object.entries({ ...variablesDe(papel || c.papel, coloresDeVoces(c)), '--hoja-tinta': x, [VARIABLE_MARCAS]: x })) h.style.setProperty(k, v);
   }
 
   /* F6 pasa entre las partes de la mesa, como en Word */
@@ -1390,7 +1424,7 @@ export class Mesa {
       if (!sigue()) return;
       if (r.error) { this.alFalla(r.error); return; }
       const cap = new Capitulo(r.fila);
-      cap.contenido = limpiarContenido({ doc: partes.cola, papel: v.papel, titulo }).contenido;
+      cap.contenido = limpiarContenido({ doc: partes.cola, papel: v.papel, tintaMarcas: v.tintaMarcas, franja: v.franja, titulo }).contenido;
       const nuevo = new CapituloVivo(cap, this);
       nuevo.guardado.marcar();
       if (!(await nuevo.guardado.vaciar()) || !sigue()) {
@@ -1456,7 +1490,7 @@ export class Mesa {
       const r = await this.be.taller.borrarCapitulo(v.cap.id);
       if (!juntos()) return;
       if (r.error) { this.alFalla(r.error); this.medir(); return; }
-      const otroPapel = a.papel !== v.papel;
+      const otroPapel = difierenEstilo(a, v);
       this.soltarElegidos();
       this.soltarEleccion();
       this.quitarVivo(v);
@@ -1560,6 +1594,8 @@ export class Mesa {
         { texto: v.rol ? `${tx.rolDelCapitulo}: ${v.rol === 'custom' ? v.rolTexto : tx.roles[v.rol]}…` : `${tx.rolDelCapitulo}…`, queda: true, apagado: quieto, fn: () => this.menuDeRoles(v, con ? e.clientX : r.left + 16, con ? e.clientY : r.top + 16, origen) },
         { texto: v.palabra ? `${tx.palabraPropia}: ${v.palabra}…` : `${tx.palabraPropia}…`, queda: true, apagado: quieto || !!v.rol, ayuda: v.rol ? tx.palabraConRol : '', fn: () => this.menu.pedirTexto({ etiqueta: tx.palabraEtiqueta, valor: v.palabra, ayuda: tx.palabraAyuda, max: PALABRA_MAX, alListo: (t) => this.ponerPalabra(v, t) }) }
       ]),
+      /* La franja de la seccion: ni la portada ni la contraportada la llevan */
+      ...((k === 0 && portada) || v.rol === 'contraportada' ? [] : [{ texto: v.franja ? tx.franjaQuitar : tx.franjaPoner, apagado: quieto, fn: () => this.alFranja && this.alFranja(v.franja ? null : { color: FRANJA_COLOR, anchoMm: 0 }, v) }]),
       ...(k === 0 ? [{ texto: portada ? tx.noEsPortada : tx.esPortada, apagado: quieto, fn: () => this.alPortada(portada ? 'no' : 'si') }] : []),
       ...(k === 0 ? [{ texto: portada ? tx.cambiarPortadaPdf : tx.subirPortadaPdf, apagado: quieto, fn: () => this.alPedirPortada() }] : []),
       ...(k > 0 ? [{ raya: true }, this.opcionUnir(v, quieto)] : [])
@@ -1767,7 +1803,7 @@ export class Mesa {
       if (!sigue()) return null;
       if (r.error) { this.alFalla(r.error); return null; }
       const cap = new Capitulo(r.fila);
-      cap.contenido = limpiarContenido({ doc: docParte, papel: v.papel, ...propios }).contenido;
+      cap.contenido = limpiarContenido({ doc: docParte, papel: v.papel, tintaMarcas: v.tintaMarcas, franja: v.franja, ...propios }).contenido;
       const nuevo = new CapituloVivo(cap, this);
       nuevo.guardado.marcar();
       creados.push(nuevo);

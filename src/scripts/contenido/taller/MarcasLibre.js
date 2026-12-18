@@ -9,18 +9,17 @@
 
    Sobre una imagen el texto va en una etiqueta del papel del capitulo, con la tinta que se lee sobre ese papel (la misma
    de sus hojas de texto): se lee sobre cualquier imagen y sale en el PDF como forma, sin sombras ni transparencias. */
-import { colorDeLetra, ConfigPagina, ladoDelNumero } from './ConfigPagina.js';
+import { colorDeLetra, ConfigPagina, fuenteDeCabeza, fuenteDeNumero, ladoDelNumero, tamanoDeNumero } from './ConfigPagina.js';
 import { esContraportada, hayPortada, hijosDe, tipoDe } from './IndiceLibro.js';
 import { lugaresDeCabeza, paginaDeNumero, repartirCabeza } from './CabezaLibro.js';
 import { PAPEL_BASE, tonosDe } from './colores.js';
+import { tintaDeMarcas } from './TintaMarcas.js';
 import { colorValido } from './marcas.js';
 import { familiaCss } from './fuentes.js';
 import { el, txt } from './tipos/ayuda.js';
 
 /* Ningun libro llega a tanto: un numero mas grande no es una pagina */
 export const NUMERO_MAX = 100000;
-/* El numero del pie: 9 pt, como el de las hojas de texto */
-const NUMERO_PT = 9;
 const dos = (v) => Math.round(v * 100) / 100;
 export const numeroDeHoja = (n) => (Number.isInteger(n) && n >= 1 && n <= NUMERO_MAX ? n : 0);
 
@@ -28,10 +27,10 @@ export const numeroDeHoja = (n) => (Number.isInteger(n) && n >= 1 && n <= NUMERO
    `config`: ConfigPagina; `attrs`: los de la pagina (tipos/paginaLibre.datos); `numero`: su pagina en el libro, la que
    cuenta la mesa (0 o algo raro = no se sabe: nada, mejor que un numero inventado); `ctx` y `sub`: su encabezado
    (CabezaLibro.contextosDeCabeza; null = el libro no lleva encabezado); `datos`: { titulo, autor } del libro;
-   `papelCapitulo`: el papel de su capitulo; `tapa`: es la portada o la contraportada.
+   `papelCapitulo`: el papel de su capitulo; `tintaCapitulo`: el color de numero y cabeza que se eligio para su capitulo; `tapa`: es la portada o la contraportada.
    Devuelve { tinta, fondo (la etiqueta, '' = sin etiqueta), lista: [{ tipo, texto, alinear, negrita, x, y, ancho, pt }] }
    con x e y en px desde la esquina de arriba a la izquierda de la hoja. */
-export function marcasDeLibre({ config, attrs = {}, numero, folio, ctx = null, sub = '', datos = {}, papelCapitulo = '', tapa = false }) {
+export function marcasDeLibre({ config, attrs = {}, numero, folio, ctx = null, sub = '', datos = {}, papelCapitulo = '', tintaCapitulo = '', tapa = false }) {
   /* `numero`: su lugar en el libro (de el sale si es hoja izquierda o derecha); `folio`: el numero que se ve (Numeracion.js;
      0 = esta hoja no lleva numero, pero si su encabezado). Sin `folio`, el mismo `numero`. */
   const n = numeroDeHoja(numero), f = folio === undefined ? n : numeroDeHoja(folio);
@@ -45,22 +44,26 @@ export function marcasDeLibre({ config, attrs = {}, numero, folio, ctx = null, s
     }
   }
   if (config.numeros.ver && attrs.sinNumero !== true && f) {
-    lista.push({ tipo: 'numero', texto: String(f), alinear: ladoDelNumero(config.numeros.lugar, n), negrita: false, x: p.ml, y: dos(p.H - p.mb / 2), ancho: p.ancho, pt: NUMERO_PT });
+    lista.push({ tipo: 'numero', texto: String(f), alinear: ladoDelNumero(config.numeros.lugar, n), negrita: false, x: p.ml, y: dos(p.H - p.mb / 2), ancho: p.ancho, pt: tamanoDeNumero(config) });
   }
   if (!lista.length) return null;
   const papelCap = colorValido(papelCapitulo) || colorValido(config.papel) || PAPEL_BASE;
   /* Sobre una imagen, la etiqueta es del papel del capitulo; sin imagen, el papel de la hoja ya esta detras */
   const papel = attrs.fondo ? papelCap : colorValido(attrs.papel) || papelCap;
-  return { tinta: colorDeLetra(config, config.cuerpo.fuente) || tonosDe(papel).tinta, fondo: attrs.fondo ? tonosDe(papel).papel : '', lista };
+  /* El color: el de la pagina, el de su seccion o el automatico que se lee sobre su papel (TintaMarcas.js). Con uno elegido en la pagina, sobre una imagen no lleva etiqueta: el autor ya escogio como se ve. */
+  const elegidoAqui = !!colorValido(attrs.tinta);
+  const tinta = tintaDeMarcas({ papel, base: config.papel, pagina: attrs.tinta, seccion: tintaCapitulo, letra: colorDeLetra(config, config.cuerpo.fuente) });
+  return { tinta, fondo: attrs.fondo && !elegidoAqui ? tonosDe(papel).papel : '', lista };
 }
 
 /* El arbol neutro (el de tipos/ayuda.js). Las clases dicen «arriba» y «pie» (no «cabeza»: esa palabra en el estilo es
    la del encabezado del margen, y un libro sin el no la lleva): solo etiquetas y estilos que la puerta de la hoja deja pasar (armar.js) */
 export function arbolDeMarcas(m, config) {
-  const letra = familiaCss(config.cuerpo.fuente);
+  /* Cada cosa con su letra: el numero la suya, el encabezado la suya (sin elegir, la del libro) */
+  const letraDe = { numero: familiaCss(fuenteDeNumero(config)), cabeza: familiaCss(fuenteDeCabeza(config)) };
   return el('div', 'marcas-libre', m.lista.map((s) => el('div', `marca-libre marca-libre--${s.tipo === 'numero' ? 'pie' : 'arriba'} marca-libre--${s.alinear}${s.negrita ? ' marca-libre--negrita' : ''}`, [
     el('span', `marca-libre__texto${m.fondo ? ' marca-libre__texto--fondo' : ''}`, [txt(s.texto)], {}, m.fondo ? { 'background-color': m.fondo } : {})
-  ], {}, { left: `${s.x}px`, top: `${s.y}px`, width: `${s.ancho}px`, color: m.tinta, 'font-size': `${s.pt}pt`, 'font-family': letra })), { 'aria-hidden': 'true' });
+  ], {}, { left: `${s.x}px`, top: `${s.y}px`, width: `${s.ancho}px`, color: m.tinta, 'font-size': `${s.pt}pt`, 'font-family': letraDe[s.tipo === 'numero' ? 'numero' : 'cabeza'] })), { 'aria-hidden': 'true' });
 }
 
 /* LO QUE AVISA EL PASO DE SACAR EL PDF. `pagina`: la del libro (datos o ConfigPagina); `capitulos`: los de

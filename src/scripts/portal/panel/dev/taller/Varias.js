@@ -7,6 +7,7 @@ import { Selection } from '@tiptap/pm/state';
 import { closeHistory } from '@tiptap/pm/history';
 import { paginaEnBlanco } from '../../../../contenido/taller/tipos/paginaLibre.js';
 import { limpiarObjetos } from '../../../../contenido/taller/tipos/objetos.js';
+import { colorValido } from '../../../../contenido/taller/marcas.js';
 
 /* Solo quien dice que borra una pagina puede bajar la cuenta de paginas (la guarda de Editor.js) */
 export const META_PAGINA = 'tallerPagina';
@@ -126,10 +127,12 @@ export function trPapel(state, nodos, cambio) {
 }
 
 /* «SIN ENCABEZADO» Y «SIN NÚMERO» A VARIAS (MarcasLibre): a todas las elegidas, de PDF o de diseño, en una sola transaccion
-   (un Ctrl+Z). Solo esas dos marcas, y solo `true` o `false`; null si no hay nada que hacer. */
+   (un Ctrl+Z). Solo esas dos marcas (`true` o `false`) y el color de su numero y de su cabeza (`tinta`: un '#rrggbb', o '' para quitarlo);
+   null si no hay nada que hacer. */
 const MARCAS = ['sinCabeza', 'sinNumero'];
 export function trMarcas(state, nodos, cambio) {
   const c = Object.fromEntries(MARCAS.filter((k) => cambio && typeof cambio[k] === 'boolean').map((k) => [k, cambio[k]]));
+  if (cambio && typeof cambio.tinta === 'string') c.tinta = colorValido(cambio.tinta);
   const lista = Object.keys(c).length ? posicionesDe(state.doc, nodos) : [];
   if (!lista.length) return null;
   const tr = state.tr;
@@ -141,6 +144,8 @@ export function marcasDe(nodos) {
   const comun = (k) => (nodos.length && nodos.every((n) => (n.attrs[k] === true) === (nodos[0].attrs[k] === true)) ? nodos[0].attrs[k] === true : null);
   return { sinCabeza: comun('sinCabeza'), sinNumero: comun('sinNumero') };
 }
+/* El color del numero y la cabeza de las elegidas: el de todas si es el mismo ('' = ninguna lo eligio), null si difieren */
+export const tintaDe = (nodos) => (nodos.length && nodos.every((n) => colorValido(n.attrs.tinta) === colorValido(nodos[0].attrs.tinta)) ? colorValido(nodos[0].attrs.tinta) : null);
 
 /* UNA PAGINA EN BLANCO en el lugar `pos` (el borde de un bloque del capitulo), en una sola transaccion: un Ctrl+Z la quita.
    Nace sin encabezado y sin numero (tipos/paginaLibre.paginaEnBlanco). null si `pos` no es un lugar del capitulo. */

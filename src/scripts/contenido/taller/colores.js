@@ -96,7 +96,8 @@ export const casiComoLaTinta = (color, papelColor) => {
   return Math.hypot((t >> 16) - (x >> 16), ((t >> 8) & 255) - ((x >> 8) & 255), (t & 255) - (x & 255)) < 48;
 };
 /* Sus nombres, para quien las copia o las borra (una hoja sin papel propio hereda el de su capitulo) */
-export const VARIABLES_HOJA = Object.freeze(Object.keys(variablesDe(PAPEL_BASE)));
+/* (y la tinta del numero y la cabeza: TintaMarcas.VARIABLE_MARCAS) */
+export const VARIABLES_HOJA = Object.freeze([...Object.keys(variablesDe(PAPEL_BASE)), '--marcas-tinta']);
 export const variablesVacias = () => Object.fromEntries(VARIABLES_HOJA.map((k) => [k, '']));
 
 /* Lo pintado a mano no sigue al papel: cuantos textos ya casi no se ven sobre su hoja */
@@ -114,5 +115,22 @@ export function textosPocoVisibles(contenido, base) {
     for (const h of Array.isArray(o.content) ? o.content : []) recorrer(h, papel);
   };
   recorrer(objeto(contenido).doc, colorValido(objeto(contenido).papel) || colorValido(base) || PAPEL_BASE);
+  return n;
+}
+
+/* Lo mismo para el color del numero y del encabezado ELEGIDO A MANO (el del capitulo, el de una pagina, el del contenido): cuantos casi no se ven
+   sobre su papel. Solo cuenta, nunca cambia el color: el autor manda. Sobre un dibujo de PDF no se mide (no se sabe de que color es). */
+export function marcasPocoVisibles(contenido, base, indice = null) {
+  const o = objeto(contenido), libro = colorValido(base) || PAPEL_BASE, cap = colorValido(o.papel) || libro;
+  let n = 0;
+  const mirar = (color, papel) => { const c = colorValido(color); if (c && contraste(c, papel) < VISIBLE) n++; };
+  mirar(o.tintaMarcas, cap);
+  const recorrer = (nodo) => {
+    const x = objeto(nodo);
+    if (x.type === 'paginaLibre') { const a = objeto(x.attrs); if (!a.fondo) mirar(a.tinta, colorValido(a.papel) || cap); return; }
+    for (const h of Array.isArray(x.content) ? x.content : []) recorrer(h);
+  };
+  recorrer(o.doc);
+  if (indice) mirar(objeto(indice).tinta, colorValido(objeto(indice).papel) || libro);
   return n;
 }

@@ -184,12 +184,20 @@ export class Propiedades {
   }
 
   /* Un color con su nombre. Su lista flota: el panel no crece. */
-  color(etiqueta, valor, alCambiar, sinColor = '') {
+  /* `sinColor`: lo que dice el boton de dentro que quita lo elegido; `vacio`: { dice, muestra } lo que se ve mientras no hay color elegido */
+  color(etiqueta, valor, alCambiar, sinColor = '', vacio = null) {
     const l = crear('div', 'tal-par');
-    const s = new SelectorColor({ tx: sinColor ? { ...this.tx, colorAuto: sinColor } : this.tx, etiqueta, valor, recientes: () => this.mesa.coloresUsados(), alCambiar: (c) => { this.mesa.recordarColor(c); alCambiar(c); } });
+    const s = new SelectorColor({ tx: sinColor ? { ...this.tx, colorAuto: sinColor } : this.tx, vacio, etiqueta, valor, recientes: () => this.mesa.coloresUsados(), alCambiar: (c) => { this.mesa.recordarColor(c); alCambiar(c); } });
     l.append(crear('span', '', etiqueta), s.nodo);
     return l;
   }
+
+  /* Lo que dice el selector del numero y el encabezado mientras no hay color: «El del capitulo» (con su color) o «Automatico» (con el que saldra) */
+  vacioMarcas(vivo, papel = '') {
+    const tx = this.tx, e = this.mesa.vacioDeMarcas(vivo, papel);
+    return { dice: e.delCapitulo ? tx.colorMarcasDelCapitulo : tx.colorMarcasAuto, muestra: e.muestra };
+  }
+  vivoDe(v) { return this.mesa.vivos.find((x) => x.editor === v.editor) || null; }
 
   /* ---- Abrir, cerrar y cambiar ---- */
   /* Primero sale del campo: lo escrito se guarda, y lo que eso pida rehacer se cancela despues. El contenido
@@ -354,12 +362,20 @@ export class Propiedades {
       const poner = (k) => (s) => { const n = this.mesa.marcasDelPdf(v, { [k]: s }); this.mesa.decir((tx.pdfMarcasHechas || 'Listo: {n} páginas de este PDF.').replace('{n}', String(n))); };
       l.append(crear('p', 'tal-rotulo', (tx.todoEstePdf || 'Todo este PDF ({n} páginas)').replace('{n}', String(delPdf.length))),
         this.par(tx.libreSinCabeza || 'Sin encabezado', todas('sinCabeza'), poner('sinCabeza'), 'checkbox'),
-        this.par(tx.libreSinNumero || 'Sin número', todas('sinNumero'), poner('sinNumero'), 'checkbox'));
+        this.par(tx.libreSinNumero || 'Sin número', todas('sinNumero'), poner('sinNumero'), 'checkbox'),
+        (() => {
+          const iguales = delPdf.every((h) => (h.node.attrs.tinta || '') === (delPdf[0].node.attrs.tinta || '')), tinta = iguales ? delPdf[0].node.attrs.tinta || '' : '';
+          return this.color(tx.marcasTintaPdf, tinta, (c) => { const n = this.mesa.marcasDelPdf(v, { tinta: c || '' }); this.mesa.decir((tx.pdfMarcasHechas || 'Listo: {n} páginas de este PDF.').replace('{n}', String(n))); },
+            tx.colorMarcasAuto, iguales ? this.vacioMarcas(this.vivoDe(v)) : { dice: tx.colorMarcasMezcla, muestra: '' });
+        })());
     }
     if (a.fondo) {
       l.append(crear('p', '', tx.pdfSinColor), this.par(tx.altPagina, a.alt, (t) => v.cambiarHoja({ alt: t }), 'text'));
       l.append(this.segmento([['contener', tx.ajusteContener], ['cubrir', tx.ajusteCubrir]], a.ajuste, (k) => v.cambiarHoja({ ajuste: k })));
     } else l.append(this.color(tx.colorHoja, a.papel, (c) => v.cambiarHoja({ papel: c })));
+    /* El color del numero y de la cabeza de esta pagina (MarcasLibre, TintaMarcas.js): sin elegir, el de su capitulo o el que se lee solo */
+    const lleva = v.objetos.some((o) => o.tipo === 'creditos');
+    l.append(this.color(lleva ? tx.credTintaPagina : tx.marcasTintaPagina, a.tinta || '', (c) => v.cambiarHoja({ tinta: c || '' }), tx.colorMarcasAuto, this.vacioMarcas(this.vivoDe(v), a.fondo ? '' : a.papel)));
     const agregar = crear('div', 'tal-acciones'), pagina = crear('div', 'tal-acciones');
     agregar.append(this.conIcono('imagen', tx.agregarImagen, () => this.mesa.pedirImagen()), this.conIcono('cuadro', tx.agregarCuadro, () => this.mesa.insertar('cuadro')), this.conIcono('boton', tx.agregarBoton, () => this.mesa.insertar('boton')), this.conIcono('zona', tx.agregarZona, () => this.mesa.insertar('zona')), this.conIcono('nota', tx.agregarNota, () => pedirNotaArea(v)), this.conIcono('creditos', tx.agregarCreditos, () => this.mesa.insertar('bloqueCreditos')));
     pagina.append(
@@ -425,7 +441,9 @@ export class Propiedades {
         c.querySelector('input').indeterminate = ya[k] === null;
         return c;
       };
-      l.append(crear('p', 'tal-rotulo', tx.marcasDeVarias || 'Encabezado y número'), casilla(tx.libreSinCabeza || 'Sin encabezado', 'sinCabeza'), casilla(tx.libreSinNumero || 'Sin número', 'sinNumero'));
+      l.append(crear('p', 'tal-rotulo', tx.marcasDeVarias || 'Encabezado y número'), casilla(tx.libreSinCabeza || 'Sin encabezado', 'sinCabeza'), casilla(tx.libreSinNumero || 'Sin número', 'sinNumero'),
+        this.color(tx.marcasTinta, m.tintaDeEleccion() || '', (c) => m.marcasVarias({ tinta: c || '' }), tx.colorMarcasAuto,
+          m.tintaDeEleccion() === null ? { dice: tx.colorMarcasMezcla || 'Varios colores', muestra: '' } : this.vacioMarcas(m.eleccion.vivo)));
     }
     ac.append(
       this.conIcono('subir', tx.subirVarias, () => m.moverVariasPaso(-1)), this.conIcono('bajar', tx.bajarVarias, () => m.moverVariasPaso(1)),
